@@ -34,8 +34,8 @@ test('writes one sheet per case and a results sheet first', () => {
   assert.match(fodsFor([{ formula: '="a<b"&"&"', source: 'hand' }]), /msoxl:=&quot;a&lt;b&quot;&amp;&quot;&amp;&quot;/);
 });
 
-// LibreOffice answered Err:510 for every case while the document did not declare the msoxl prefix: it then reads the
-// whole attribute value, prefix included, as an OpenFormula expression (its own round trip wrote of:=msoxl:=2^3^2).
+// LibreOffice answered Err:510 for every case while the document did not declare the msoxl prefix. It then reads the
+// whole value, prefix included, as OpenFormula. Its own round trip wrote of:=msoxl:=2^3^2.
 test('declares every formula namespace prefix it writes as Excel formula grammar', () => {
   const xml = fodsFor(sample.cases);
   const root = /<office:document [^>]*>/.exec(xml)?.[0] ?? '';
@@ -59,7 +59,10 @@ test("sets Excel's comparison rules before the first sheet", () => {
 // Without the prefix, LibreOffice's Excel grammar does not know a newer function and answers #NAME?.
 test('writes newer functions in Excel file form, with their prefixes', () => {
   assert.equal(fileForm('=CEILING.MATH(-4.5)'), '=_xlfn.CEILING.MATH(-4.5)');
-  assert.equal(fileForm('=IFS(A1>2,"IFS(x",TRUE,XLOOKUP(1,{1},{2}))'), '=_xlfn.IFS(A1>2,"IFS(x",TRUE,_xlfn.XLOOKUP(1,{1},{2}))');
+  assert.equal(
+    fileForm('=IFS(A1>2,"IFS(x",TRUE,XLOOKUP(1,{1},{2}))'),
+    '=_xlfn.IFS(A1>2,"IFS(x",TRUE,_xlfn.XLOOKUP(1,{1},{2}))',
+  );
   assert.equal(fileForm('=sort(A1:A3)+SUM(1)'), '=_xlfn._xlws.sort(A1:A3)+SUM(1)');
   assert.equal(fileForm("='IFS(1'!A1+_xlfn.IFS(1,2)+T[IFS]"), "='IFS(1'!A1+_xlfn.IFS(1,2)+T[IFS]");
   assert.equal(fileForm('="a""IFS(""b"&IFS(1,2)'), '="a""IFS(""b"&_xlfn.IFS(1,2)');
@@ -67,7 +70,13 @@ test('writes newer functions in Excel file form, with their prefixes', () => {
 });
 
 test('reads a fixture whose cases are rows', () => {
-  const rows: Fixture = { columns: ['formula', 'result'], cases: [['LEN("ab")', 2], ['1/0', { error: 'DIV0' }]] };
+  const rows: Fixture = {
+    columns: ['formula', 'result'],
+    cases: [
+      ['LEN("ab")', 2],
+      ['1/0', { error: 'DIV0' }],
+    ],
+  };
   assert.deepEqual(casesOf(rows), [
     { formula: 'LEN("ab")', expected: 2, source: '' },
     { formula: '1/0', expected: undefined, source: '' },

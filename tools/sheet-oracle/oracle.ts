@@ -64,8 +64,8 @@ const RESULT_CELL = 'ZZ1';
 
 /**
  * Excel's formula namespace. LibreOffice reads a `msoxl:` formula with Excel's grammar only when the document declares
- * this namespace; with the prefix undeclared it reads the whole value, prefix included, as an OpenFormula expression,
- * and `msoxl:=2^3^2` becomes a range with a missing operand, Err:510.
+ * it. Undeclared, the whole value, prefix included, is read as OpenFormula. Then `msoxl:=2^3^2` has an operator with a
+ * missing operand: Err:510.
  */
 export const MSOXL_NAMESPACE = 'http://schemas.microsoft.com/office/excel/formula';
 
