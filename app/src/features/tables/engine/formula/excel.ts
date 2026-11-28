@@ -6,6 +6,7 @@
 // 0058), so it stays E. A table without data.sheet.v first takes the legacy rewrite (legacy.ts), where E becomes EXP(1).
 // A reference after a sheet the workbook does not hold keeps its rows.
 
+import { filePrefix } from './futureFunctions';
 import { rewriteLegacy } from './legacy';
 import { STORED } from './lexer';
 
@@ -47,24 +48,6 @@ const RANGE_FUNCTIONS = new Set(
   ).split(' '),
 );
 
-const FUTURE_FUNCTIONS = new Set(
-  (
-    'ACOT ACOTH AGGREGATE ARABIC BASE BETA.DIST BETA.INV BINOM.DIST BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT ' +
-    'BITXOR BYCOL BYROW CEILING.MATH CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST ' +
-    'CHOOSECOLS CHOOSEROWS COMBINA CONCAT CONFIDENCE.NORM CONFIDENCE.T COT COTH COVARIANCE.P COVARIANCE.S CSC CSCH ' +
-    'DAYS DECIMAL DROP ERF.PRECISE ERFC.PRECISE EXPAND EXPON.DIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FILTER ' +
-    'FLOOR.MATH FLOOR.PRECISE FORECAST.LINEAR FORMULATEXT GAMMA GAMMA.DIST GAMMA.INV GAMMALN.PRECISE GAUSS HSTACK ' +
-    'HYPGEOM.DIST IFNA IFS IMCOSH IMCOT IMCSC IMCSCH IMSEC IMSECH IMSINH IMTAN ISFORMULA ISOMITTED ISOWEEKNUM LAMBDA ' +
-    'LET LOGNORM.DIST LOGNORM.INV MAKEARRAY MAP MAXIFS MINIFS MODE.MULT MODE.SNGL NEGBINOM.DIST NORM.DIST NORM.INV ' +
-    'NORM.S.DIST NORM.S.INV NUMBERVALUE PDURATION PERCENTILE.EXC PERCENTILE.INC PERCENTRANK.EXC PERCENTRANK.INC ' +
-    'PERMUTATIONA PHI POISSON.DIST QUARTILE.EXC QUARTILE.INC RANDARRAY RANK.AVG RANK.EQ REDUCE RRI SCAN SEC SECH ' +
-    'SEQUENCE SHEET SHEETS SKEW.P SORT SORTBY STDEV.P STDEV.S SWITCH T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T ' +
-    'T.TEST TAKE TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TOCOL TOROW UNICHAR UNICODE UNIQUE VALUETOTEXT ARRAYTOTEXT ' +
-    'VAR.P VAR.S VSTACK WEIBULL.DIST WRAPCOLS WRAPROWS XLOOKUP XMATCH XOR'
-  ).split(' '),
-);
-
-const WORKSHEET_PREFIXED = new Set(['FILTER', 'SORT']);
 const MAX_COLUMN = 16_384;
 const MAX_ROW = 1_048_576;
 
@@ -314,9 +297,7 @@ export function toExcel(formula: string, cx: TranslateContext): string {
     const next = w.toks[at + 1];
     const prev = w.toks[at - 1];
     if (tok.k === 'name' && w.nextIs(at, '(')) {
-      const upper = tok.t.toUpperCase();
-      if (FUTURE_FUNCTIONS.has(upper)) out += WORKSHEET_PREFIXED.has(upper) ? '_xlfn._xlws.' : '_xlfn.';
-      out += tok.t;
+      out += filePrefix(tok.t) + tok.t;
     } else if ((tok.k === 'name' || tok.k === 'quoted') && w.nextIs(at, '!')) {
       const bare = tok.k === 'quoted' ? tok.t.slice(1, -1).replaceAll("''", "'") : tok.t;
       const t = w.tableNamed(bare, false);
