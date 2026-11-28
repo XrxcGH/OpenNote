@@ -12,6 +12,19 @@
       "expected": 2.5,
       "source": "hand",
       "note": "3 plus 7 is 10, and 10 over 4 is 2.5."
+    },
+    {
+      "formula": "=IFS(FALSE,1,TRUE,2)",
+      "expected": 2,
+      "source": "hand",
+      "note": "The first true test picks 2. IFS is newer than Excel 2007, so it needs its _xlfn. prefix."
+    },
+    {
+      "formula": "=COUNTIF(A1:A3,\"b*\")",
+      "cells": { "A1": "Box", "A2": "apple", "A3": "bin" },
+      "expected": 2,
+      "source": "hand",
+      "note": "Excel's criteria ignore case and read * as a wildcard: Box and bin."
     }
   ]
 }

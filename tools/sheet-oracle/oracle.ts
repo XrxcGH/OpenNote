@@ -70,6 +70,14 @@ const RESULT_CELL = 'ZZ1';
 export const MSOXL_NAMESPACE = 'http://schemas.microsoft.com/office/excel/formula';
 
 /**
+ * Excel's comparison rules. OpenDocument's defaults compare text case-sensitively, leave wildcards off, and look up
+ * column labels as names, so without these a lookup or criteria case would follow rules Excel never uses.
+ */
+export const EXCEL_SETTINGS =
+  '<table:calculation-settings table:case-sensitive="false" table:use-wildcards="true"' +
+  ' table:use-regular-expressions="false" table:automatic-find-labels="false"/>';
+
+/**
  * A formula in Excel's file form: a function newer than Excel 2007 gets its _xlfn. prefix, which LibreOffice's Excel
  * grammar needs to know the name. Text in double quotes, quoted sheet names, and brackets are copied as they are.
  */
@@ -171,6 +179,7 @@ export function fodsFor(cases: readonly OracleCase[]): string {
     ` xmlns:msoxl="${MSOXL_NAMESPACE}"`,
     ' office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">',
     '<office:body><office:spreadsheet>',
+    EXCEL_SETTINGS,
     sheetXml('results', results),
     ...sheets,
     '</office:spreadsheet></office:body></office:document>',

@@ -1,5 +1,5 @@
 // Tests of the LibreOffice oracle. The first ones need nothing installed. The last one runs LibreOffice on the
-// two-case sample fixture and must reproduce its committed values; it is skipped when soffice is absent, and the
+// sample fixture and must reproduce its committed values; it is skipped when soffice is absent, and the
 // nightly job installs LibreOffice and sets SHEET_ORACLE_REQUIRED, so there it fails instead.
 // Run: node --test tools/sheet-oracle/oracle.test.ts
 
@@ -45,6 +45,15 @@ test('declares every formula namespace prefix it writes as Excel formula grammar
   assert.equal(MSOXL_NAMESPACE, 'http://schemas.microsoft.com/office/excel/formula');
   assert.ok(xml.includes('table:formula="msoxl:=2^3^2"'));
   assert.ok(xml.includes('table:formula="msoxl:=SUM(A1:A2)/4"'));
+});
+
+test("sets Excel's comparison rules before the first sheet", () => {
+  const xml = fodsFor(sample.cases);
+  const settings = /<table:calculation-settings [^>]*\/>/.exec(xml)?.[0] ?? '';
+  for (const rule of ['case-sensitive="false"', 'use-wildcards="true"', 'use-regular-expressions="false"']) {
+    assert.ok(settings.includes(`table:${rule}`), rule);
+  }
+  assert.ok(xml.indexOf(settings) < xml.indexOf('<table:table '));
 });
 
 // Without the prefix, LibreOffice's Excel grammar does not know a newer function and answers #NAME?.
