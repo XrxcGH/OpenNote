@@ -10,8 +10,8 @@ import {
   parseLocaleNumber,
   sniffDelimiter,
   stripBom,
-} from '../../../tables';
-import type { Delimiter, Locale } from '../../../tables';
+} from '../../../tables/flags';
+import type { Delimiter, Locale } from '../../../tables/flags';
 import { MAX_ROWS, isMissingText } from './model';
 import type { ColumnKind, DataColumn, DataProblem, DataSet } from './model';
 
