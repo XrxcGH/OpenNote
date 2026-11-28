@@ -1,4 +1,5 @@
 {
+ "home": "A1",
  "about": "Text and regular expression functions. Expected values are worked by hand from the documented behavior of each function; none comes from this code's own output. Arrays are {\"array\": rows}, errors are {\"error\": code}.",
  "columns": [
   "formula",

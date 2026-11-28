@@ -1,4 +1,5 @@
 {
+  "home": "F1",
   "note": "Hand-worked cases for the dynamic array, matrix, and LAMBDA helper functions. An array result is its rows; an error is # and its code.",
   "cases": [
     {

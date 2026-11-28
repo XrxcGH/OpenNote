@@ -1,4 +1,5 @@
 {
+  "home": "F1",
   "about": "Lookup and reference functions. Each case types `formula` into F1 (or the cell in `at`) of a table with columns A to F and six rows, after typing `cells`. `expected` is a value, {\"error\": code}, or {\"array\": rows}. Sources: excel-doc (an example in Microsoft's function reference), hand (worked by hand from the documented rule in the note).",
   "cases": [
     {
