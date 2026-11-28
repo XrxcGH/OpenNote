@@ -271,20 +271,29 @@ fn one_app_waits_for_one_change_question_at_a_time() {
     let test = TestApi::start();
     let writer = pair(&test, allow(Access::ReadWrite, Scope::Notebooks(vec!["nb-bio".into()]))).expect("paired");
     let asked = test.approver.asked().len();
-    test.approver.pause_each(std::time::Duration::from_millis(800));
+    // The first change's question stays open until the others were answered. The test waits for the question
+    // itself, not for a guessed time: on a slow runner a later request could reach the API first.
+    test.approver.hold();
+    let append = |app: Client| {
+        app.post("/v1/pages/p-mito/append", &json!({ "markdown": "More." }))
+            .expect("an answer")
+            .status
+    };
     let statuses: Vec<u16> = std::thread::scope(|scope| {
-        let sends: Vec<_> = (0..3)
-            .map(|each| {
-                let app = client(&test, Some(&writer));
-                scope.spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(each * 150));
-                    app.post("/v1/pages/p-mito/append", &json!({ "markdown": "More." }))
-                        .expect("an answer")
-                        .status
-                })
-            })
-            .collect();
-        sends.into_iter().map(|send| send.join().expect("joins")).collect()
+        let app = client(&test, Some(&writer));
+        let first = scope.spawn(move || append(app));
+        let open = test
+            .approver
+            .wait_until_asked(asked + 1, std::time::Duration::from_secs(60));
+        let others = [
+            append(client(&test, Some(&writer))),
+            append(client(&test, Some(&writer))),
+        ];
+        test.approver.release();
+        assert!(open, "the first change was never asked about");
+        let mut statuses = vec![first.join().expect("joins")];
+        statuses.extend(others);
+        statuses
     });
     assert_eq!(
         statuses,

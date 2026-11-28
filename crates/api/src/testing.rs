@@ -3,7 +3,8 @@
 
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 
 use crate::{
@@ -327,13 +328,41 @@ impl Backend for MemoryBackend {
 pub struct ScriptedApprover {
     answers: Mutex<VecDeque<Decision>>,
     asked: Mutex<Vec<ApprovalRequest>>,
-    pause: Mutex<std::time::Duration>,
+    /// While true, a question waits for its answer, as one waits for a person, until `release`.
+    held: Mutex<bool>,
+    /// Told when a question is asked or the answers are released.
+    changed: Condvar,
 }
 
 impl ScriptedApprover {
-    /// Makes each answer take this long, as a person would, so a test can send requests meanwhile.
-    pub fn pause_each(&self, pause: std::time::Duration) {
-        *lock(&self.pause) = pause;
+    /// Makes each question wait for its answer until `release`, so a test can send requests while one is open.
+    /// The test waits for the question with `wait_until_asked`, not for a guessed time.
+    pub fn hold(&self) {
+        *lock(&self.held) = true;
+    }
+
+    /// Lets every held question, and every later one, have its answer.
+    pub fn release(&self) {
+        *lock(&self.held) = false;
+        self.changed.notify_all();
+    }
+
+    /// Waits until `count` questions in all were asked, for at most `limit`. False when they were not.
+    pub fn wait_until_asked(&self, count: usize, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        let mut asked = lock(&self.asked);
+        while asked.len() < count {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            asked = self
+                .changed
+                .wait_timeout(asked, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        true
     }
 
     pub fn answer(&self, decision: Decision) {
@@ -348,8 +377,12 @@ impl ScriptedApprover {
 impl Approver for ScriptedApprover {
     fn ask(&self, request: ApprovalRequest) -> Decision {
         lock(&self.asked).push(request);
-        let pause = *lock(&self.pause);
-        std::thread::sleep(pause);
+        self.changed.notify_all();
+        let mut held = lock(&self.held);
+        while *held {
+            held = self.changed.wait(held).unwrap_or_else(PoisonError::into_inner);
+        }
+        drop(held);
         lock(&self.answers).pop_front().unwrap_or(Decision::Deny)
     }
 }
