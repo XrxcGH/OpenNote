@@ -4,7 +4,7 @@
 import '../text';
 import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import { t } from '../../../../strings/t';
-import { followKitForm } from '../../../tools';
+import { followKitForm } from '../../../tools/flags';
 import { Button, announce, openMenu } from '../../../../ui';
 import type { MenuItemSpec } from '../../../../ui';
 import { PAGE } from './plot';

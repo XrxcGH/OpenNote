@@ -100,6 +100,22 @@ export { MATH_TOOLS } from './mathkit/meta';
  */
 export const INSERT_EVENT = 'opennote:insert-into-page';
 
+/**
+ * A kit window in another feature (features/engineering) follows its live calculation block through this, not the
+ * index: the index loads the tool windows and the editor with them.
+ */
+export { followKitForm } from './kits/registry';
+
+/**
+ * The Upcoming list's store and its date and calendar logic, for the accounts that bring items into it, and the
+ * calculator's units, for the solvers. These modules load none of the tool windows, so their importers stay small.
+ */
+export { readUpcoming, setSourceItems, updateUpcomingItems } from './ui/upcomingMerge';
+export { dateIn, dueAt, toInstant } from './upcoming/zone';
+export { parseIcs } from './upcoming/ics';
+export { icsToItems } from './upcoming/icsItems';
+export { calculatorUnits } from './calculator/unitSystem';
+
 // The life science kit's flag and tool list load at start-up, for the flag list and the palette commands.
 export { LIFESYS_FLAGS } from './lifesys/flags';
 export type { LifeSysFlagId } from './lifesys/flags';

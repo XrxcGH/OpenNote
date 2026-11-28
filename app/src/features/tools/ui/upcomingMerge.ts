@@ -1,7 +1,7 @@
 // How another feature puts items in Upcoming: it hands over everything from one source, such as a course, and the
 // list keeps its own items, replaces that source's items, and keeps which of them the person ticked off. An open
 // Upcoming window re-reads when this runs.
-import { updateFromFile } from '../upcoming';
+import { updateFromFile } from '../upcoming/productivity';
 import type { UpcomingItem } from '../upcoming';
 import { loadStored, saveStored } from './storage';
 

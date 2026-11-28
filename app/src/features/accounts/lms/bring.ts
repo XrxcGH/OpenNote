@@ -5,7 +5,7 @@
 import type { PagesClient } from '../../../platform/types';
 import type { NodeId, NotesService } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
-import { dueAt } from '../../tools';
+import { dueAt } from '../../tools/flags';
 import type { UpcomingItem } from '../../tools';
 import type { AccountsHost } from '../host';
 import { cleanTitle, findOrCreate, replaceHeader, appendMarkdown, createPage } from '../notebook';
