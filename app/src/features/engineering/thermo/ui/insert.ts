@@ -1,6 +1,7 @@
 // Putting a result on the open page: text at the caret, an equation, a table, or a plot as a picture. Each asks the
 // page through the tools' insert event, like the calculator, and says whether a page took it.
-import { INSERT_EVENT, type InsertDetail } from '../../../tools';
+import type { InsertDetail } from '../../../tools';
+import { INSERT_EVENT } from '../../../tools/flags';
 
 export function insertIntoPage(detail: Omit<InsertDetail, 'handled'>): boolean {
   const request: InsertDetail = { ...detail, handled: false };
