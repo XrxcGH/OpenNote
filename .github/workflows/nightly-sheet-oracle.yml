@@ -36,6 +36,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc-nogui
           soffice --version
+      - name: Diagnose (temporary)
+        continue-on-error: true
+        run: node tools/sheet-oracle/diag.ts
       - name: Oracle tests
         env:
           SHEET_ORACLE_REQUIRED: '1'
