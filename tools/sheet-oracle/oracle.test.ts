@@ -93,15 +93,20 @@ test('reads a fixture whose cases are rows', () => {
   assert.deepEqual(changes(rows, [9, 9]), []);
 });
 
-// A CSV export rounds a number to 15 significant digits, so STDEV(1,3) read back as 1.4142135623731 and differed
-// from the committed 1.4142135623730951. The saved document keeps every digit in office:value.
+// LibreOffice writes a number with 15 significant digits, in a CSV export and in office:value alike, so STDEV.S(1,3)
+// read back as 1.4142135623731 and differed from the committed 1.4142135623730951. The results sheet now also saves
+// the number rounded to 15 digits and the exact remainder, and their sum has every digit.
 test('reads the results sheet of the saved document, with every digit', () => {
   const xml = [
-    '<table:table table:name="results" table:style-name="ta1"><table:table-column table:number-columns-repeated="2"/>',
+    '<table:table table:name="results" table:style-name="ta1"><table:table-column table:number-columns-repeated="4"/>',
     '<table:table-row table:style-name="ro1"><table:table-cell table:style-name="ce1" table:formula="of:=1"',
-    ' office:value-type="float" office:value="1.4142135623730951" calcext:value-type="float"><text:p>1.41</text:p>',
+    ' office:value-type="float" office:value="1.4142135623731" calcext:value-type="float"><text:p>1.41</text:p>',
     '</table:table-cell><table:table-cell office:value-type="string" office:string-value="n"><text:p>n</text:p>',
-    '</table:table-cell></table:table-row>',
+    '</table:table-cell><table:table-cell office:value-type="float" office:value="1.4142135623731"/>',
+    '<table:table-cell office:value-type="float" office:value="-4.88498130835069E-15"/></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="float" office:value="2.5"/>',
+    '<table:table-cell office:string-value="n"/><table:table-cell office:value-type="float" office:value="2.5"',
+    ' table:number-columns-repeated="1"/><table:table-cell office:value-type="float" office:value="0"/></table:table-row>',
     '<table:table-row><table:table-cell office:value-type="string" office:string-value="a &amp; b"',
     ' calcext:value-type="string"><text:p>a<text:s text:c="2"/>&amp; b</text:p></table:table-cell>',
     '<table:table-cell><text:p>t</text:p></table:table-cell></table:table-row>',
@@ -114,11 +119,22 @@ test('reads the results sheet of the saved document, with every digit', () => {
   ].join('');
   assert.deepEqual(resultsOf(xml), [
     ['1.4142135623730951', 'n'],
+    ['2.5', 'n'],
     ['a & b', 't'],
     ['Err:502', 'e'],
     ['x\ty', 't'],
   ]);
   assert.equal(readValue('1.4142135623730951', 'n'), 1.4142135623730951);
+});
+
+// An array formula's TRUE comes back as 1: LibreOffice keeps truth values as numbers shown as TRUE or FALSE.
+test('reads 1 and 0 as truth values only where a truth value is committed', () => {
+  assert.ok(same(true, 1));
+  assert.ok(same(false, 0));
+  assert.ok(!same(true, 0));
+  assert.ok(!same(true, 2));
+  assert.ok(!same(true, 'TRUE'));
+  assert.ok(!same(1, true));
 });
 
 test('reads cell names and values', () => {

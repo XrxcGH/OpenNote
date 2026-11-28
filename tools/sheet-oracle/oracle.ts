@@ -14,7 +14,8 @@
 // A1 name. A text input is typed as a user types it, as the tests do: "1" is a number and "=1/0" a formula.
 // `source` "calc-oracle" marks the cases whose `expected` this tool owns. A case marked "oracle-differs", with the
 // documented reason, keeps Excel's value and is not checked. A fixture with `columns` may give its cases as rows, such
-// as [formula, result, source]. logicInfo.json names its value `expect`; both names are read.
+// as [formula, result, source, oracle-differs]. logicInfo.json names its value `expect`; both names are read. `basis`
+// keeps the source a case had before the oracle took it over.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -36,6 +37,8 @@ export interface OracleCase {
   expect?: unknown;
   tolerance?: number;
   source: string;
+  /** The source the case had before the oracle took it over, such as hand or excel-doc. */
+  basis?: string;
   note?: string;
   /** Set, with its reason, when LibreOffice disagrees with Excel's documented value; the check skips the case. */
   'oracle-differs'?: boolean | string;
@@ -64,10 +67,12 @@ export function casesOf(fixture: Fixture): OracleCase[] {
     if (!Array.isArray(c)) return c;
     const row = new Map((fixture.columns ?? []).map((name, i) => [name, c[i]]));
     const source = row.get('source');
+    const differs = row.get('oracle-differs');
     return {
       formula: String(row.get('formula') ?? ''),
       expected: row.get('result'),
       source: typeof source === 'string' ? source : '',
+      ...(typeof differs === 'string' && differs !== '' ? { 'oracle-differs': differs } : {}),
     };
   });
 }
@@ -282,6 +287,14 @@ export function fodsFor(cases: readonly OracleCase[], layout: Layout = {}): stri
     results.set(`B${i + 1}`, {
       formula: `=IF(ISERROR(${ref}),"e",IF(ISLOGICAL(${ref}),"b",IF(ISNUMBER(${ref}),"n","t")))`,
     });
+    // LibreOffice saves a number with 15 significant digits. So a number is also saved in two parts: its value
+    // rounded to 15 digits, and what that rounding left out, which the subtraction gives exactly.
+    const number = `ISNUMBER(${ref})`;
+    results.set(`C${i + 1}`, {
+      formula: `=IF(${number},IFERROR(ROUND(${ref},14-INT(LOG10(ABS(${ref})))),${ref}),0)`,
+      style: 'ce1',
+    });
+    results.set(`D${i + 1}`, { formula: `=IF(${number},IFERROR(${ref}-C${i + 1},0),0)`, style: 'ce1' });
     const cells = new Map<string, Cell>();
     (layout.data ?? []).forEach((line, r) =>
       line.forEach((raw, col) => {
@@ -347,7 +360,8 @@ function cellText(inner: string): string {
 
 /**
  * The results sheet of a document LibreOffice saved as .fods: for each row, the first cell's value and the second
- * cell's text, the result's kind. A number keeps every digit of office:value, which a CSV export rounds to 15.
+ * cell's text, the result's kind. A number is the sum of its two saved parts, the third and fourth cells, since
+ * office:value has only 15 significant digits.
  */
 export function resultsOf(xml: string): [string, string][] {
   const table = /<table:table table:name="results"[^>]*>(.*?)<\/table:table>/s.exec(xml)?.[1] ?? '';
@@ -356,15 +370,23 @@ export function resultsOf(xml: string): [string, string][] {
     const cells: { tag: string; inner: string }[] = [];
     for (const cell of row[2].matchAll(/<table:table-cell\b([^>]*?)(?:\/>|>(.*?)<\/table:table-cell>)/gs)) {
       const repeat = Number(attribute(cell[1], 'table:number-columns-repeated') ?? 1);
-      for (let k = 0; k < Math.min(repeat, 2); k++) cells.push({ tag: cell[1], inner: cell[2] ?? '' });
+      for (let k = 0; k < Math.min(repeat, 4); k++) cells.push({ tag: cell[1], inner: cell[2] ?? '' });
     }
-    const [a, b] = cells;
+    const [a, b, hi, lo] = cells;
     const kind = b === undefined ? '' : (attribute(b.tag, 'office:string-value') ?? cellText(b.inner));
     let value = '';
     if (a !== undefined) {
       const type = attribute(a.tag, 'office:value-type');
       if (kind === 'n' || kind === 'b' || type === 'float' || type === 'percentage' || type === 'currency') {
         value = attribute(a.tag, 'office:value') ?? cellText(a.inner);
+        const parts = [hi, lo].map((part) => Number(part === undefined ? NaN : attribute(part.tag, 'office:value')));
+        if (
+          kind === 'n' &&
+          parts.every(Number.isFinite) &&
+          Math.abs(parts[0] + parts[1] - Number(value)) <= 1e-14 * Math.abs(Number(value))
+        ) {
+          value = String(parts[0] + parts[1]);
+        }
       } else if (kind === 'e') value = cellText(a.inner);
       else value = attribute(a.tag, 'office:string-value') ?? cellText(a.inner);
     }
@@ -509,6 +531,8 @@ export function runOracle(cases: readonly OracleCase[], layout: Layout = {}): Ex
 
 /** Whether a computed value matches the expected one, within the case's tolerance for numbers. */
 export function same(expected: Expected | null | undefined, actual: Expected, tolerance = 0): boolean {
+  // LibreOffice has no truth type: TRUE is 1 shown as TRUE, and an array formula's result loses that format.
+  if (typeof expected === 'boolean' && (actual === 0 || actual === 1)) return expected === (actual === 1);
   if (typeof expected === 'number' && typeof actual === 'number') {
     const scale = Math.max(1, Math.abs(expected));
     return Math.abs(expected - actual) <= Math.max(tolerance, 1e-15 * scale);
