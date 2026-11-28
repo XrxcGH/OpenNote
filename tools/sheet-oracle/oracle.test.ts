@@ -18,8 +18,8 @@ import {
   inRuns,
   MSOXL_NAMESPACE,
   OracleTimeout,
-  parseCsv,
   readValue,
+  resultsOf,
   runOracle,
   same,
   sofficeVersion,
@@ -93,13 +93,37 @@ test('reads a fixture whose cases are rows', () => {
   assert.deepEqual(changes(rows, [9, 9]), []);
 });
 
-test('reads cell names, CSV fields, and values', () => {
+// A CSV export rounds a number to 15 significant digits, so STDEV(1,3) read back as 1.4142135623731 and differed
+// from the committed 1.4142135623730951. The saved document keeps every digit in office:value.
+test('reads the results sheet of the saved document, with every digit', () => {
+  const xml = [
+    '<table:table table:name="results" table:style-name="ta1"><table:table-column table:number-columns-repeated="2"/>',
+    '<table:table-row table:style-name="ro1"><table:table-cell table:style-name="ce1" table:formula="of:=1"',
+    ' office:value-type="float" office:value="1.4142135623730951" calcext:value-type="float"><text:p>1.41</text:p>',
+    '</table:table-cell><table:table-cell office:value-type="string" office:string-value="n"><text:p>n</text:p>',
+    '</table:table-cell></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string" office:string-value="a &amp; b"',
+    ' calcext:value-type="string"><text:p>a<text:s text:c="2"/>&amp; b</text:p></table:table-cell>',
+    '<table:table-cell><text:p>t</text:p></table:table-cell></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string" office:string-value="" calcext:value-type="error">',
+    '<text:p>Err:502</text:p></table:table-cell><table:table-cell office:value-type="string"',
+    ' office:string-value="e"><text:p>e</text:p></table:table-cell></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string"><text:p>x<text:tab/>y</text:p></table:table-cell>',
+    '<table:table-cell office:value-type="string" office:string-value="t"/></table:table-row>',
+    '</table:table><table:table table:name="c1"><table:table-row><table:table-cell/></table:table-row></table:table>',
+  ].join('');
+  assert.deepEqual(resultsOf(xml), [
+    ['1.4142135623730951', 'n'],
+    ['a & b', 't'],
+    ['Err:502', 'e'],
+    ['x\ty', 't'],
+  ]);
+  assert.equal(readValue('1.4142135623730951', 'n'), 1.4142135623730951);
+});
+
+test('reads cell names and values', () => {
   assert.deepEqual(cellIndex('ZZ1'), { col: 701, row: 0 });
   assert.deepEqual(cellIndex('b3'), { col: 1, row: 2 });
-  assert.deepEqual(parseCsv('1,"a,""b"""\r\n2,\n'), [
-    ['1', 'a,"b"'],
-    ['2', ''],
-  ]);
   assert.equal(readValue('2.5'), 2.5);
   assert.equal(readValue('TRUE'), true);
   assert.equal(readValue('#DIV/0!'), '#DIV/0!');
@@ -158,6 +182,8 @@ test("puts a case's formula in the fixture's home cell or its own, over the shar
   assert.equal(cells[1], '<table:table-cell/>');
   assert.match(cells[2], /<text:p>x</);
   assert.match(cells[5], /msoxl:=COLUMN\(\)/);
+  // Excel evaluates every formula as an array, so the case's formula is a one-cell array formula.
+  assert.match(cells[5], /table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"/);
   assert.match(fodsFor([{ formula: '=1', source: 'hand' }]), /'c1'!ZZ1/);
 });
 
@@ -177,8 +203,8 @@ test('reads results through a fixed number format, with the kind of each result 
   assert.equal(readValue('Err:502', 'e'), 'Err:502');
 });
 
-// One finance.json formula kept LibreOffice busy past its 300 s limit, and the fixture got no value at all.
-test('splits a run that times out until the slow case is alone', () => {
+// Six finance.json formulas keep LibreOffice busy for minutes; the whole fixture timed out at 300 s with no value.
+test('computes each case of a run that times out alone', () => {
   const cases: OracleCase[] = Array.from({ length: 7 }, (_, i) => ({ formula: `=${i}`, source: 'hand' }));
   const runs: number[] = [];
   const values = inRuns(cases, 4, (part) => {
@@ -187,7 +213,7 @@ test('splits a run that times out until the slow case is alone', () => {
     return part.map((c) => Number(c.formula.slice(1)));
   });
   assert.deepEqual(values, [0, 1, 2, 3, 4, TIMEOUT, 6]);
-  assert.deepEqual(runs, [4, 3, 2, 1, 1, 1]);
+  assert.deepEqual(runs, [4, 3, 1, 1, 1]);
   assert.throws(
     () =>
       inRuns(cases, 4, () => {

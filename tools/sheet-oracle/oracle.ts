@@ -1,7 +1,7 @@
 // The LibreOffice oracle (ADR 0060, DESIGN.md section 8.3). A development tool, never shipped: it reads a fixture file
 // of formula cases, writes them into a flat OpenDocument spreadsheet (.fods, plain XML), lets LibreOffice Calc compute
-// them headless, and reads the values back from a CSV export. LibreOffice (MPL 2.0) is run as a separate program and
-// never bundled.
+// them headless, and reads the values back from the document LibreOffice saves. LibreOffice (MPL 2.0) is run as a
+// separate program and never bundled.
 //
 //   node tools/sheet-oracle/oracle.ts <fixture.json>           prints each case's value
 //   node tools/sheet-oracle/oracle.ts <fixture.json> --write   stores them as `expected` of the calc-oracle cases
@@ -99,7 +99,7 @@ function errorToken(code: string): string {
 
 /**
  * A case's committed value in the oracle's terms: a number, a truth value, text, or an error token. An array, which
- * the CSV cannot carry, is null.
+ * the results sheet cannot carry, is null.
  */
 export function committedOf(c: OracleCase): Expected | null {
   const v = c.expected !== undefined ? c.expected : c.expect;
@@ -156,8 +156,8 @@ export const EXCEL_SETTINGS =
 
 /**
  * The style of a result cell: a fixed number format. A formula cell left in the general format takes the format of
- * its result, and the CSV export writes a date-formatted number as a date (02/01/2025) and a percent with its sign.
- * A cell with its own format keeps it, so every number comes out as digits.
+ * its result, and LibreOffice then saves a date-formatted number as a date (2025-02-01) and a percent as a percent.
+ * A cell with its own format keeps it, so every number comes out as a number.
  */
 export const RESULT_STYLES =
   '<office:automatic-styles>' +
@@ -210,13 +210,14 @@ export function cellIndex(name: string): { col: number; row: number } {
 }
 
 /** A cell of the document: a value, or a formula with an optional cell style. */
-type Cell = CellInput | { formula: string; style?: string };
+type Cell = CellInput | { formula: string; style?: string; array?: boolean };
 
 function cellXml(value: Cell | undefined): string {
   if (value === undefined) return '<table:table-cell/>';
   if (typeof value === 'object') {
     const style = value.style === undefined ? '' : ` table:style-name="${value.style}"`;
-    return `<table:table-cell${style} table:formula="msoxl:${escapeXml(fileForm(value.formula))}"/>`;
+    const array = value.array ? ' table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"' : '';
+    return `<table:table-cell${style}${array} table:formula="msoxl:${escapeXml(fileForm(value.formula))}"/>`;
   }
   if (typeof value === 'number') {
     return `<table:table-cell office:value-type="float" office:value="${value}"><text:p>${value}</text:p></table:table-cell>`;
@@ -263,9 +264,11 @@ export function formulaCell(c: OracleCase, layout: Layout = {}): string {
 }
 
 /**
- * The flat spreadsheet for a list of cases. The first sheet, which the CSV export writes, holds one result per row,
+ * The flat spreadsheet for a list of cases. The first sheet, which the oracle reads back, holds one result per row,
  * and beside it the kind of the result: e an error, b a truth value, n a number, t text. Each case gets its own sheet,
- * named c1, c2, and so on, with the shared data rows, its inputs, and its formula, so cases never share cells.
+ * named c1, c2, and so on, with the shared data rows, its inputs, and its formula, so cases never share cells. The
+ * formula is a one-cell array formula: Excel evaluates every formula as an array formula, so XOR(A1:B1>1) compares
+ * both cells, where a plain LibreOffice formula would intersect the range with its own row.
  */
 export function fodsFor(cases: readonly OracleCase[], layout: Layout = {}): string {
   const results = new Map<string, Cell>();
@@ -291,7 +294,7 @@ export function fodsFor(cases: readonly OracleCase[], layout: Layout = {}): stri
       if (value === undefined) cells.delete(cell.toUpperCase());
       else cells.set(cell.toUpperCase(), value);
     }
-    cells.set(at, { formula: c.formula.startsWith('=') ? c.formula : `=${c.formula}` });
+    cells.set(at, { formula: c.formula.startsWith('=') ? c.formula : `=${c.formula}`, array: true });
     sheets.push(sheetXml(name, cells));
   });
   return [
@@ -312,41 +315,67 @@ export function fodsFor(cases: readonly OracleCase[], layout: Layout = {}): stri
   ].join('\n');
 }
 
-/** Splits CSV text into rows of fields. Quoted fields may hold commas, doubled quotes, and line breaks. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') {
-        field += '"';
-        i++;
-      } else if (ch === '"') quoted = false;
-      else field += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ',') {
-      row.push(field);
-      field = '';
-    } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = '';
-    } else field += ch;
-  }
-  if (field !== '' || row.length > 0) {
-    row.push(field);
-    rows.push(row);
+/** Text of XML with its five entities and numeric character references decoded. */
+function unescapeXml(text: string): string {
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, e: string) => {
+    if (e[0] === '#') return String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e] ?? '';
+  });
+}
+
+/** The value of an attribute of an XML start tag, decoded, or undefined. */
+function attribute(tag: string, name: string): string | undefined {
+  const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag);
+  return m === null ? undefined : unescapeXml(m[1]);
+}
+
+/** The shown text of a cell: its paragraphs, with OpenDocument's spaces, tabs, and line breaks. */
+function cellText(inner: string): string {
+  const paragraphs = Array.from(inner.matchAll(/<text:p\b[^>]*?(?:\/>|>(.*?)<\/text:p>)/gs), (m) => m[1] ?? '');
+  return paragraphs
+    .map((p) =>
+      unescapeXml(
+        p
+          .replace(/<text:s(?:\s+text:c="(\d+)")?\s*\/>/g, (_, n?: string) => ' '.repeat(Number(n ?? 1)))
+          .replace(/<text:tab\s*\/>/g, '\t')
+          .replace(/<text:line-break\s*\/>/g, '\n')
+          .replace(/<[^>]+>/g, ''),
+      ),
+    )
+    .join('\n');
+}
+
+/**
+ * The results sheet of a document LibreOffice saved as .fods: for each row, the first cell's value and the second
+ * cell's text, the result's kind. A number keeps every digit of office:value, which a CSV export rounds to 15.
+ */
+export function resultsOf(xml: string): [string, string][] {
+  const table = /<table:table table:name="results"[^>]*>(.*?)<\/table:table>/s.exec(xml)?.[1] ?? '';
+  const rows: [string, string][] = [];
+  for (const row of table.matchAll(/<table:table-row\b([^>]*)>(.*?)<\/table:table-row>/gs)) {
+    const cells: { tag: string; inner: string }[] = [];
+    for (const cell of row[2].matchAll(/<table:table-cell\b([^>]*?)(?:\/>|>(.*?)<\/table:table-cell>)/gs)) {
+      const repeat = Number(attribute(cell[1], 'table:number-columns-repeated') ?? 1);
+      for (let k = 0; k < Math.min(repeat, 2); k++) cells.push({ tag: cell[1], inner: cell[2] ?? '' });
+    }
+    const [a, b] = cells;
+    const kind = b === undefined ? '' : (attribute(b.tag, 'office:string-value') ?? cellText(b.inner));
+    let value = '';
+    if (a !== undefined) {
+      const type = attribute(a.tag, 'office:value-type');
+      if (kind === 'n' || kind === 'b' || type === 'float' || type === 'percentage' || type === 'currency') {
+        value = attribute(a.tag, 'office:value') ?? cellText(a.inner);
+      } else if (kind === 'e') value = cellText(a.inner);
+      else value = attribute(a.tag, 'office:string-value') ?? cellText(a.inner);
+    }
+    const repeat = Number(attribute(row[1], 'table:number-rows-repeated') ?? 1);
+    for (let k = 0; k < Math.min(repeat, 100_000); k++) rows.push([value, kind]);
   }
   return rows;
 }
 
 /**
- * A value as the CSV export wrote it, with the kind the results sheet gave it. Text stays text even when it looks
+ * A value as LibreOffice saved it, with the kind the results sheet gave it. Text stays text even when it looks
  * like a number (TEXT(5,"000") is "005"), and a truth value is read from its kind, since its cell shows a number.
  * Without a kind, a number, TRUE or FALSE, or text such as an error token.
  */
@@ -372,43 +401,44 @@ export function sofficeVersion(): string | null {
   }
 }
 
-/**
- * Comma separators, double quotes, UTF-8, from line 1, and raw values rather than the shown text, so numbers keep
- * every digit (LibreOffice's CSV filter options, in their documented order).
- */
-const CSV_FILTER = 'csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false';
-
 /** The value of a case that kept LibreOffice busy past the time limit when computed alone. */
 export const TIMEOUT = '#TIMEOUT';
 
 /** How many cases one LibreOffice run computes, and how long it may take. */
 export const CHUNK_SIZE = 25;
-export const CHUNK_TIMEOUT_MS = 60_000;
+export const CHUNK_TIMEOUT_MS = 30_000;
 
 /** Thrown by a run that LibreOffice did not finish in time. */
 export class OracleTimeout extends Error {}
 
 /**
- * Computes the cases in runs of `size`. A run that times out is split in half until the slow case is alone; that
- * case reads TIMEOUT and the others still get their values. So one slow formula costs a few runs, not the fixture.
+ * Computes the cases in runs of `size`. When a run times out, each of its cases is computed alone: the slow one reads
+ * TIMEOUT and the others still get their values. A run takes about a second, so this costs one time limit per slow
+ * case, where halving the run would cost several.
  */
 export function inRuns(
   cases: readonly OracleCase[],
   size: number,
   run: (part: readonly OracleCase[]) => Expected[],
 ): Expected[] {
-  const go = (part: readonly OracleCase[]): Expected[] => {
+  const alone = (c: OracleCase): Expected => {
     try {
-      return run(part);
+      return run([c])[0];
     } catch (error) {
-      if (!(error instanceof OracleTimeout)) throw error;
-      if (part.length === 1) return [TIMEOUT];
-      const mid = Math.ceil(part.length / 2);
-      return [...go(part.slice(0, mid)), ...go(part.slice(mid))];
+      if (error instanceof OracleTimeout) return TIMEOUT;
+      throw error;
     }
   };
   const out: Expected[] = [];
-  for (let i = 0; i < cases.length; i += size) out.push(...go(cases.slice(i, i + size)));
+  for (let i = 0; i < cases.length; i += size) {
+    const part = cases.slice(i, i + size);
+    try {
+      out.push(...run(part));
+    } catch (error) {
+      if (!(error instanceof OracleTimeout)) throw error;
+      out.push(...(part.length === 1 ? [TIMEOUT] : part.map(alone)));
+    }
+  }
   return out;
 }
 
@@ -426,9 +456,9 @@ function runOnce(cases: readonly OracleCase[], layout: Layout, profile: string):
           '--norestore',
           `-env:UserInstallation=${pathToFileURL(profile).href}`,
           '--convert-to',
-          CSV_FILTER,
+          'fods',
           '--outdir',
-          dir,
+          join(dir, 'out'),
           input,
         ],
         { stdio: 'pipe', timeout: CHUNK_TIMEOUT_MS },
@@ -446,11 +476,10 @@ function runOnce(cases: readonly OracleCase[], layout: Layout, profile: string):
       }
       throw new OracleTimeout(`LibreOffice took over ${CHUNK_TIMEOUT_MS / 1000} s on ${cases.length} cases.`);
     }
-    const csv = readdirSync(dir).find((name) => name.endsWith('.csv'));
-    if (csv === undefined) throw new Error('LibreOffice wrote no CSV file.');
-    const text = readFileSync(join(dir, csv), 'utf8');
-    // A byte order mark at the start is not part of the first value.
-    const rows = parseCsv(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+    const out = join(dir, 'out');
+    const saved = readdirSync(out).find((name) => name.endsWith('.fods'));
+    if (saved === undefined) throw new Error('LibreOffice wrote no .fods file.');
+    const rows = resultsOf(readFileSync(join(out, saved), 'utf8'));
     return cases.map((_, i) => readValue(rows[i]?.[0] ?? '', rows[i]?.[1]));
   } finally {
     rmSync(dir, { recursive: true, force: true });

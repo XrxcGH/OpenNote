@@ -81,6 +81,8 @@
     { "name": "old table: powers group right to left", "book": "legacy", "row": 2, "direction": "toExcel", "opennote": "2^3^2", "excel": "2^(3^2)" },
     { "name": "old table: E is Euler's number", "book": "legacy", "row": 2, "direction": "toExcel", "opennote": "E^2", "excel": "EXP(1)^2" },
     { "name": "newer function takes the prefix", "book": "header", "row": 2, "direction": "both", "opennote": "XLOOKUP(A1,B:B,C:C)", "excel": "_xlfn.XLOOKUP(A2,B:B,C:C)" },
+    { "name": "Z.TEST, BINOM.DIST.RANGE, and MUNIT take the prefix ([MS-XLSX] 2.2.2)", "book": "plain", "row": 1, "direction": "both", "opennote": "Z.TEST(A1:A3,2)+BINOM.DIST.RANGE(10,0.5,4)+SUM(MUNIT(2))", "excel": "_xlfn.Z.TEST(A1:A3,2)+_xlfn.BINOM.DIST.RANGE(10,0.5,4)+SUM(_xlfn.MUNIT(2))" },
+    { "name": "the FORECAST.ETS functions take the prefix ([MS-XLSX] 2.2.2)", "book": "plain", "row": 1, "direction": "both", "opennote": "FORECAST.ETS(4,A1:A3,B1:B3)+FORECAST.ETS.CONFINT(4,A1:A3,B1:B3)+FORECAST.ETS.SEASONALITY(A1:A3,B1:B3)+FORECAST.ETS.STAT(A1:A3,B1:B3,1)", "excel": "_xlfn.FORECAST.ETS(4,A1:A3,B1:B3)+_xlfn.FORECAST.ETS.CONFINT(4,A1:A3,B1:B3)+_xlfn.FORECAST.ETS.SEASONALITY(A1:A3,B1:B3)+_xlfn.FORECAST.ETS.STAT(A1:A3,B1:B3,1)" },
     { "name": "worksheet prefix too", "book": "plain", "row": 1, "direction": "both", "opennote": "FILTER(A1:A3,B1:B3>1)", "excel": "_xlfn._xlws.FILTER(A1:A3,B1:B3>1)" },
     { "name": "absolute parts keep their dollar signs", "book": "header", "row": 2, "direction": "both", "opennote": "SUM($A$1:A$3)", "excel": "SUM($A$2:A$4)" },
     { "name": "whole rows move", "book": "header", "row": 2, "direction": "both", "opennote": "SUM(2:3)+SUM($1:$1)", "excel": "SUM(3:4)+SUM($2:$2)" },
