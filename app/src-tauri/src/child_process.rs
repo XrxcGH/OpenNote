@@ -8,7 +8,7 @@
 //! late, on a loaded machine, still gets everything the program wrote.
 
 use std::{
-    io::{ErrorKind, Read},
+    io::{ErrorKind, Read, Write},
     process::{Child, Command, ExitStatus, Stdio},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -116,17 +116,30 @@ fn failed(reason: String) -> Failure {
 /// it started that kept the pipe open makes it wait that long. Then what was read is used, and the cut is told: in
 /// the log on success, in the reason on failure. So the call takes at most twice `limit`.
 pub fn output_within(command: &mut Command, limit: Duration) -> Result<String, Failure> {
-    run(command, limit, Duration::ZERO)
+    run(command, None, limit, Duration::ZERO)
 }
 
-fn run(command: &mut Command, limit: Duration, late: Duration) -> Result<String, Failure> {
+/// As `output_within`, with `input` written to the program's stdin, which is then closed. The writing is on its
+/// own thread. So a program that never reads its input can't hold the call either. It is stopped at `limit`, and
+/// the write then fails and the thread ends.
+pub fn output_within_given(command: &mut Command, input: &[u8], limit: Duration) -> Result<String, Failure> {
+    run(command, Some(input), limit, Duration::ZERO)
+}
+
+fn run(command: &mut Command, input: Option<&[u8]>, limit: Duration, late: Duration) -> Result<String, Failure> {
     let program = command.get_program().to_string_lossy().into_owned();
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| failed(format!("{program} didn't start: {error}")))?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        let input = input.to_vec();
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+    }
     let stdout = read_all(child.stdout.take(), late);
     let stderr = read_all(child.stderr.take(), late);
     let started = Instant::now();
@@ -237,9 +250,15 @@ mod tests {
     #[test]
     fn output_is_kept_when_the_readers_start_late() {
         let late = Duration::from_millis(1500);
-        let said = run(&mut shell("echo hello"), Duration::from_secs(20), late).unwrap();
+        let said = run(&mut shell("echo hello"), None, Duration::from_secs(20), late).unwrap();
         assert_eq!(said.trim(), "hello");
-        let failed = run(&mut shell("echo nope 1>&2 && exit 3"), Duration::from_secs(20), late).unwrap_err();
+        let failed = run(
+            &mut shell("echo nope 1>&2 && exit 3"),
+            None,
+            Duration::from_secs(20),
+            late,
+        )
+        .unwrap_err();
         assert!(!failed.timed_out && failed.reason.contains("nope"), "{failed}");
     }
 
@@ -256,11 +275,18 @@ mod tests {
             "cat big.txt && cat big.txt 1>&2"
         };
         let late = Duration::from_millis(500);
-        let said = run(shell(both).current_dir(folder.path()), Duration::from_secs(30), late).unwrap();
+        let said = run(
+            shell(both).current_dir(folder.path()),
+            None,
+            Duration::from_secs(30),
+            late,
+        )
+        .unwrap();
         assert_eq!(said.len(), text.len());
         assert!(said == text, "stdout came back changed");
         let failed = run(
             shell(&format!("{both} && exit 3")).current_dir(folder.path()),
+            None,
             Duration::from_secs(30),
             late,
         )
@@ -288,5 +314,31 @@ mod tests {
             started.elapsed() < Duration::from_secs(15),
             "the call waited for the grandchild"
         );
+    }
+
+    /// What is given on stdin reaches the program, and the pipe is closed after it, so a program that reads to
+    /// the end of its input ends.
+    #[test]
+    fn input_is_given_on_stdin_and_then_closed() {
+        let mut echo = if cfg!(windows) {
+            let mut command = Command::new("findstr");
+            command.arg("^");
+            command
+        } else {
+            Command::new("cat")
+        };
+        let said = output_within_given(&mut echo, b"one\ntwo\n", Duration::from_secs(20)).unwrap();
+        assert_eq!(said.lines().collect::<Vec<_>>(), ["one", "two"]);
+    }
+
+    /// A program that never reads its input nor answers is stopped at the limit, even with more input than a pipe
+    /// holds, so the write can't hold the call.
+    #[test]
+    fn a_program_given_input_that_never_answers_is_stopped_at_the_limit() {
+        let started = Instant::now();
+        let input = vec![b'x'; 1 << 20];
+        let error = output_within_given(&mut sleeper(), &input, Duration::from_millis(300)).unwrap_err();
+        assert!(error.timed_out && error.reason.contains("no answer"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(10), "stopped, not waited for");
     }
 }

@@ -3,13 +3,14 @@
 //! ispell's pipe format. This file holds the parts that need no Linux: reading that format, finding the words it
 //! flagged in the text, and listing dictionaries. Ranges are UTF-16 units, which equal JavaScript string indices.
 
-use std::{
-    io::Write,
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::{path::Path, process::Command, time::Duration};
 
 use super::SpellError;
+use crate::child_process::{output_within, output_within_given};
+
+/// One run of `hunspell`: a paragraph's check, a word's suggestions, or the version. A run that passes it is
+/// stopped, so a hung `hunspell` can't hold the spelling call: the text gets no flags and the reason is logged.
+pub const CHECK_LIMIT: Duration = Duration::from_secs(5);
 
 /// Where Linux distributions put Hunspell dictionaries.
 pub const DICTIONARY_FOLDERS: [&str; 4] = [
@@ -40,13 +41,7 @@ pub fn dictionaries_in(folder: &Path) -> Vec<String> {
 /// Whether the `hunspell` program runs. Without it every check would return nothing and every word would pass, so
 /// no language is offered.
 pub fn available() -> bool {
-    Command::new("hunspell")
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    output_within(Command::new("hunspell").arg("--version"), CHECK_LIMIT).is_ok()
 }
 
 /// The folders that have dictionaries, as a `DICPATH` value: Hunspell's own search path leaves out
@@ -143,25 +138,25 @@ pub fn pipe_input(text: &str) -> String {
     text.lines().map(|line| format!("^{line}\n")).collect()
 }
 
-/// Runs `hunspell -a` for a language and returns its answer, or `None` when the program is missing or fails.
+/// Runs `hunspell -a` for a language and returns its answer, or `None` when the program is missing, fails, or
+/// runs past `CHECK_LIMIT`.
 pub fn run(tag: &str, text: &str) -> Option<String> {
-    let mut child = Command::new("hunspell")
+    let mut hunspell = Command::new("hunspell");
+    hunspell
         .args(["-d", &tag.replace('-', "_"), "-i", "utf-8", "-a"])
-        .env("DICPATH", dicpath())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdin = child.stdin.take()?;
-    let input = pipe_input(text);
-    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let output = child.wait_with_output().ok()?;
-    let _ = writer.join();
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+        .env("DICPATH", dicpath());
+    answer_within(&mut hunspell, text, CHECK_LIMIT)
+}
+
+/// What `program` answers to `text` in the pipe format within `limit`, or `None`, with the reason logged.
+fn answer_within(program: &mut Command, text: &str, limit: Duration) -> Option<String> {
+    match output_within_given(program, pipe_input(text).as_bytes(), limit) {
+        Ok(answer) => Some(answer),
+        Err(failure) => {
+            log::warn!("Spell check gave no answer: {failure}");
+            None
+        }
+    }
 }
 
 pub fn check(tag: &str, text: &str) -> Vec<SpellError> {
@@ -277,5 +272,43 @@ mod tests {
             std::fs::write(folder.path().join(name), "").unwrap();
         }
         assert_eq!(dictionaries_in(folder.path()), ["de-DE", "en-US"]);
+    }
+
+    /// A program that stands for a `hunspell` that never answers: it doesn't read its input and runs for about 30
+    /// seconds. The check gives no answer at the limit instead of waiting for it.
+    #[test]
+    fn a_hunspell_that_never_answers_is_stopped_at_the_limit() {
+        let mut hung = if cfg!(windows) {
+            let mut command = Command::new("ping");
+            command.args(["-n", "30", "127.0.0.1"]);
+            command
+        } else {
+            let mut command = Command::new("sleep");
+            command.arg("30");
+            command
+        };
+        let started = std::time::Instant::now();
+        assert_eq!(
+            answer_within(&mut hung, &"teh ".repeat(50_000), Duration::from_millis(300)),
+            None
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the check waited for the program"
+        );
+    }
+
+    /// The text reaches the program on stdin in the pipe format, and its answer comes back.
+    #[test]
+    fn the_text_is_given_in_the_pipe_format() {
+        let mut echo = if cfg!(windows) {
+            let mut command = Command::new("findstr");
+            command.arg("^");
+            command
+        } else {
+            Command::new("cat")
+        };
+        let answer = answer_within(&mut echo, "one\n*two", Duration::from_secs(20)).unwrap();
+        assert_eq!(answer.lines().collect::<Vec<_>>(), ["^one", "^*two"]);
     }
 }
