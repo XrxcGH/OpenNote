@@ -12,6 +12,7 @@
 // token (the prompt's processing plus one token), and the speed comes from the extra time a longer answer takes.
 
 import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -63,17 +64,26 @@ export function defaultHostPath(platform: string = process.platform): string {
   return join(ROOT, 'target', 'release', platform === 'win32' ? 'opennote-llm.exe' : 'opennote-llm');
 }
 
-/** Starts the program and waits for its Ready line. `generate` returns the answer's time in milliseconds. */
-export async function startHost(path: string, args: string[] = [], timeoutMs = REQUEST_TIMEOUT_MS): Promise<Host> {
-  const child = spawn(path, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+/** Reads the program's answers line by line. `next` waits for the next one, for at most `timeoutMs`. */
+function lineReader(child: ChildProcess, timeoutMs: number): () => Promise<string> {
   const lines = createInterface({ input: child.stdout! });
   const waiting: { resolve: (line: string) => void; reject: (error: Error) => void }[] = [];
   lines.on('line', (line) => waiting.shift()?.resolve(line));
-  child.on('exit', () => {
+  // 'close', not 'exit'. 'exit' can come before the program's last lines are read, and fail an answer on its way.
+  // 'close' comes once the output has ended, after every line was read.
+  let ended = false;
+  // A write to a program that ended fails (EPIPE). That is not a crash of the benchmark: the end is told by 'close'.
+  child.stdin!.on('error', () => {});
+  child.on('close', () => {
+    ended = true;
     for (const w of waiting.splice(0)) w.reject(new Error('The program ended.'));
   });
-  const next = () =>
+  return () =>
     new Promise<string>((resolve, reject) => {
+      if (ended) {
+        reject(new Error('The program ended.'));
+        return;
+      }
       const entry = {
         resolve: (line: string) => {
           clearTimeout(timer);
@@ -91,6 +101,12 @@ export async function startHost(path: string, args: string[] = [], timeoutMs = R
       }, timeoutMs);
       waiting.push(entry);
     });
+}
+
+/** Starts the program and waits for its Ready line. `generate` returns the answer's time in milliseconds. */
+export async function startHost(path: string, args: string[] = [], timeoutMs = REQUEST_TIMEOUT_MS): Promise<Host> {
+  const child = spawn(path, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+  const next = lineReader(child, timeoutMs);
   const ready = JSON.parse(await next()) as { kind: string };
   if (ready.kind !== 'ready') throw new Error(`The program said ${JSON.stringify(ready)}.`);
   let id = 0;
