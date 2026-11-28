@@ -3,7 +3,7 @@
 import '../text';
 import { t } from '../../../../strings/t';
 import { announce } from '../../../../ui';
-import { INSERT_EVENT } from '../../../tools';
+import { INSERT_EVENT } from '../../../tools/flags';
 import type { InsertDetail } from '../../../tools';
 
 export function insert(detail: Omit<InsertDetail, 'handled'>): void {
