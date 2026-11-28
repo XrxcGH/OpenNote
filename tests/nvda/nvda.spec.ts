@@ -17,6 +17,7 @@ import type { Page } from '@playwright/test';
 import { browserChannel } from '../browser';
 import { explainStartFailure, failures, ITEMS, result, table } from './checklist';
 import type { Item, Result, Run } from './checklist';
+import { REAL_CLOCK, waitForSpeech } from './speech';
 
 /** The part of Guidepup's NVDA class this spec uses. */
 interface Nvda {
@@ -34,6 +35,8 @@ const BASE_URL = process.env.OPENNOTE_UI_URL ?? `http://127.0.0.1:${process.env.
 const enabled = process.env.OPENNOTE_NVDA === '1' && process.platform === 'win32';
 
 const SETTLE_MS = 1200;
+/** How long NVDA may take to speak for the first time after it starts, before the run fails. */
+const READY_TIMEOUT_MS = 60_000;
 
 async function openApp(page: Page): Promise<void> {
   await page.goto(`${BASE_URL}/?fixture=short`);
@@ -88,6 +91,17 @@ test.describe('NVDA', () => {
       await openApp(page);
       await nvda.start().catch((error: unknown) => {
         throw explainStartFailure(error);
+      });
+      // NVDA may not have built its view of the page yet. It then says nothing for the first item's keys, as on a
+      // nightly run where the landmarks and headings items heard only blanks. So wait until it speaks: focus the
+      // page and ask it to report the focus until it says something.
+      await page.bringToFront();
+      await page
+        .locator('body')
+        .click({ position: { x: 1, y: 1 } })
+        .catch(() => undefined);
+      await waitForSpeech(() => nvda.spokenPhraseLog(), REAL_CLOCK, READY_TIMEOUT_MS, {
+        ask: () => nvda.perform(guidepup.NVDAKeyCodeCommands.reportCurrentFocus),
       });
       for (const item of ITEMS) {
         // The log starts empty for each item, so a phrase of an earlier item cannot count for this one.

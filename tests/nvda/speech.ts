@@ -64,3 +64,46 @@ export async function pressUntilHeard(
   }
   return log;
 }
+
+/** The time, and a way to let it pass: real ones in a spec, a fake one in a test. */
+export interface Clock {
+  now(): number;
+  wait(ms: number): Promise<void>;
+}
+
+export const REAL_CLOCK: Clock = {
+  now: () => performance.now(),
+  wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+};
+
+/**
+ * Waits until NVDA has said something, and returns the log. NVDA may not have built its view of the page when the
+ * first item starts. Then it says nothing for the first keys, and a fixed pause can't know when it is ready.
+ *
+ * So the spec asks it to speak (`ask`, for example the report focus command) and reads the log until a phrase that
+ * is not blank is in it. It asks again every `askEveryMs`, as the first ask may come before NVDA listens. Past
+ * `timeoutMs` it fails and says that NVDA never spoke.
+ */
+export async function waitForSpeech(
+  read: () => Promise<readonly string[]>,
+  clock: Clock,
+  timeoutMs: number,
+  options: { ask?: () => Promise<unknown>; askEveryMs?: number; pollMs?: number } = {},
+): Promise<string[]> {
+  const { ask, askEveryMs = 5000, pollMs = 250 } = options;
+  const start = clock.now();
+  let asked = -Infinity;
+  for (;;) {
+    if (ask && clock.now() - asked >= askEveryMs) {
+      asked = clock.now();
+      await ask();
+    }
+    const log = [...(await read())];
+    if (log.some((phrase) => phrase.trim() !== '')) return log;
+    if (clock.now() - start >= timeoutMs)
+      throw new Error(
+        `NVDA never spoke: nothing but silence in ${timeoutMs} ms after it started (heard ${JSON.stringify(log)}).`,
+      );
+    await clock.wait(pollMs);
+  }
+}
