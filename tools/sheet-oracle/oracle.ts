@@ -10,12 +10,14 @@
 // A fixture is { "oracle": { "version": ... }, "cases": [ { formula, cells, expected, tolerance, source, note } ] }.
 // `formula` is in Excel's form with its "=", `cells` puts inputs in cells by A1 name, and `source` "calc-oracle" marks
 // the cases whose `expected` this tool owns. A case marked "oracle-differs" keeps Excel's value and is not checked.
+// A fixture with `columns` may give its cases as rows, such as [formula, result]; a row has no source.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { filePrefix } from '../../app/src/features/tables/engine/formula/futureFunctions.ts';
 
 export type CellInput = number | string | boolean;
 export type Expected = number | string | boolean;
@@ -33,11 +35,77 @@ export interface OracleCase {
 
 export interface Fixture {
   oracle?: { version: string };
-  cases: OracleCase[];
+  /** Set by a fixture whose cases are rows, such as ["formula", "result"]. */
+  columns?: string[];
+  cases: (OracleCase | unknown[])[];
+}
+
+/**
+ * The fixture's cases as objects. A row of a fixture with `columns` names its formula and result; it has no source,
+ * so the oracle never owns its value.
+ */
+export function casesOf(fixture: Fixture): OracleCase[] {
+  return fixture.cases.map((c) => {
+    if (!Array.isArray(c)) return c;
+    const row = new Map((fixture.columns ?? []).map((name, i) => [name, c[i]]));
+    const result = row.get('result');
+    const plain = typeof result === 'number' || typeof result === 'string' || typeof result === 'boolean';
+    return { formula: String(row.get('formula') ?? ''), expected: plain ? result : undefined, source: '' };
+  });
+}
+
+/** Whether `--check` compares the case: the oracle owns its value and LibreOffice is not known to differ. */
+export function checked(c: OracleCase): boolean {
+  return c.source === 'calc-oracle' && c['oracle-differs'] !== true;
 }
 
 /** The column the case's formula goes in, past any input a case would use. */
 const RESULT_CELL = 'ZZ1';
+
+/**
+ * Excel's formula namespace. LibreOffice reads a `msoxl:` formula with Excel's grammar only when the document declares
+ * it. Undeclared, the whole value, prefix included, is read as OpenFormula. Then `msoxl:=2^3^2` has an operator with a
+ * missing operand: Err:510.
+ */
+export const MSOXL_NAMESPACE = 'http://schemas.microsoft.com/office/excel/formula';
+
+/**
+ * Excel's comparison rules. OpenDocument's defaults compare text case-sensitively, leave wildcards off, and look up
+ * column labels as names, so without these a lookup or criteria case would follow rules Excel never uses.
+ */
+export const EXCEL_SETTINGS =
+  '<table:calculation-settings table:case-sensitive="false" table:use-wildcards="true"' +
+  ' table:use-regular-expressions="false" table:automatic-find-labels="false"/>';
+
+/**
+ * A formula in Excel's file form: a function newer than Excel 2007 gets its _xlfn. prefix, which LibreOffice's Excel
+ * grammar needs to know the name. Text in double quotes, quoted sheet names, and brackets are copied as they are.
+ */
+export function fileForm(formula: string): string {
+  let out = '';
+  let i = 0;
+  while (i < formula.length) {
+    const c = formula[i];
+    let end = i + 1;
+    if (c === '"' || c === "'") {
+      while (end < formula.length && !(formula[end] === c && formula[end + 1] !== c)) end += formula[end] === c ? 2 : 1;
+      end = Math.min(end + 1, formula.length);
+    } else if (c === '[') {
+      let depth = 1;
+      while (end < formula.length && depth > 0) {
+        if (formula[end] === '[') depth += 1;
+        else if (formula[end] === ']') depth -= 1;
+        end += 1;
+      }
+    } else if (/[A-Za-z_\\]/.test(c)) {
+      while (end < formula.length && /[A-Za-z0-9_.\\]/.test(formula[end])) end += 1;
+      if (formula[end] === '(') out += filePrefix(formula.slice(i, end));
+    }
+    out += formula.slice(i, end);
+    i = end;
+  }
+  return out;
+}
 
 function escapeXml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -54,7 +122,9 @@ export function cellIndex(name: string): { col: number; row: number } {
 
 function cellXml(value: CellInput | { formula: string } | undefined): string {
   if (value === undefined) return '<table:table-cell/>';
-  if (typeof value === 'object') return `<table:table-cell table:formula="msoxl:${escapeXml(value.formula)}"/>`;
+  if (typeof value === 'object') {
+    return `<table:table-cell table:formula="msoxl:${escapeXml(fileForm(value.formula))}"/>`;
+  }
   if (typeof value === 'number') {
     return `<table:table-cell office:value-type="float" office:value="${value}"><text:p>${value}</text:p></table:table-cell>`;
   }
@@ -95,7 +165,8 @@ export function fodsFor(cases: readonly OracleCase[]): string {
   const sheets: string[] = [];
   cases.forEach((c, i) => {
     const name = `c${i + 1}`;
-    results.set(`A${i + 1}`, { formula: `=${name}!${RESULT_CELL}` });
+    // Quoted, because a sheet named like a cell (C1) must be in Excel's grammar.
+    results.set(`A${i + 1}`, { formula: `='${name}'!${RESULT_CELL}` });
     const cells = new Map<string, CellInput | { formula: string }>(Object.entries(c.cells ?? {}));
     cells.set(RESULT_CELL, { formula: c.formula.startsWith('=') ? c.formula : `=${c.formula}` });
     sheets.push(sheetXml(name, cells));
@@ -105,8 +176,10 @@ export function fodsFor(cases: readonly OracleCase[]): string {
     '<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"',
     ' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"',
     ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"',
+    ` xmlns:msoxl="${MSOXL_NAMESPACE}"`,
     ' office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">',
     '<office:body><office:spreadsheet>',
+    EXCEL_SETTINGS,
     sheetXml('results', results),
     ...sheets,
     '</office:spreadsheet></office:body></office:document>',
@@ -216,8 +289,8 @@ export function same(expected: Expected | undefined, actual: Expected, tolerance
 /** The calc-oracle cases whose value changed, as messages. */
 export function changes(fixture: Fixture, values: readonly Expected[]): string[] {
   const out: string[] = [];
-  fixture.cases.forEach((c, i) => {
-    if (c.source !== 'calc-oracle' || c['oracle-differs'] === true) return;
+  casesOf(fixture).forEach((c, i) => {
+    if (!checked(c)) return;
     if (!same(c.expected, values[i], c.tolerance)) {
       out.push(`${c.formula}: committed ${JSON.stringify(c.expected)}, LibreOffice ${JSON.stringify(values[i])}`);
     }
@@ -237,21 +310,24 @@ function main(args: string[]): number {
     return 2;
   }
   const fixture = JSON.parse(readFileSync(path, 'utf8')) as Fixture;
-  const values = runOracle(fixture.cases);
+  const cases = casesOf(fixture);
   if (mode === '--check') {
-    const changed = changes(fixture, values);
+    // Only the checked cases go to LibreOffice: the others cannot change the verdict.
+    const owned: Fixture = { cases: cases.filter(checked) };
+    const changed = owned.cases.length === 0 ? [] : changes(owned, runOracle(casesOf(owned)));
     for (const line of changed) console.error(line);
-    console.log(`${fixture.cases.length} cases, ${changed.length} changed, ${version}`);
+    console.log(`${cases.length} cases, ${owned.cases.length} checked, ${changed.length} changed, ${version}`);
     return changed.length === 0 ? 0 : 1;
   }
+  const values = runOracle(cases);
   if (mode === '--write') {
     fixture.cases.forEach((c, i) => {
-      if (c.source === 'calc-oracle' && c['oracle-differs'] !== true) c.expected = values[i];
+      if (!Array.isArray(c) && checked(c)) c.expected = values[i];
     });
     fixture.oracle = { version };
     writeFileSync(path, `${JSON.stringify(fixture, null, 2)}\n`, 'utf8');
   }
-  fixture.cases.forEach((c, i) => console.log(`${c.formula}\t${JSON.stringify(values[i])}`));
+  cases.forEach((c, i) => console.log(`${c.formula}\t${JSON.stringify(values[i])}`));
   return 0;
 }
 

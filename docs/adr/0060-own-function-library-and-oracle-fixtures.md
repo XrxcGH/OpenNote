@@ -24,12 +24,12 @@ We will write the function library in the repository, one file per family under 
 
 ## Options considered
 
-| Option | For | Against |
-|---|---|---|
-| Own library with reference fixtures (chosen) | Apache-2.0 clean; errors-as-values and arrays built in; one engine for units and locales; tests define behavior | About 470 functions to write |
-| HyperFormula | Most complete JavaScript engine | GPL-3.0 or a commercial license; a second engine beside ours |
-| formula.js (MIT) | Broad coverage, permissive | Loose on Excel edge cases, no array, or reference values, brings `jstat` and `bessel`; we would rewrap every function anyway |
-| Run LibreOffice or Excel at runtime | Exact for that app | Huge, not offline-embeddable, platform-specific |
+| Option                                       | For                                                                                                             | Against                                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Own library with reference fixtures (chosen) | Apache-2.0 clean; errors-as-values and arrays built in; one engine for units and locales; tests define behavior | About 470 functions to write                                                                                                 |
+| HyperFormula                                 | Most complete JavaScript engine                                                                                 | GPL-3.0 or a commercial license; a second engine beside ours                                                                 |
+| formula.js (MIT)                             | Broad coverage, permissive                                                                                      | Loose on Excel edge cases, no array, or reference values, brings `jstat` and `bessel`; we would rewrap every function anyway |
+| Run LibreOffice or Excel at runtime          | Exact for that app                                                                                              | Huge, not offline-embeddable, platform-specific                                                                              |
 
 ## Consequences
 
@@ -41,4 +41,4 @@ We will write the function library in the repository, one file per family under 
 
 - `engine/formula/fn/types.ts` defines `FnSpec2`; `fn/index.ts` builds the registry from one file per family and refuses two functions with one name. `functions.ts` adapts `FnSpec2` to the current compiler until arrays land: a first parameter of kind `range` makes an aggregate, and a `lazy` parameter makes a special form.
 - The numeric kits live in `app/src/core/num/`; `features/tools/kits/num/` re-exports them.
-- `tools/sheet-oracle/oracle.ts` writes cases into a `.fods` file with one sheet per case and the formulas in Excel's syntax (the `msoxl:` formula namespace), converts it to CSV with LibreOffice, and reads the raw values. `--write` fills the `calc-oracle` cases and records the LibreOffice version; `--check` fails on a changed value. The `nightly-sheet-oracle` workflow runs both.
+- `tools/sheet-oracle/oracle.ts` writes cases into a `.fods` file with one sheet per case. The formulas are in Excel's file syntax: the `msoxl:` formula namespace, declared in the document, and the `_xlfn.` prefix of newer functions. The document sets Excel's comparison rules. LibreOffice converts it to CSV, and the oracle reads the raw values. `--write` fills the `calc-oracle` cases and records the LibreOffice version. `--check` sends only those cases to LibreOffice and fails on a changed value. The `nightly-sheet-oracle` workflow runs both.
