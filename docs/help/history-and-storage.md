@@ -51,7 +51,7 @@ When a page you open is damaged, it offers Put back the last saved version. It s
 
 Before a repair writes over a damaged file, OpenNote keeps a copy of it in the page's `.damaged` folder.
 
-If the notes folder is gone, for example on a removed drive, a page says so and offers to choose a folder. An image, attachment, or recording whose file is missing shows File missing and its file name.
+If the notes folder is gone, for example on a removed drive, a page says so. It offers to choose a folder. An image, attachment, or recording whose file is missing shows File missing and its file name.
 
 Each repair has Undo in the same window, until you close OpenNote. If OpenNote closed unexpectedly, the next start shows a short note with a Check notebook button.
 
