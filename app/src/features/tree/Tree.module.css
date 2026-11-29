@@ -259,6 +259,16 @@
     margin-block: var(--size-focus-ring-width);
   }
 
+  /* The button fills the kebab's slot inside the row, and is never taller than the row (walk 12, VB-4). */
+  .more button {
+    min-block-size: 0;
+    block-size: 100%;
+  }
+
+  :global(:root[data-density='touch']) .more {
+    margin-block: 0;
+  }
+
   .rename {
     position: relative;
     display: flex;
