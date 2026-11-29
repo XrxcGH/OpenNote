@@ -20,6 +20,13 @@
     block-size: var(--size-title-bar-touch);
   }
 
+  /* The compact caption bar holds only the drag area and the caption buttons. The buttons win: when the window is
+     narrower than the drag area's 200 DIP minimum plus them (large text, no Windows zoom), the drag area shrinks
+     and the buttons stay in view (walk 12, T1-E03-10). */
+  .titleBar[data-variant='compact'] > [data-app-region='drag'] {
+    min-inline-size: 0;
+  }
+
   .logo {
     flex: none;
     inline-size: var(--size-icon-md);
