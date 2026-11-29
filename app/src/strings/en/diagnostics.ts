@@ -46,7 +46,7 @@ export const diagnostics = {
     chipTurnOff: 'Go online',
     chipSettings: 'Open privacy settings',
     resetNotice:
-      'Your privacy settings file was damaged, so OpenNote reset it and turned on Work offline. ' +
+      'Your privacy settings file (privacy.json) was damaged, so OpenNote reset it and turned on Work offline. ' +
       'Check your privacy settings.',
     usesHeading: 'Network use',
     usesIntro: 'Each of these runs only for the reason given, and never while you work offline.',
