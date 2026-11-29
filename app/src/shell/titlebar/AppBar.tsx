@@ -44,6 +44,7 @@ function BackButton({ parent }: { parent: string }) {
       type="button"
       className={styles.back}
       aria-label={t('layout.appBar.backTo', { name: parent })}
+      title={t('layout.appBar.backTo', { name: parent })}
       aria-keyshortcuts={keys.length ? ariaKeyShortcuts(keys) : undefined}
       onClick={() => void executeCommand('nav.back', undefined, 'titleBar')}
     >
