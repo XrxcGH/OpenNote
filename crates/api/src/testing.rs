@@ -330,21 +330,26 @@ pub struct ScriptedApprover {
     asked: Mutex<Vec<ApprovalRequest>>,
     /// While true, a question waits for its answer, as one waits for a person, until `release`.
     held: Mutex<bool>,
-    /// Told when a question is asked or the answers are released.
-    changed: Condvar,
+    /// Told when a question is asked. Used only with `asked`: a condition variable waits with one mutex.
+    new_question: Condvar,
+    /// Told when the answers are released. Used only with `held`.
+    released: Condvar,
 }
 
 impl ScriptedApprover {
-    /// Makes each question wait for its answer until `release`, so a test can send requests while one is open.
-    /// The test waits for the question with `wait_until_asked`, not for a guessed time.
-    pub fn hold(&self) {
+    /// Makes each question wait for its answer until the returned hold is dropped, so a test can send requests
+    /// while one is open. The test waits for the question with `wait_until_asked`, not for a guessed time. A test
+    /// that fails while holding still drops the hold, so the request that waits is answered and nothing hangs.
+    #[must_use = "the answers are released when the hold is dropped"]
+    pub fn hold(&self) -> Hold<'_> {
         *lock(&self.held) = true;
+        Hold(self)
     }
 
     /// Lets every held question, and every later one, have its answer.
-    pub fn release(&self) {
+    fn release(&self) {
         *lock(&self.held) = false;
-        self.changed.notify_all();
+        self.released.notify_all();
     }
 
     /// Waits until `count` questions in all were asked, for at most `limit`. False when they were not.
@@ -357,7 +362,7 @@ impl ScriptedApprover {
                 return false;
             }
             asked = self
-                .changed
+                .new_question
                 .wait_timeout(asked, left)
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
@@ -374,13 +379,22 @@ impl ScriptedApprover {
     }
 }
 
+/// Holds a [`ScriptedApprover`]'s answers while it lives.
+pub struct Hold<'a>(&'a ScriptedApprover);
+
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        self.0.release();
+    }
+}
+
 impl Approver for ScriptedApprover {
     fn ask(&self, request: ApprovalRequest) -> Decision {
         lock(&self.asked).push(request);
-        self.changed.notify_all();
+        self.new_question.notify_all();
         let mut held = lock(&self.held);
         while *held {
-            held = self.changed.wait(held).unwrap_or_else(PoisonError::into_inner);
+            held = self.released.wait(held).unwrap_or_else(PoisonError::into_inner);
         }
         drop(held);
         lock(&self.answers).pop_front().unwrap_or(Decision::Deny)

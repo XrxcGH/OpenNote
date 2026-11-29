@@ -273,13 +273,14 @@ fn one_app_waits_for_one_change_question_at_a_time() {
     let asked = test.approver.asked().len();
     // The first change's question stays open until the others were answered. The test waits for the question
     // itself, not for a guessed time: on a slow runner a later request could reach the API first.
-    test.approver.hold();
     let append = |app: Client| {
         app.post("/v1/pages/p-mito/append", &json!({ "markdown": "More." }))
             .expect("an answer")
             .status
     };
     let statuses: Vec<u16> = std::thread::scope(|scope| {
+        // Inside the scope: a failure here drops the hold before the scope waits for the first request.
+        let hold = test.approver.hold();
         let app = client(&test, Some(&writer));
         let first = scope.spawn(move || append(app));
         let open = test
@@ -289,7 +290,7 @@ fn one_app_waits_for_one_change_question_at_a_time() {
             append(client(&test, Some(&writer))),
             append(client(&test, Some(&writer))),
         ];
-        test.approver.release();
+        drop(hold);
         assert!(open, "the first change was never asked about");
         let mut statuses = vec![first.join().expect("joins")];
         statuses.extend(others);
