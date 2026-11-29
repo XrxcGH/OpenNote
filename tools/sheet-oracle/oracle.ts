@@ -337,20 +337,28 @@ function attribute(tag: string, name: string): string | undefined {
   return m === null ? undefined : unescapeXml(m[1]);
 }
 
-/** The shown text of a cell: its paragraphs, with OpenDocument's spaces, tabs, and line breaks. */
+/**
+ * The text a paragraph's markup stands for. The paragraph is split into tags and text: OpenDocument's space, tab, and
+ * line break tags become their characters, other tags (such as a span) add nothing, and text is decoded on its own.
+ */
+function paragraphText(paragraph: string): string {
+  return paragraph
+    .split(/(<[^>]*>)/)
+    .map((part) => {
+      if (!part.startsWith('<')) return unescapeXml(part);
+      const space = /^<text:s(?:\s+text:c="(\d+)")?\s*\/>$/.exec(part);
+      if (space !== null) return ' '.repeat(Number(space[1] ?? 1));
+      if (/^<text:tab\s*\/>$/.test(part)) return '\t';
+      if (/^<text:line-break\s*\/>$/.test(part)) return '\n';
+      return '';
+    })
+    .join('');
+}
+
+/** The shown text of a cell: its paragraphs, one to a line. */
 function cellText(inner: string): string {
   const paragraphs = Array.from(inner.matchAll(/<text:p\b[^>]*?(?:\/>|>(.*?)<\/text:p>)/gs), (m) => m[1] ?? '');
-  return paragraphs
-    .map((p) =>
-      unescapeXml(
-        p
-          .replace(/<text:s(?:\s+text:c="(\d+)")?\s*\/>/g, (_, n?: string) => ' '.repeat(Number(n ?? 1)))
-          .replace(/<text:tab\s*\/>/g, '\t')
-          .replace(/<text:line-break\s*\/>/g, '\n')
-          .replace(/<[^>]+>/g, ''),
-      ),
-    )
-    .join('\n');
+  return paragraphs.map(paragraphText).join('\n');
 }
 
 /**

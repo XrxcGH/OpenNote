@@ -111,6 +111,9 @@ test('reads the results sheet of the saved document', () => {
     ' office:string-value="e"><text:p>e</text:p></table:table-cell></table:table-row>',
     '<table:table-row><table:table-cell office:value-type="string"><text:p>x<text:tab/>y</text:p></table:table-cell>',
     '<table:table-cell office:value-type="string" office:string-value="t"/></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string"><text:p><text:span text:style-name="T1">a</text:span>',
+    '&lt;b&gt;</text:p><text:p>c<text:line-break/>d</text:p></table:table-cell>',
+    '<table:table-cell office:string-value="t"/></table:table-row>',
     '</table:table><table:table table:name="c1"><table:table-row><table:table-cell/></table:table-row></table:table>',
   ].join('');
   assert.deepEqual(resultsOf(xml), [
@@ -119,6 +122,8 @@ test('reads the results sheet of the saved document', () => {
     ['a & b', 't'],
     ['Err:502', 'e'],
     ['x\ty', 't'],
+    // Text that spells a tag is text: only real markup is dropped.
+    ['a<b>\nc\nd', 't'],
   ]);
   assert.equal(readValue('1.4142135623731', 'n'), 1.4142135623731);
 });
