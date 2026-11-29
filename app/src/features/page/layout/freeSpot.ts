@@ -8,24 +8,60 @@ export const KEEP_BELOW = 24;
 /** The size of a new block's footprint that must not land on a block already there (a file card, a small picture). */
 const FOOTPRINT = { w: 320, h: 96 };
 
-/** `y`, or the first y below the blocks that a block at `x`, `y` would cover, so a new block never hides one. */
+/** A block's box in world pixels. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * `y`, or the first y below the blocks that a block at `x`, `y` would cover. So a new block never hides one. `also`
+ * holds boxes the page doesn't show yet, such as the blocks placed before this one in the same insert.
+ */
 export function clearOfBlocks(
   mounted: Pick<MountedPage, 'layer'>,
   x: number,
   y: number,
   footprint: { w: number; h: number } = FOOTPRINT,
+  also: readonly Box[] = [],
 ): number {
-  const boxes = mounted.layer
+  const shown = mounted.layer
     .blocks()
     .map((block) => mounted.layer.view(block.id)?.measure())
-    .filter((box): box is NonNullable<typeof box> => !!box && box.w > 0 && box.h > 0)
-    .sort((a, b) => a.y - b.y);
+    .filter((box): box is NonNullable<typeof box> => !!box && box.w > 0 && box.h > 0);
+  const boxes = [...shown, ...also].sort((a, b) => a.y - b.y);
   let top = y;
   for (const box of boxes) {
     const covers = box.x < x + footprint.w && box.x + box.w > x && box.y < top + footprint.h && box.y + box.h > top;
     if (covers) top = box.y + box.h + KEEP_BELOW;
   }
   return top;
+}
+
+/**
+ * The free spots for a run of new floating blocks that one insert adds, such as pasted pictures and files, or
+ * dropped ones (walk 13 T2-E02-11). Each goes at its point, or below every block it would cover. That counts the
+ * blocks already there and the ones placed before it. So no kind of insert lands on a recording or another block.
+ */
+export class FreeStack {
+  private readonly placed: Box[] = [];
+
+  constructor(private readonly mounted: Pick<MountedPage, 'layer'>) {}
+
+  /** The y for a block of `footprint` at `x`, `y` or below; the block then counts as placed. */
+  place(x: number, y: number, footprint: { w: number; h: number } = FOOTPRINT): number {
+    const top = clearOfBlocks(this.mounted, x, y, footprint, this.placed);
+    this.placed.push({ x, y: top, w: footprint.w, h: footprint.h });
+    return top;
+  }
+}
+
+/** One rem in CSS pixels, so a footprint grows with the text size. */
+export function remPx(): number {
+  if (typeof document === 'undefined') return 16;
+  return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
 /** The first world y under the title band, so a new block never covers the page title. */

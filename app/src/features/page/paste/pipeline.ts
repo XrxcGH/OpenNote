@@ -20,6 +20,7 @@ import { insertDroppedLink } from '../attachments/linkDrop';
 import { assetTable } from '../images/assets';
 import { offerActualSize, pasteSizeChoice, sizingFor } from '../qol/pasteSize';
 import type { Placement } from '../images/insert';
+import { FreeStack } from '../layout/freeSpot';
 import {
   currentBlock,
   defaultPlacement,
@@ -211,13 +212,21 @@ function fitTextBlocks(
   return { pieces: fitted, joinsEditor };
 }
 
+/** The width a pasted text or table piece is taken to have before it shows. */
+const PIECE_WIDTH = 480;
+
 interface Placed {
   edits: Edit[];
   blocks: BlockId[];
 }
 
 /** New blocks for the pieces after the text, after `after` (flow) or stacked below `below` (freeform). */
-function blockEdits(mounted: MountedPage, pieces: readonly PastedPiece[], place: Placement): Placed {
+function blockEdits(
+  mounted: MountedPage,
+  pieces: readonly PastedPiece[],
+  place: Placement,
+  stack: FreeStack = new FreeStack(mounted),
+): Placed {
   const edits: Edit[] = [];
   const blocks: BlockId[] = [];
   let after = place.kind === 'after' ? place.block : null;
@@ -227,6 +236,8 @@ function blockEdits(mounted: MountedPage, pieces: readonly PastedPiece[], place:
     const data = piece.kind === 'text' ? { markdown: markdownOf(piece.doc, mounted) } : { ...piece.data };
     const type = piece.kind === 'text' ? 'text' : 'table';
     const estimate = piece.kind === 'text' ? piece.doc.childCount * 28 : (piece.data.rows.length + 1) * 36;
+    // A point the app chose, or a drop, moves below any block the piece would cover (walk 13 T2-E02-11).
+    if (place.kind === 'point' && place.free) y = stack.place(place.x, y, { w: PIECE_WIDTH, h: estimate });
     const frame: Frame | undefined = place.kind === 'point' ? { x: place.x, y } : undefined;
     const block: NewBlock = { id, type, data, ...(frame ? { frame } : {}) };
     edits.push(after ? { edit: 'insertBlock', block, after } : { edit: 'insertBlock', block });
@@ -247,7 +258,8 @@ function afterLast(edit: Edit, images: readonly BlockId[]): Edit {
 function placementAfter(mounted: MountedPage, block: BlockId | null, point?: PasteRequest['point']): Placement {
   if (point && !isFlow(mounted.page)) {
     const world = mounted.viewport.toWorld(point.clientX, point.clientY);
-    return { kind: 'point', x: Math.max(0, world.x), y: Math.max(0, world.y) };
+    // A drop starts where it lands, and moves below a block it would cover, as a paste does (walk 13 T2-E02-11).
+    return { kind: 'point', x: Math.max(0, world.x), y: Math.max(0, world.y), free: true };
   }
   if (isFlow(mounted.page)) return { kind: 'after', block };
   const below = block ? mounted.layer.view(block)?.measure() : null;
@@ -318,8 +330,10 @@ async function addImages(
 ): Promise<void> {
   const { imported, linked } = await importAll(mounted, requests, facts, saveWebImages);
   const choice = pasteSizeChoice(mounted);
-  const images = imageEdits(mounted, imported, place, sizingFor(choice));
-  const links = linked.length > 0 ? blockEdits(mounted, [imageLinks(linked)], place) : { edits: [], blocks: [] };
+  // The pictures and the links to the others share one stack, so the links don't land on the pictures.
+  const stack = new FreeStack(mounted);
+  const images = imageEdits(mounted, imported, place, sizingFor(choice), stack);
+  const links = linked.length > 0 ? blockEdits(mounted, [imageLinks(linked)], place, stack) : { edits: [], blocks: [] };
   const edits = [...images.edits, ...links.edits.map((edit) => afterLast(edit, images.blocks))];
   if (edits.length === 0) return;
   const ack = await mounted.sync.send({ edits });

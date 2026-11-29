@@ -309,6 +309,15 @@ export class Objects {
       .flatMap((prompt) => (prompt ? [prompt] : []));
   }
 
+  /** The steps the renderers of these blocks add to their delete, such as a recording's entry and tracks. */
+  private deleteEdits(blocks: readonly BlockId[]): Edit[] {
+    const json = blocks.flatMap((id) => this.parts.layer.block(id) ?? []);
+    return blockRenderers.list().flatMap((def) => {
+      const own = json.filter((block) => def.types.includes(block.type));
+      return own.length > 0 && def.deleteEdits ? def.deleteEdits(own) : [];
+    });
+  }
+
   /** Deletes the blocks, after asking when one of them holds a recording or the like. Undo brings them back. */
   private askThenRemove(blocks: BlockId[]): void {
     const prompts = this.prompts(blocks);
@@ -329,7 +338,8 @@ export class Objects {
     const order = this.parts.layer.blocks().map((block) => block.id);
     const next = order.slice(order.indexOf(blocks.at(-1)!) + 1).find((id) => !blocks.includes(id));
     this.clear();
-    void this.parts.sync.send({ edits: [{ edit: 'deleteBlocks', blocks }] }).catch(() => undefined);
+    const more = this.deleteEdits(blocks);
+    void this.parts.sync.send({ edits: [{ edit: 'deleteBlocks', blocks }, ...more] }).catch(() => undefined);
     blocks.forEach((id) => this.parts.layer.remove(id));
     const after = next ? this.parts.layer.view(next)?.element : null;
     if (after) this.select([next!], { focus: true });
@@ -358,7 +368,7 @@ export class Objects {
     const editor = pool.editor(keep);
     const empty = editor ? editor.isEmpty : !layer.block(keep)?.data.markdown;
     const edits: Edit[] = [];
-    if (gone.length > 0) edits.push({ edit: 'deleteBlocks', blocks: gone });
+    if (gone.length > 0) edits.push({ edit: 'deleteBlocks', blocks: gone }, ...this.deleteEdits(gone));
     if (!empty) edits.push({ edit: 'setText', block: keep, markdown: '' });
     this.clear();
     if (edits.length > 0) void sync.send({ edits }).catch(() => undefined);

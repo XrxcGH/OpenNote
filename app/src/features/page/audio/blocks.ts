@@ -8,13 +8,14 @@ import type { RecordingEntry } from '../../../core/audio';
 import { newId } from '../../../editor/ids';
 import type { BlockId, BlockJson, Edit, EditBatch, Frame, NewBlock, TxnAck } from '../../../services/pages/types';
 import { shownPage as shownOpenPage } from '../history/shown';
-import { assetTable } from '../images/assets';
+import { clearOfBlocks } from '../layout/freeSpot';
 import { shownLayer } from '../mount';
 import { shownPool } from '../pool/shown';
 import { pagesClient } from '../runtime';
 import type { SyncQueue } from '../sync';
 import { shownQueue } from '../sync/shown';
-import { entryOf, removeEntry, setEntries } from './entries';
+import { forgetRecordings } from './deletedFiles';
+import { removeEntry, setEntries } from './entries';
 import { fallbackFor } from './entry';
 import { RECORDING_TYPE } from './state';
 
@@ -83,6 +84,9 @@ export interface ExtSpec {
   fallback: BlockJson['fallback'];
 }
 
+/** The space a new recording, transcript, or video card takes before it shows. */
+const EXT_FOOTPRINT = { w: 480, h: 160 };
+
 function insertEdit(id: BlockId, spec: ExtSpec, anchor?: BlockId): InsertEdit {
   const layer = shownLayer.get();
   const wanted = anchor ?? shownPool.get()?.active()?.block ?? null;
@@ -91,9 +95,11 @@ function insertEdit(id: BlockId, spec: ExtSpec, anchor?: BlockId): InsertEdit {
   const source = from && layer?.view(from);
   const floating = Boolean(source && source.element.style.left !== '');
   let frame: Frame | undefined;
-  if (source && floating) {
+  if (source && floating && layer) {
     const rect = source.measure();
-    frame = { x: rect.x, y: rect.y + rect.h + 16 };
+    // Below the block, and below any block already there, as a pasted file goes (walk 13 T2-E02-11).
+    const footprint = { w: Math.max(rect.w, EXT_FOOTPRINT.w), h: EXT_FOOTPRINT.h };
+    frame = { x: rect.x, y: clearOfBlocks({ layer }, rect.x, rect.y + rect.h + 16, footprint) };
   }
   const blocks = layer?.blocks() ?? [];
   const after = from ?? blocks[blocks.length - 1]?.id;
@@ -252,12 +258,7 @@ export async function removeBlock(block: BlockId, recording: string): Promise<vo
   const queue = shownQueue.get();
   const layer = shownLayer.get();
   if (!queue || !layer) return;
-  const forget: Edit = { edit: 'setPage', view: { recordings: { [recording]: null } } };
-  // Only the tracks the page's table lists: a host that keeps no files lists none.
-  const page = shownOpenPage.get();
-  const listed = (entryOf(recording)?.tracks ?? []).filter((track) => page && assetTable(page).get(track.asset));
-  const assets: Edit[] = listed.map((track) => ({ edit: 'removeAsset', asset: track.asset }));
-  await queue.send({ edits: [{ edit: 'deleteBlocks', blocks: [block] }, forget, ...assets] });
+  await queue.send({ edits: [{ edit: 'deleteBlocks', blocks: [block] }, ...forgetRecordings([recording])] });
   layer.remove(block);
   removeEntry(recording);
 }

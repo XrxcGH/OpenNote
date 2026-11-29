@@ -9,6 +9,7 @@ use common::{read_stream, recorder, wait_until, SECOND};
 use opennote_media::audio::recovery::{find_unfinished, recover_recording, recover_track};
 use opennote_media::audio::synthetic::{test_tone_source, ManualClock};
 use opennote_media::audio::{Anchor, AudioError, TrackFiles, TrackKind, TrackRef, TrackStart};
+use opennote_media::storage::delete_audio;
 
 const START: u64 = 9 * SECOND;
 
@@ -132,6 +133,22 @@ fn a_recording_is_summarized_after_recovery() {
         recover_recording(copy.path(), "rec", &[missing]),
         Err(AudioError::Missing(_))
     ));
+}
+
+/// Walk 13 T4-E06-4: deleting a recovered recording deletes its files. Its summary names both the audio and the
+/// timeline, and both go.
+#[test]
+fn a_recovered_recording_entry_deletes_its_audio_and_timeline_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let copy = crashed_copy(dir.path());
+    tear(&copy.path().join("a-mic.ogg"), 3);
+    let recovered = recover_recording(copy.path(), "rec", &[mic_ref()]).unwrap();
+    assert!(copy.path().join("a-mic.ogg").exists() && copy.path().join("a-mic.timeline").exists());
+
+    let freed = delete_audio(copy.path(), &recovered.summary).unwrap();
+    assert!(freed > 0);
+    assert!(!copy.path().join("a-mic.ogg").exists());
+    assert!(!copy.path().join("a-mic.timeline").exists());
 }
 
 /// F5-5: a file that is there but damaged from its first page was answered like a recording with no files, so
