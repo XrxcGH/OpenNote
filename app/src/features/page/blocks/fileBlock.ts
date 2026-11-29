@@ -10,6 +10,7 @@ import { fileKind, formatSize, isTextual, previewLines } from '../attachments/mo
 import { thumbnailUrl, wantsThumbnail } from '../attachments/thumbnails';
 import styles from '../attachments/attachments.module.css';
 import { assetTable } from '../images/assets';
+import { assetFileMissing } from '../images/missingAsset';
 import { readingLock } from '../qol/stores';
 import { pageSelection, selectOnPage } from '../seams/selectionStore';
 import blockStyles from './blocks.module.css';
@@ -40,6 +41,9 @@ class FileView implements BlockView {
   private previewFor = '';
   private timer = 0;
   private destroyed = false;
+  /** The asset whose file was found gone, so the card says so (walk 12 T2-E02-9). */
+  private missingFor = '';
+  private probedFor = '';
   private readonly stops: (() => void)[] = [];
 
   constructor(
@@ -116,7 +120,12 @@ class FileView implements BlockView {
     const title = meta.appendChild(document.createElement('span'));
     title.className = styles.name;
     title.textContent = asset ? name : t('pageExtras.attach.missing');
-    if (asset) {
+    const gone = asset !== null && this.missingFor !== '' && this.missingFor === assetOf(this.current);
+    if (gone) {
+      const line = meta.appendChild(document.createElement('span'));
+      line.className = styles.missing;
+      line.textContent = t('pageExtras.attach.fileMissing');
+    } else if (asset) {
       const size = meta.appendChild(document.createElement('span'));
       size.className = styles.size;
       size.textContent = formatSize(asset.bytes);
@@ -125,19 +134,35 @@ class FileView implements BlockView {
     open.type = 'button';
     open.className = styles.open;
     open.textContent = t('pageExtras.attach.open');
-    open.disabled = !asset;
+    open.disabled = !asset || gone;
     open.addEventListener('click', (event) => {
       event.stopPropagation();
       void this.open();
     });
     this.card.replaceChildren(label, meta, open);
     void this.showThumbnail(asset, label);
-    this.element.setAttribute(
-      'aria-label',
-      asset ? t('pageExtras.attach.label', { name, size: formatSize(asset.bytes) }) : t('pageExtras.attach.missing'),
-    );
+    this.element.setAttribute('aria-label', this.label(asset, gone));
+    this.element.toggleAttribute('data-missing', gone);
     this.element.classList.toggle(styles.selected, this.selected());
-    void this.showPreview(asset);
+    if (!gone) void this.showPreview(asset);
+    void this.checkFile();
+  }
+
+  private label(asset: AssetJson | null, gone: boolean): string {
+    if (!asset) return t('pageExtras.attach.missing');
+    if (gone) return t('pageExtras.attach.missingNamed', { name: asset.name });
+    return t('pageExtras.attach.label', { name: asset.name, size: formatSize(asset.bytes) });
+  }
+
+  /** Asks once per asset whether its file is still there, and shows the card again when it isn't. */
+  private async checkFile(): Promise<void> {
+    const id = assetOf(this.current) ?? '';
+    if (!id || this.probedFor === id) return;
+    this.probedFor = id;
+    const gone = await assetFileMissing(this.ctx.page, id);
+    if (this.destroyed || assetOf(this.current) !== id || !gone) return;
+    this.missingFor = id;
+    this.render();
   }
 
   /** The first page of a PDF or Office file in place of the badge, when Windows can draw it. */

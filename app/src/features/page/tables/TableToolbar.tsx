@@ -206,13 +206,13 @@ function keepRoomBelow(tools: HTMLElement, tall: number): void {
 
 /**
  * The tools sit below the table, in room the table keeps for them, so they cover no text (walk 9 T1-D01-1). When
- * they first show past the bottom of the page's view, the view scrolls just enough to show them.
+ * they show or grow past the bottom of the page's view, the view scrolls just enough to show them.
  */
 function useRoomBelow(wrap: { current: HTMLDivElement | null }) {
   useLayoutEffect(() => {
     const node = wrap.current;
     if (!node) return undefined;
-    let shown = false;
+    let shownTall = 0;
     const place = () => {
       // A table taller than the window has its end far from where the person works: its tools stay above it, and the
       // view never jumps to its end.
@@ -221,8 +221,9 @@ function useRoomBelow(wrap: { current: HTMLDivElement | null }) {
       toggleAttr(node, 'data-above', long);
       const tall = node.getBoundingClientRect().height;
       keepRoomBelow(node, tall);
-      if (tall > 0 && !shown && !long) node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      shown = tall > 0;
+      // A second row that loads after the first showed makes the tools taller: show them whole again (walk 12 VA-10).
+      if (tall > shownTall + 0.5 && !long) node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      shownTall = tall;
     };
     place();
     // A surface with no ResizeObserver (a test document) keeps the first placement.

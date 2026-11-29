@@ -233,9 +233,14 @@ class TableView implements InnerView {
 
   /** Shows `next` in the editor without sending it, with the caret in `caret`. */
   private show(next: TableData, caret: CellAt | null, extra?: Record<string, unknown>): void {
+    const before = this.data.columns;
     this.data = next;
     const editor = this.editor;
     if (!editor) return this.showStatic(this.docOf(next, undefined, extra));
+    // The edges sit on the column borders: a new width moves every edge after it (walk 12 T3-E07-1).
+    const moved =
+      before.length !== next.columns.length || before.some((column, i) => column.width !== next.columns[i].width);
+    if (moved) this.placeHandles();
     const { state } = editor;
     const doc = this.docOf(next, editor.schema, extra);
     const tr = state.tr.replaceWith(0, state.doc.content.size, doc.content).setMeta(META_REMOTE, true);

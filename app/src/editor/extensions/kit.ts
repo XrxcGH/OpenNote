@@ -12,6 +12,7 @@ import * as marks from '../schema/marks';
 import * as nodes from '../schema/nodes';
 import { IdRow, MergeTable, OneParagraphCell, OneParagraphHeader, TableDoc } from '../schema/schema';
 import { tableKitExtensions } from '../table/tableKit';
+import { dropEventHandlers } from '../clipboard/eventHandlers';
 import { autoChangeExtensions } from './autoChange';
 import { autocorrectExtensions } from './autocorrect';
 import { calloutExtensions } from './callout';
@@ -176,6 +177,10 @@ export function createBlockEditor(root: HTMLElement, doc: PMNode, options: KitOp
     extensions: buildKit(options),
     content: doc.toJSON(),
     injectCSS: false,
-    editorProps: { attributes: { 'data-app-menu': '', 'data-block': options.block } },
+    editorProps: {
+      attributes: { 'data-app-menu': '', 'data-block': options.block },
+      // A paste the page's pipeline leaves to the editor still parses no event handler attribute.
+      transformPastedHTML: dropEventHandlers,
+    },
   });
 }
