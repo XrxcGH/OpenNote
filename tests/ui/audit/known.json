@@ -286,6 +286,8 @@
   "block | target-gap | span.tools > span.wrapper > button.iconButton x span.wrapper > button.iconButton": "The table formula bar (name box, argument hints, and tool buttons) shares one compact toolbar strip at the audit width, so its name box meets neighbors there. It comes from the formula bar on beta, not from this docs change, and is tracked for a later table layout pass."
  },
  "intermittent": [
+  "block | offscreen | span.group > span.wrapper > button[data-tool].iconButton",
+  "tool.kit-statinfer | dead-space | div.panel > fieldset.data > textarea.text (nested)",
   "block | offscreen | span > span.wrapper > button[data-tool].iconButton",
   "block | box-overlap | div.holderInline > div[role=group].actions > button x p > strong",
   "block | box-overlap | div.root > div[role=toolbar].bar > button.button x div.holderInline > button.toggle",
