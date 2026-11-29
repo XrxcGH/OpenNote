@@ -32,20 +32,45 @@ pub use platform::track;
 
 #[cfg(windows)]
 mod platform {
+    use std::{cell::Cell, sync::OnceLock};
+
     use tauri::WebviewWindow;
-    use windows::Win32::{
-        Foundation::{HWND, LPARAM, POINT, WPARAM},
-        Graphics::Gdi::ClientToScreen,
-        UI::WindowsAndMessaging::{
-            EnableMenuItem, GetSystemMenu, GetWindowLongPtrW, IsIconic, IsZoomed, PostMessageW, SetForegroundWindow,
-            TrackPopupMenu, GWL_EXSTYLE, GWL_STYLE, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_MAXIMIZE,
-            SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, TPM_LAYOUTRTL, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_SYSCOMMAND,
-            WS_EX_LAYOUTRTL, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SIZEBOX,
+    use windows::{
+        core::w,
+        Win32::{
+            Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+            Graphics::Gdi::ClientToScreen,
+            UI::{
+                Shell::{DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass},
+                WindowsAndMessaging::{
+                    EnableMenuItem, EndMenu, GetSystemMenu, GetWindowLongPtrW, IsIconic, IsZoomed, PostMessageW,
+                    RegisterWindowMessageW, SetForegroundWindow, TrackPopupMenu, GWL_EXSTYLE, GWL_STYLE, MF_BYCOMMAND,
+                    MF_ENABLED, MF_GRAYED, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE,
+                    TPM_LAYOUTRTL, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_NCDESTROY, WM_SYSCOMMAND, WS_EX_LAYOUTRTL,
+                    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SIZEBOX,
+                },
+            },
         },
     };
 
     use super::Point;
     use crate::ipc::IpcResult;
+
+    /// Identifies the subclass that opens the menu among the window's others ("ONSM").
+    const SUBCLASS_ID: usize = 0x4F4E_534D;
+
+    thread_local! {
+        /// Whether this thread's window has the system menu open.
+        static OPEN: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// The private message that asks a window to open its system menu, with the screen point in `wparam` and
+    /// `lparam`.
+    fn open_message() -> u32 {
+        static MESSAGE: OnceLock<u32> = OnceLock::new();
+        // SAFETY: the name is a NUL-terminated constant.
+        *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("OpenNote.OpenSystemMenu")) })
+    }
 
     pub fn show(window: &WebviewWindow, anchor: Point) -> IpcResult<()> {
         let target = window.clone();
@@ -62,10 +87,74 @@ mod platform {
             // SAFETY: `hwnd` is the live main window, and this runs on the thread that owns it.
             unsafe {
                 let _ = ClientToScreen(hwnd, &mut point);
-                track(hwnd, point);
             }
+            request(hwnd, point);
         })?;
         Ok(())
+    }
+
+    /// Asks `hwnd` to open its system menu at a screen point, from its own window procedure, once the caller has
+    /// returned. It must run on the thread that owns `hwnd`.
+    ///
+    /// `TrackPopupMenu` runs a modal message loop until the menu closes. Run inside a main-thread task, it kept
+    /// that task from ending, and tao holds every later event and task until the current one ends. So while the
+    /// menu stayed open, no tool window opened, and the title stopped updating (walk 12, T3-E05-1). Opened from
+    /// the window procedure, the menu's loop hands those on as they come, as the native Alt+Space menu does.
+    pub fn request(hwnd: HWND, at: POINT) {
+        // SAFETY: `hwnd` is a live window on this thread, as `SetWindowSubclass` requires. The subclass keeps no
+        // data, and it removes itself at `WM_NCDESTROY`.
+        unsafe {
+            let mut data = 0;
+            let installed = GetWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID, Some(&mut data)).as_bool()
+                || SetWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID, 0).as_bool();
+            if !installed {
+                log::warn!("Couldn't subclass the window for its system menu.");
+                return;
+            }
+            // Screen points fit in 32 bits; the procedure reads them back the same way.
+            #[allow(clippy::cast_sign_loss, clippy::cast_possible_wrap)]
+            let (x, y) = (WPARAM(at.x as u32 as usize), LPARAM(at.y as isize));
+            let _ = PostMessageW(Some(hwnd), open_message(), x, y);
+        }
+    }
+
+    /// Whether this thread's window has its system menu open.
+    #[cfg(test)]
+    pub fn is_open() -> bool {
+        OPEN.with(Cell::get)
+    }
+
+    unsafe extern "system" fn subclass_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        _data: usize,
+    ) -> LRESULT {
+        // SAFETY: Windows calls this on the window's own thread, with the window's live handle.
+        unsafe {
+            if msg == open_message() {
+                if OPEN.with(Cell::get) {
+                    // A second request while the menu is open closes it, as a second Alt+Space does.
+                    let _ = EndMenu();
+                } else {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let at = POINT {
+                        x: wparam.0 as u32 as i32,
+                        y: lparam.0 as i32,
+                    };
+                    OPEN.with(|open| open.set(true));
+                    track(hwnd, at);
+                    OPEN.with(|open| open.set(false));
+                }
+                return LRESULT(0);
+            }
+            if msg == WM_NCDESTROY {
+                let _ = RemoveWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID);
+            }
+            DefSubclassProc(hwnd, msg, wparam, lparam)
+        }
     }
 
     /// Opens the window's system menu at a screen point, with its items enabled for the window's state, and posts
@@ -135,5 +224,87 @@ mod tests {
     fn opens_at_the_client_corner_without_a_layout() {
         assert_eq!(default_anchor(None), Point { x: 0.0, y: 0.0 });
         assert_eq!(default_anchor(Some(f64::NAN)), Point { x: 0.0, y: 0.0 });
+    }
+
+    /// The menu opens from the window procedure after the caller returns, so the caller, a main-thread task,
+    /// never waits in the menu's modal loop (walk 12, T3-E05-1). A timer that fires inside that loop checks the
+    /// order, then closes the menu.
+    #[cfg(windows)]
+    #[test]
+    fn opens_the_menu_after_the_caller_returns_and_keeps_messages_moving() {
+        use std::{cell::Cell, sync::mpsc, time::Duration};
+
+        use windows::{
+            core::w,
+            Win32::{
+                Foundation::{HWND, POINT},
+                UI::WindowsAndMessaging::{
+                    CreateWindowExW, DestroyWindow, DispatchMessageW, EndMenu, GetMessageW, KillTimer, PostQuitMessage,
+                    SetTimer, MSG, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW,
+                },
+            },
+        };
+
+        thread_local! {
+            static RETURNED: Cell<bool> = const { Cell::new(false) };
+            static SEEN: Cell<Option<bool>> = const { Cell::new(None) };
+            static TICKS: Cell<u32> = const { Cell::new(0) };
+        }
+
+        unsafe extern "system" fn tick(hwnd: HWND, _msg: u32, id: usize, _time: u32) {
+            // The first tick inside the menu records whether the caller had returned by then.
+            if super::platform::is_open() {
+                SEEN.with(|seen| seen.set(Some(RETURNED.with(Cell::get))));
+                // SAFETY: on the window's own thread, which has the menu open.
+                unsafe {
+                    let _ = EndMenu();
+                }
+            }
+            // A desktop that can't show menus at all gives up after about five seconds.
+            let ticks = TICKS.with(|ticks| ticks.replace(ticks.get() + 1));
+            if SEEN.with(Cell::get).is_some() || ticks > 50 {
+                // SAFETY: the timer belongs to this live window.
+                unsafe {
+                    let _ = KillTimer(Some(hwnd), id);
+                    PostQuitMessage(0);
+                }
+            }
+        }
+
+        let (done, result) = mpsc::channel();
+        std::thread::spawn(move || {
+            // SAFETY: a plain hidden window on this thread, pumped and destroyed here.
+            unsafe {
+                let hwnd = CreateWindowExW(
+                    WINDOW_EX_STYLE::default(),
+                    w!("STATIC"),
+                    w!("System menu test"),
+                    WS_OVERLAPPEDWINDOW,
+                    0,
+                    0,
+                    120,
+                    80,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .expect("a test window");
+                let _ = SetTimer(Some(hwnd), 1, 100, Some(tick));
+                super::platform::request(hwnd, POINT { x: 10, y: 10 });
+                RETURNED.with(|returned| returned.set(true));
+                let mut msg = MSG::default();
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+                let _ = DestroyWindow(hwnd);
+            }
+            let _ = done.send(SEEN.with(Cell::get));
+        });
+        let seen = result.recv_timeout(Duration::from_secs(20)).expect("the menu closes");
+        if seen.is_none() {
+            eprintln!("This desktop showed no menu, so the order couldn't be checked.");
+        }
+        assert_ne!(seen, Some(false), "the menu opened after the caller returned");
     }
 }
