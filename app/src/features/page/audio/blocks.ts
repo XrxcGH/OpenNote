@@ -8,13 +8,13 @@ import type { RecordingEntry } from '../../../core/audio';
 import { newId } from '../../../editor/ids';
 import type { BlockId, BlockJson, Edit, EditBatch, Frame, NewBlock, TxnAck } from '../../../services/pages/types';
 import { shownPage as shownOpenPage } from '../history/shown';
-import { assetTable } from '../images/assets';
 import { shownLayer } from '../mount';
 import { shownPool } from '../pool/shown';
 import { pagesClient } from '../runtime';
 import type { SyncQueue } from '../sync';
 import { shownQueue } from '../sync/shown';
-import { entryOf, removeEntry, setEntries } from './entries';
+import { forgetRecordings } from './deletedFiles';
+import { removeEntry, setEntries } from './entries';
 import { fallbackFor } from './entry';
 import { RECORDING_TYPE } from './state';
 
@@ -252,12 +252,7 @@ export async function removeBlock(block: BlockId, recording: string): Promise<vo
   const queue = shownQueue.get();
   const layer = shownLayer.get();
   if (!queue || !layer) return;
-  const forget: Edit = { edit: 'setPage', view: { recordings: { [recording]: null } } };
-  // Only the tracks the page's table lists: a host that keeps no files lists none.
-  const page = shownOpenPage.get();
-  const listed = (entryOf(recording)?.tracks ?? []).filter((track) => page && assetTable(page).get(track.asset));
-  const assets: Edit[] = listed.map((track) => ({ edit: 'removeAsset', asset: track.asset }));
-  await queue.send({ edits: [{ edit: 'deleteBlocks', blocks: [block] }, forget, ...assets] });
+  await queue.send({ edits: [{ edit: 'deleteBlocks', blocks: [block] }, ...forgetRecordings([recording])] });
   layer.remove(block);
   removeEntry(recording);
 }

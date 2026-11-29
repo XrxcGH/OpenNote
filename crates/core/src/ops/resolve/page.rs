@@ -98,9 +98,13 @@ pub(super) fn add_asset(c: &EditCtx<'_>, id: AssetId) -> Result<Vec<Op>, EditErr
     })
 }
 
-/// `removeAsset`: the table entry, once no block refers to the asset.
+/// `removeAsset`: the table entry, once no block refers to the asset. An asset the table doesn't list is already
+/// gone, so removing it does nothing. A screen that deletes a recording names all of its tracks. It can't know
+/// which ones this window's own earlier steps listed (walk 13 T4-E06-4).
 pub(super) fn remove_asset(c: &EditCtx<'_>, id: AssetId) -> Result<Vec<Op>, EditError> {
-    let asset = c.page.assets.get(&id).ok_or_else(|| not_found(format!("asset {id}")))?;
+    let Some(asset) = c.page.assets.get(&id) else {
+        return Ok(Vec::new());
+    };
     if let Some(user) = asset_user(c.page, id) {
         return Err(invalid(format!("the asset {id} is still used by block {user}")));
     }

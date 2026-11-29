@@ -3,7 +3,7 @@
 import type { FlagId } from '../../../app/flags';
 import type { MarkdownCache } from '../../../editor/markdown';
 import type { EditorHost } from '../../../editor/host';
-import type { BlockId, BlockJson, OpenPage, PageJson, PageRect } from '../../../services/pages/types';
+import type { BlockId, BlockJson, Edit, OpenPage, PageJson, PageRect } from '../../../services/pages/types';
 import type { EditorPool } from '../pool/pool';
 import type { SyncQueue } from '../sync';
 import type { PageViewportApi } from '../viewport/viewport';
@@ -57,6 +57,11 @@ export interface BlockRendererDef {
    * recording. It gets the blocks of its types among those about to go. Null deletes with no question.
    */
   deletePrompt?(blocks: readonly BlockJson[]): DeletePrompt | null;
+  /**
+   * More steps for the delete of blocks of these types. A recording's entry and tracks leave the page with its
+   * block, so one Undo brings all of it back. It gets its own blocks among those about to go.
+   */
+  deleteEdits?(blocks: readonly BlockJson[]): Edit[];
 }
 
 export interface BlockLayer {
