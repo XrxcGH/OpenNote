@@ -3,9 +3,12 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { chord, defineCommand } from '../../../commands/registry';
+import { commands } from '../../../registries';
 import { getSettings, settingsStore } from '../../../state/settings';
 import { expectNoAxeViolations, renderUi } from '../../../test';
 import { customHex, DrawPens, DrawTools, openPenSlotMenu } from './DrawBar';
+import { DrawOptions } from './DrawOptions';
 import PenSettings from './PenSettings';
 import { inkPrefs } from './prefs';
 import { deletePenSet, drawState, MAX_PEN_SETS, savePenSet, setSlotTool, updateSlot } from './state';
@@ -242,5 +245,41 @@ describe('customHex', () => {
     expect(customHex(['#', '00ff00'].join(''))).toBe(['#', '00ff00'].join(''));
     expect(customHex(['#', '0f0'].join(''))).toBeNull();
     expect(customHex('blue')).toBeNull();
+  });
+});
+
+describe('the Draw tab’s tooltips', () => {
+  it('shows a tooltip with the name on every tool and option, with a bound shortcut (walk 12, T1-E03-1)', async () => {
+    const stop = commands.register(
+      defineCommand({
+        id: 'ink.eraser',
+        title: 'ink.tools.eraser',
+        category: 'editing',
+        keys: [chord('Ctrl+Alt+E')],
+        run() {},
+      }),
+    );
+    renderUi(
+      <main>
+        <div role="toolbar" aria-label="Draw">
+          <DrawTools toolProps={toolProps} />
+          <DrawOptions toolProps={toolProps} />
+        </div>
+      </main>,
+    );
+    const expected: [string, string][] = [
+      ['Select and type', 'Select and type'],
+      ['Stroke eraser', 'Stroke eraser (Ctrl+Alt+E)'],
+      ['Partial eraser', 'Partial eraser'],
+      ['Lasso select', 'Lasso select'],
+      ['Eraser type', 'Eraser type'],
+      ['Lasso options', 'Lasso options'],
+    ];
+    for (const [name, tip] of expected) {
+      await userEvent.hover(screen.getByRole('button', { name }));
+      await expect.poll(() => screen.queryByRole('tooltip')?.textContent).toBe(tip);
+      await userEvent.unhover(screen.getByRole('button', { name }));
+    }
+    stop();
   });
 });

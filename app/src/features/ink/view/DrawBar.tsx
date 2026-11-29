@@ -2,13 +2,15 @@
 // and width; choosing one picks the pen tool with it. Color and Width change the active slot. Every control is a
 // real button with a name, and the toolbar's arrow keys reach each one through `toolProps`.
 import { isEnabled, useFlag } from '../../../app/flags';
+import { formatChord, useKeysFor } from '../../../commands/keymap';
+import type { CommandId } from '../../../commands/types';
 import type { CommandBarComponentProps } from '../../../registries/types';
 import type { PenSlot } from '../../../platform/bindings/PenSlot';
 import { getSettings, useSettings } from '../../../state/settings';
 import { useStore } from '../../../state/store';
 import { t } from '../../../strings/t';
 import type { MessageKey } from '../../../strings/t';
-import { announce, openMenu } from '../../../ui';
+import { announce, openMenu, Tooltip } from '../../../ui';
 import type { MenuAnchor, MenuItemSpec } from '../../../ui';
 import { ask } from './ask';
 import { paletteByName, slotsForTool, toCss } from '../pens/palette';
@@ -43,6 +45,41 @@ function pick(tool: DrawTool, slot?: string): void {
   chooseTool(tool, slot);
 }
 
+/** The command behind each tool button, for the shortcut in its tooltip. Insert space has none. */
+const TOOL_COMMANDS: Partial<Record<Exclude<DrawTool, 'pen'>, CommandId>> = {
+  select: 'ink.select',
+  eraser: 'ink.eraser',
+  partialEraser: 'ink.partialEraser',
+  lasso: 'ink.lasso',
+};
+
+const NO_COMMAND = 'ink.none' as CommandId;
+
+/** One tool, with a tooltip of its name and the shortcut bound to it (walk 12, T1-E03-1). */
+function ToolButton(props: CommandBarComponentProps & { id: Exclude<DrawTool, 'pen'>; pressed: boolean }) {
+  const { id, pressed, toolProps } = props;
+  const [first] = useKeysFor(TOOL_COMMANDS[id] ?? NO_COMMAND);
+  const hint = id === 'insertSpace' ? t('ink.tools.insertSpaceHint') : t(TOOL_LABELS[id]);
+  return (
+    <Tooltip label={hint} shortcut={first ? formatChord(first) : undefined}>
+      <button
+        type="button"
+        {...toolProps}
+        className={styles.tool}
+        aria-pressed={pressed}
+        data-ink-tool={id}
+        onClick={() => {
+          pick(id);
+          // Insert space is a tool to drag with, not a dialog: say how to use it (full walk 2, A1-A10-10).
+          announce(id === 'insertSpace' ? hint : t('ink.announce.tool', { tool: t(TOOL_LABELS[id]) }));
+        }}
+      >
+        {t(TOOL_LABELS[id])}
+      </button>
+    </Tooltip>
+  );
+}
+
 /** Select, the erasers, and the lasso. */
 export function DrawTools({ toolProps }: CommandBarComponentProps) {
   const tool = useStore(drawState, (state) => state.tool);
@@ -59,26 +96,7 @@ export function DrawTools({ toolProps }: CommandBarComponentProps) {
   return (
     <div className={styles.group} role="group" aria-label={t('ink.tools.group')}>
       {shown.map((id) => (
-        <button
-          key={id}
-          type="button"
-          {...toolProps}
-          className={styles.tool}
-          aria-pressed={tool === id}
-          data-ink-tool={id}
-          title={id === 'insertSpace' ? t('ink.tools.insertSpaceHint') : undefined}
-          onClick={() => {
-            pick(id);
-            // Insert space is a tool to drag with, not a dialog: say how to use it (full walk 2, A1-A10-10).
-            announce(
-              id === 'insertSpace'
-                ? t('ink.tools.insertSpaceHint')
-                : t('ink.announce.tool', { tool: t(TOOL_LABELS[id]) }),
-            );
-          }}
-        >
-          {t(TOOL_LABELS[id])}
-        </button>
+        <ToolButton key={id} id={id} pressed={tool === id} toolProps={toolProps} />
       ))}
     </div>
   );

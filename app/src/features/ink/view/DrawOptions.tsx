@@ -8,7 +8,7 @@ import { updateSettings, useSettings } from '../../../state/settings';
 import type { Settings } from '../../../platform/types';
 import { t } from '../../../strings/t';
 import type { MessageKey } from '../../../strings/t';
-import { announce, openMenu } from '../../../ui';
+import { announce, openMenu, Tooltip } from '../../../ui';
 import type { MenuItemSpec } from '../../../ui';
 import styles from './view.module.css';
 
@@ -90,16 +90,18 @@ function MenuButton(props: CommandBarComponentProps & { label: string; data: str
   const { toolProps, label, data, items } = props;
   const open = (anchor: HTMLElement) => void openMenu({ label, anchor, returnFocus: anchor, items: items() });
   return (
-    <button
-      type="button"
-      {...toolProps}
-      className={styles.tool}
-      aria-haspopup="menu"
-      data-ink-options={data}
-      onClick={(event) => open(event.currentTarget)}
-    >
-      {label}
-    </button>
+    <Tooltip label={label}>
+      <button
+        type="button"
+        {...toolProps}
+        className={styles.tool}
+        aria-haspopup="menu"
+        data-ink-options={data}
+        onClick={(event) => open(event.currentTarget)}
+      >
+        {label}
+      </button>
+    </Tooltip>
   );
 }
 
