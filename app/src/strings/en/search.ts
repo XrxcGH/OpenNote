@@ -63,6 +63,8 @@ export const search = {
     forget: 'Delete saved search',
     results: 'Results',
     count: '{count, plural, =0 {No results} one {# result} other {# results}}',
+    showing: 'Showing the first {count} results. More pages may match.',
+    showMore: 'Show more results',
     none: 'No pages match.',
     failed: "Couldn't search. Try again in a moment.",
     partial: 'The search stopped early. These are the best matches from what it read.',

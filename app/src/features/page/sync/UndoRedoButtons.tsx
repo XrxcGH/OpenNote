@@ -10,6 +10,7 @@ import { dismissActionToasts } from '../../../state/toasts';
 import { t } from '../../../strings/t';
 import { TitleBarMenuItem } from '../../../shell/titlebar/TitleBarMenuItem';
 import { IconButton } from '../../../ui';
+import { armedChange, onArmedChange, undoArmedChange } from '../../search';
 import { undoStore } from '../../tree';
 import { shownQueue } from './shown';
 
@@ -22,10 +23,17 @@ export function useHistoryState(): { canUndo: boolean; canRedo: boolean } {
   const pageCanUndo = useSyncExternalStore(subscribe, () => queue?.canUndo() ?? false);
   const pageCanRedo = useSyncExternalStore(subscribe, () => queue?.canRedo() ?? false);
   const tree = useStore(undoStore, (state) => state);
-  return { canUndo: pageCanUndo || tree.past.length > 0, canRedo: pageCanRedo || tree.future.length > 0 };
+  // A change across many pages (a replace, a tag change) is the latest step until the person types again.
+  const armed = useSyncExternalStore(onArmedChange, () => armedChange() !== null);
+  return { canUndo: armed || pageCanUndo || tree.past.length > 0, canRedo: pageCanRedo || tree.future.length > 0 };
 }
 
 function runUndo(): void {
+  // One Undo puts back every page a replace touched, as the toast's Undo and Ctrl+Z do (T2-E04-6).
+  if (armedChange()) {
+    void undoArmedChange();
+    return;
+  }
   const queue = shownQueue.get();
   if (queue?.canUndo()) {
     dismissActionToasts();

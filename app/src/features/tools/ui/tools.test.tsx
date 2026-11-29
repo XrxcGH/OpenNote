@@ -128,6 +128,18 @@ describe('the calculator', () => {
     expect(screen.getAllByText('= 3.10685596119 mi').length).toBeGreaterThan(1);
   });
 
+  it('says a decimal comma is not read as a decimal mark (T4-E06-2)', async () => {
+    renderUi(<CalculatorTool />);
+    const box = screen.getByRole('textbox', { name: 'Expression' });
+    const mark = 'The calculator reads "." as the decimal mark, so write 2.5 and not 2,5.';
+    await userEvent.fill(box, '2,5 km to mi');
+    await userEvent.keyboard('{Enter}');
+    expect(document.getElementById('calc-result')!.textContent).toBe(mark);
+    await userEvent.fill(box, '1,5 + 1');
+    await userEvent.keyboard('{Enter}');
+    expect(document.getElementById('calc-result')!.textContent).toBe(mark);
+  });
+
   it('explains a mistake in words and keeps the expression', async () => {
     renderUi(<CalculatorTool />);
     await userEvent.fill(screen.getByRole('textbox', { name: 'Expression' }), '1 / 0');

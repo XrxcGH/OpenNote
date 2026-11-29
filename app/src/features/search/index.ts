@@ -12,7 +12,7 @@ export { openAndReveal } from './deeplink/jump';
 export { otherLinkReaders } from './deeplink/install';
 export { formatLink, formatNodeLink } from './deeplink/url';
 export { maybeSearchClient, setSearchClient } from './client';
-export { armedChange, recordChange, undoArmedChange } from './changeSet';
+export { armedChange, onArmedChange, recordChange, undoArmedChange } from './changeSet';
 export { undoPageChanges } from './changeSet';
 export type { PageChange } from './changeSet';
 export { disarmChange } from './changeSet';

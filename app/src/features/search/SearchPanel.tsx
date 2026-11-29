@@ -356,7 +356,7 @@ function SearchInput({ inputRef, value, listId, active, open, onChange, onKeyDow
 export default function SearchPanel({ query: initial = '', onClose }: SearchPanelProps) {
   const [text, setText] = useState(initial);
   const [filters, setFilters] = useState<PanelFilters>(NO_FILTERS);
-  const { response, loading, failed } = useSearchResults(text, filters);
+  const { response, loading, failed, capped, showMore } = useSearchResults(text, filters);
   const hits = useMemo(() => response?.hits ?? [], [response]);
   const { index, setChosen, open, onKeyDown } = useResultKeys(hits, onClose, text);
   const input = useRef<HTMLInputElement>(null);
@@ -406,15 +406,25 @@ export default function SearchPanel({ query: initial = '', onClose }: SearchPane
           </div>
         )}
         <div className={styles.body}>
-          <Results
-            id={listId}
-            hits={hits}
-            index={index}
-            status={loading ? 'loading' : failed ? 'failed' : 'done'}
-            empty={response !== null && hits.length === 0}
-            onHover={setChosen}
-            onOpen={open}
-          />
+          <div className={styles.resultsColumn}>
+            <Results
+              id={listId}
+              hits={hits}
+              index={index}
+              status={loading ? 'loading' : failed ? 'failed' : 'done'}
+              empty={response !== null && hits.length === 0}
+              onHover={setChosen}
+              onOpen={open}
+            />
+            {capped && hits.length > 0 && (
+              <div className={styles.cut}>
+                <p className={styles.note}>{t('search.panel.showing', { count: hits.length })}</p>
+                <Button variant="quiet" onClick={showMore}>
+                  {t('search.panel.showMore')}
+                </Button>
+              </div>
+            )}
+          </div>
           <Preview hit={hits[index]} />
         </div>
       </div>

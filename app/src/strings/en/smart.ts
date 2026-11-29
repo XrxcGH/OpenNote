@@ -137,6 +137,7 @@ export const smart = {
         'divide-by-zero': 'Dividing by zero has no answer.',
         overflow: 'That answer is too large to show.',
       },
+      decimalComma: 'The calculator reads "." as the decimal mark, so write 2.5 and not 2,5.',
       convertFailed: 'The calculator does not know one of those units, or they measure different things.',
     },
     upcoming: {
