@@ -12,7 +12,7 @@ import { t } from '../../strings/t';
 import { Button, RadioCard, RadioGroup, Switch, TextField, confirm, showToast } from '../../ui';
 import { settingsHost as host, settingsStyles as styles } from '../settings';
 import { NotesFolderSettings, ProtectedSectionsSettings } from '../protect';
-import { COPY_RANGES, parseCopies, runBackupNow } from './backupNow';
+import { COPY_RANGES, backupFailureText, parseCopies, runBackupNow } from './backupNow';
 import { CloudNotice, useCloud } from './CloudNotice';
 
 interface BackupConfig {
@@ -174,7 +174,7 @@ function Backups() {
     ? t('qol.backup.never')
     : last.ok
       ? t('qol.backup.last', { when: formatDate(last.at), count: last.notebooks })
-      : t('qol.backup.lastFailed', { when: formatDate(last.at) });
+      : backupFailureText(last.at, last.error);
   return (
     <section className={`${styles.block} ${styles.spaced}`} aria-labelledby="qol-backup">
       <h2 id="qol-backup">{t('qol.backup.title')}</h2>

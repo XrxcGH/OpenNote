@@ -3,8 +3,26 @@
 
 import { navigate } from '../../app/location';
 import { shellCall } from '../../platform/shellqol';
+import { formatDate } from '../../strings/format';
 import { t } from '../../strings/t';
 import { showToast } from '../../ui';
+
+/** The cause of a failed backup in words, from the error the shell records: it starts with the kind of file error,
+ * as in "Offline at E:/Backups (os error 3)". The raw error, with its path and code, stays out of sight. */
+function backupCause(error: string | null): string | null {
+  const kind = /^[A-Za-z]+/.exec(error ?? '')?.[0];
+  if (kind === 'Offline' || kind === 'NotFound') return t('qol.backup.causeMissing');
+  if (kind === 'Blocked' || kind === 'ReadOnlyFile') return t('qol.backup.causeBlocked');
+  if (kind === 'DiskFull') return t('qol.backup.causeFull');
+  return null;
+}
+
+/** The line about a backup that did not finish, with its cause when it is known (walk 12, T2-E02-12). */
+export function backupFailureText(at: string, error: string | null): string {
+  const cause = backupCause(error);
+  const when = t('qol.backup.lastFailed', { when: formatDate(at) });
+  return cause ? `${when} ${cause}` : when;
+}
 
 /** Runs a backup now. Resolves true when it finished. */
 export async function runBackupNow(): Promise<boolean> {
@@ -20,7 +38,13 @@ export async function runBackupNow(): Promise<boolean> {
     return false;
   }
   try {
-    await shellCall('backup.run');
+    // The run resolves with its record even when a notebook failed to copy, so the record says how it went.
+    const record = await shellCall<{ ok?: boolean; error?: string | null } | null>('backup.run');
+    if (record?.ok === false) {
+      const cause = backupCause(record.error ?? null) ?? t('qol.backup.failed');
+      showToast({ message: cause, tone: 'danger' });
+      return false;
+    }
     showToast({ message: t('qol.backup.done') });
     return true;
   } catch {
