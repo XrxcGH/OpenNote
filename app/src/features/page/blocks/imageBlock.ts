@@ -7,6 +7,7 @@ import type { AssetJson, BlockJson, Frame } from '../../../services/pages/types'
 import { t } from '../../../strings/t';
 import { assetTable } from '../images/assets';
 import type { AssetTable } from '../images/assets';
+import { assetFileMissing } from '../images/missingAsset';
 import { arrowStep, ownsItsDrag, trackDrag } from '../images/drag';
 import type { Crop, Handle, Rect } from '../images/geometry';
 import { cropOf, FREEFORM_MAX_WIDTH, HANDLES, heightFor, initialSize, resizeRect } from '../images/geometry';
@@ -64,6 +65,8 @@ export function imageLabel(block: BlockJson): string {
 }
 
 const isFloating = (frame: Frame | undefined) => frame?.x !== undefined && frame?.y !== undefined;
+/** The smallest frame that holds a missing image's name and its message. */
+const PLACEHOLDER_MIN = { w: 200, h: 72 };
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
 
 /** The shown size: the frame's, or the asset's at the screen's density for an image that has none yet. */
@@ -96,7 +99,8 @@ class ImageView implements BlockView, ImageHandle {
   private readonly assets: AssetTable;
   private picture: HTMLImageElement | null = null;
   private placeholder: HTMLElement | null = null;
-  private failed = false;
+  /** Why the picture can't show: its file is gone, or the file is there but can't be read. */
+  private failed: false | 'missing' | 'unreadable' = false;
   private cropping = false;
   private chrome: HTMLElement[] = [];
   /** Counts refreshes, so a toolbar that loads late never joins a newer one. */
@@ -228,12 +232,19 @@ class ImageView implements BlockView, ImageHandle {
     this.element.classList.toggle(blockStyles.floating, floating);
     this.element.style.left = floating ? px(block.frame!.x!) : '';
     this.element.style.top = floating ? px(block.frame!.y!) : '';
-    this.showSize(shownSize(block, asset, crop), floating);
-    if (asset && id && !this.failed) this.showPicture(asset, id);
-    else this.showPlaceholder();
+    const shows = asset !== null && !!id && !this.failed;
+    const size = shownSize(block, asset, crop);
+    // A placeholder is never smaller than its two lines of text (walk 12 T2-E02-9).
+    this.showSize(
+      shows ? size : { w: Math.max(size.w, PLACEHOLDER_MIN.w), h: Math.max(size.h, PLACEHOLDER_MIN.h) },
+      floating,
+    );
+    if (shows) this.showPicture(asset, id);
+    else this.showPlaceholder(asset);
     if (this.picture) layoutPicture(this.picture, crop);
     this.showWrap();
-    this.element.setAttribute('aria-label', imageLabel(block));
+    const label = imageLabel(block);
+    this.element.setAttribute('aria-label', this.failed === 'missing' ? t('images.missingLabel', { label }) : label);
     this.element.dataset.lock = block.lock ?? '';
     this.refreshChrome();
   }
@@ -290,7 +301,8 @@ class ImageView implements BlockView, ImageHandle {
     style.aspectRatio = floating ? '' : `${size.w} / ${size.h}`;
   }
 
-  private showPlaceholder(): void {
+  /** The file's name and why it doesn't show, or the syncing message while the page lists no file yet. */
+  private showPlaceholder(asset: AssetJson | null): void {
     this.picture?.remove();
     this.picture = null;
     if (!this.placeholder) {
@@ -298,7 +310,28 @@ class ImageView implements BlockView, ImageHandle {
       this.placeholder.className = styles.placeholder;
     }
     const alt = altOf(this.current).trim();
-    this.placeholder.textContent = alt ? `${alt} (${t('images.missing')})` : t('images.missing');
+    this.element.toggleAttribute('data-missing', this.failed === 'missing');
+    if (!asset || !this.failed) {
+      this.placeholder.textContent = alt ? `${alt} (${t('images.missing')})` : t('images.missing');
+      return;
+    }
+    const name = document.createElement('span');
+    name.className = styles.placeholderName;
+    name.textContent = asset.name || alt;
+    const why = document.createElement('span');
+    why.textContent = t(this.failed === 'missing' ? 'images.fileMissing' : 'images.unreadable');
+    this.placeholder.replaceChildren(name, why);
+  }
+
+  /** A picture that can't load: its file is gone, or it can't be read. */
+  private async onPictureError(): Promise<void> {
+    const id = assetOf(this.current);
+    if (!id || this.failed) return;
+    this.failed = 'unreadable';
+    this.render();
+    if (!(await assetFileMissing(this.ctx.page, id)) || assetOf(this.current) !== id) return;
+    this.failed = 'missing';
+    this.render();
   }
 
   private showPicture(asset: AssetJson, id: string): void {
@@ -311,10 +344,7 @@ class ImageView implements BlockView, ImageHandle {
       picture.decoding = 'async';
       picture.loading = 'lazy';
       picture.draggable = false;
-      picture.addEventListener('error', () => {
-        this.failed = true;
-        this.showPlaceholder();
-      });
+      picture.addEventListener('error', () => void this.onPictureError());
       this.picture = picture;
     }
     if (this.picture.getAttribute('src') !== src) this.picture.src = src;

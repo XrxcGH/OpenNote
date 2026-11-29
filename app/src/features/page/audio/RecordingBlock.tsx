@@ -247,7 +247,15 @@ function EnhancedSwitch({ block, entry, pageId }: { block: BlockJson; entry: Rec
   );
 }
 
-function Player({ block, entry, pageId }: { block: BlockJson; entry: RecordingEntry; pageId: string }) {
+interface PlayerProps {
+  block: BlockJson;
+  entry: RecordingEntry;
+  pageId: string;
+  /** The name of a track file that is gone from this PC. */
+  missing: string | null;
+}
+
+function Player({ block, entry, pageId, missing }: PlayerProps) {
   const open = useOpen(block, entry, pageId);
   if (audioIsRemoved(entry)) {
     return (
@@ -274,6 +282,11 @@ function Player({ block, entry, pageId }: { block: BlockJson; entry: RecordingEn
         <EnhancedSwitch block={block} entry={entry} pageId={pageId} />
       </div>
       <FlagList pageId={pageId} block={block.id} entry={entry} />
+      {missing && (
+        <p className={styles.problem} data-testid="recording-missing">
+          {t('audio.block.fileMissing', { name: missing })}
+        </p>
+      )}
       {open.error && (
         <p role="alert" className={styles.problem}>
           {t('audio.block.failed', { message: open.error })}
@@ -286,12 +299,20 @@ function Player({ block, entry, pageId }: { block: BlockJson; entry: RecordingEn
   );
 }
 
-export function RecordingBlockView({ block, pageId }: { block: BlockJson; pageId: string }) {
+export function RecordingBlockView({
+  block,
+  pageId,
+  missing = null,
+}: {
+  block: BlockJson;
+  pageId: string;
+  missing?: string | null;
+}) {
   const ui = useStore(recordingUi, (state) => state);
   const entry = useStore(recordingEntries, (held) => held.get(recordingIdOf(block) ?? ''));
   const hold = useStore(recoveryHolds, (held) => held.get(recordingIdOf(block) ?? ''));
   if (!entry) return <p className={styles.problem}>{t('audio.block.unavailable')}</p>;
   if (ui.block === block.id && isRunning(ui)) return <LiveBar />;
   if (entry.state === 'recording') return <p className={styles.hint}>{t(holdHint(hold))}</p>;
-  return <Player block={block} entry={entry} pageId={pageId} />;
+  return <Player block={block} entry={entry} pageId={pageId} missing={missing} />;
 }
