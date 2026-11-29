@@ -67,7 +67,16 @@ export interface SearchState {
   response: PanelResponse | null;
   loading: boolean;
   failed: boolean;
+  /** True when the index returned as many hits as were asked for, so more may be waiting. */
+  capped: boolean;
+  /** Asks for the next page of results. */
+  showMore(): void;
 }
+
+/** How many results the panel asks for first, and how many each "Show more" adds. */
+export const PAGE_SIZE = 50;
+
+type Answer = Pick<SearchState, 'response' | 'loading' | 'failed' | 'capped'>;
 
 /** Leaves out archived pages unless asked, and names the heading each match sits in. */
 async function refine(
@@ -97,8 +106,11 @@ async function refine(
 const HEADING_LIMIT = 20;
 
 export function useSearchResults(text: string, panel: PanelFilters): SearchState {
-  const [state, setState] = useState<SearchState>({ response: null, loading: true, failed: false });
+  const [state, setState] = useState<Answer>({ response: null, loading: true, failed: false, capped: false });
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const latest = useRef(0);
+  // A new search starts from the first page again.
+  useEffect(() => setLimit(PAGE_SIZE), [text, panel]);
   useEffect(() => {
     const client = maybeSearchClient();
     if (!client) return;
@@ -111,19 +123,20 @@ export function useSearchResults(text: string, panel: PanelFilters): SearchState
             text,
             regex: panel.regex,
             filters: filtersFor(panel),
-            limit: 50,
+            limit,
             utcOffsetMinutes: -new Date().getTimezoneOffset(),
           }),
         )
-        .then((response) => refine(client, response, panel.archived))
-        .then((response) => {
-          if (id === latest.current) setState({ response, loading: false, failed: false });
+        .then((response) => refine(client, response, panel.archived).then((refined) => [response, refined] as const))
+        .then(([raw, response]) => {
+          if (id === latest.current)
+            setState({ response, loading: false, failed: false, capped: raw.hits.length >= limit });
         })
         .catch(() => {
           if (id === latest.current) setState((before) => ({ ...before, loading: false, failed: true }));
         });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [text, panel]);
-  return state;
+  }, [text, panel, limit]);
+  return { ...state, showMore: () => setLimit((before) => before + PAGE_SIZE) };
 }

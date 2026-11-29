@@ -108,6 +108,20 @@
 
   /* A flex column, not a grid: a grid squeezes its rows to the list's height, and the wrapped text of one row then
      draws over the next (T2-E04-4). Rows keep their own height here and the list scrolls. */
+  .resultsColumn {
+    display: grid;
+    gap: var(--space-2);
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  .cut {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
   .results {
     display: flex;
     flex-direction: column;

@@ -133,3 +133,16 @@ describe('the search results list (T2-E04-4, VA-2)', () => {
     expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(dialog.getBoundingClientRect().bottom + 1);
   });
 });
+
+describe('a cut result list (T2-E04-5)', () => {
+  it('says the list is cut and loads more on request', async () => {
+    await renderApp({ fixture: 'large' });
+    await openPanel();
+    await userEvent.keyboard('*');
+    const list = await screen.findByRole('listbox', { name: 'Results' });
+    await expect.poll(() => list.querySelectorAll('[role="option"]').length).toBe(50);
+    expect(await screen.findByText('Showing the first 50 results. More pages may match.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Show more results' }));
+    await expect.poll(() => list.querySelectorAll('[role="option"]').length).toBe(100);
+  });
+});
