@@ -16,10 +16,11 @@ import { audioIsRemoved, enhancedTracks, Flags, listensEnhanced } from '../../..
 import type { BlockJson } from '../../../services/pages/types';
 import { useStore } from '../../../state/store';
 import { t } from '../../../strings/t';
-import { IconButton, Switch } from '../../../ui';
+import { Button, IconButton, Switch } from '../../../ui';
 import audioStyles from './audio.module.css';
 import styles from './block.module.css';
 import { activeNs, recordingIdOf } from './blocks';
+import { deleteRecovered } from './deleteRecovered';
 import { nameOf, positionOfCapture } from './entry';
 import { holdHint, recordingEntries, recoveryHolds } from './entries';
 import { addFlag, removeFlag } from './flagEdits';
@@ -293,7 +294,13 @@ function Player({ block, entry, pageId, missing }: PlayerProps) {
         </p>
       )}
       {entry.state === 'recovered' && (
-        <p className={styles.hint}>{t('audio.block.recovered', { time: clock(activeNs(entry) / 1e6) })}</p>
+        <div className={styles.recovered}>
+          <p className={styles.hint}>{t('audio.block.recovered', { time: clock(activeNs(entry) / 1e6) })}</p>
+          {/* A real button, so a keyboard reaches it with Tab and a pointer with a click (walk 12 T4-E06-4). */}
+          <Button variant="secondary" onClick={() => void deleteRecovered(block, entry)}>
+            {t('audio.delete.action')}
+          </Button>
+        </div>
       )}
     </div>
   );
