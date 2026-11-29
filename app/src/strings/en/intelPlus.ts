@@ -58,6 +58,7 @@ export const intelPlus = {
     },
     confirmTitle: 'Download {name}?',
     confirmBody:
+      // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
       'It is {size}. It is downloaded from {host} and saved on this device, and you can remove it later. The download uses your internet connection.',
     confirmYes: 'Download',
     confirmNo: 'Not now',
