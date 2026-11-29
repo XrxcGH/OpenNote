@@ -298,4 +298,31 @@ describe('table size edges and the structure flag', () => {
     const { page } = await tablePage(tableData(), { 'tables.structureUi': true });
     expect(page.wrapper(TABLE).querySelectorAll('[data-row]').length).toBe(1);
   });
+
+  // Walk 12 T3-E07-1: after a drag widened column 1, the later edges stayed where they were and covered cells.
+  it('moves every column edge onto its border after a drag', async () => {
+    const data = tableData();
+    const { page } = await tablePage(data);
+    const edges = () =>
+      [...page.wrapper(TABLE).querySelectorAll<HTMLElement>('[data-column]')].map((edge) =>
+        Number.parseFloat(edge.style.insetInlineStart),
+      );
+    const borders = (columns: TableData['columns']) =>
+      columns.map((_, i) => columns.slice(0, i + 1).reduce((sum, column) => sum + column.width, 0));
+    expect(edges()).toEqual(borders(data.columns));
+    const first = page.wrapper(TABLE).querySelector<HTMLElement>('[data-column="0"]')!;
+    first.setPointerCapture = () => {};
+    const pointer = (type: string, clientX: number) => {
+      const event = new MouseEvent(type, { button: 0, clientX, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+      first.dispatchEvent(event);
+    };
+    pointer('pointerdown', 300);
+    pointer('pointermove', 400);
+    pointer('pointerup', 400);
+    const widths = [...page.wrapper(TABLE).querySelectorAll('col')].map((col) => Number.parseFloat(col.style.width));
+    expect(widths[0]).toBe(data.columns[0].width + 100);
+    expect(edges()).toEqual(borders(widths.map((width) => ({ ...data.columns[0], width }))));
+  });
 });
