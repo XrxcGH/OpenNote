@@ -235,38 +235,76 @@ pub fn on_page_lost(window: &WebviewWindow, run: impl Fn() + Send + 'static) {
 #[cfg(not(windows))]
 pub fn on_page_lost(_window: &WebviewWindow, _run: impl Fn() + Send + 'static) {}
 
-/// What wry gives WebView2 when an app gives it no arguments: the ones that turn off the "mini menu" and Smart
-/// Screen, and the autoplay policy. Arguments passed through Tauri replace these, so a build that passes some
-/// starts from the same ones.
-#[cfg(any(test, feature = "test-endpoints"))]
-const WRY_BROWSER_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+/// What wry gives WebView2 when an app gives it no arguments: the features that turn off the "mini menu" and
+/// SmartScreen, and the autoplay policy. Arguments passed through Tauri replace these, so the app's own list
+/// starts from them.
+const WRY_DISABLED_FEATURES: &str = "msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+const WRY_AUTOPLAY: &str = "--autoplay-policy=no-user-gesture-required";
 
-/// The browser arguments a build driven by WebDriver passes to WebView2, or `None` when the driver asked for none.
-/// msedgedriver asks for the debugging port it needs in `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. WebView2 153 on
-/// GitHub's Windows runners left that variable out of the browser's command line, because the app passes
-/// arguments of its own, so msedgedriver waited a minute for a port file that never appeared. Passing the same
-/// text through Tauri puts it on the command line. Only `test-endpoints` builds do this.
-#[cfg(any(test, feature = "test-endpoints"))]
-#[cfg_attr(not(windows), allow(dead_code))]
-pub fn driver_browser_args(requested: Option<&str>) -> Option<String> {
-    let requested = requested?.trim();
-    (!requested.is_empty()).then(|| format!("{WRY_BROWSER_ARGS} {requested}"))
+/// Browser features that reach the network on their own: translation, address suggestions, optimization hints,
+/// the certificate list update, cast discovery, and the network time check. Chromium reads only one
+/// `--disable-features` switch, so they join wry's list.
+const QUIET_DISABLED_FEATURES: [&str; 6] = [
+    "AutofillServerCommunication",
+    "CertificateTransparencyComponentUpdater",
+    "MediaRouter",
+    "NetworkTimeServiceQuerying",
+    "OptimizationHints",
+    "Translate",
+];
+
+/// Switches that stop the WebView2 browser process from calling out in the background. Its network service kept
+/// a TLS connection to a Microsoft host open from launch, even with Work offline on (walk 12, T2-E04-2).
+/// Background networking covers the experiment and configuration fetch and the safe browsing lists. Component
+/// updates fetch new runtime parts, domain reliability sends failure reports, and pings follow links. The page
+/// needs none of them. The browser process starts once per run and can't change its switches later, so they are
+/// off in every run, which keeps them off while Work offline is on.
+const QUIET_SWITCHES: [&str; 5] = [
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-domain-reliability",
+    "--disable-sync",
+    "--no-pings",
+];
+
+/// The browser arguments every OpenNote window passes to WebView2. `requested` is what a WebDriver asked for, in
+/// a `test-endpoints` build. msedgedriver asks for the debugging port it needs in
+/// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. WebView2 leaves that variable out of the command line when the app
+/// passes arguments of its own, so it goes on the end of the app's list.
+pub fn browser_args(requested: Option<&str>) -> String {
+    let features = QUIET_DISABLED_FEATURES.join(",");
+    let mut args = format!(
+        "{} --disable-features={WRY_DISABLED_FEATURES},{features} {WRY_AUTOPLAY}",
+        QUIET_SWITCHES.join(" ")
+    );
+    if let Some(requested) = requested.map(str::trim).filter(|r| !r.is_empty()) {
+        args.push(' ');
+        args.push_str(requested);
+    }
+    args
 }
 
-/// Gives a window of a build driven by WebDriver the browser arguments the main window has. WebView2 creates one
-/// environment for a user data folder and refuses a second window of the process, with a different set of arguments,
-/// for the same folder. So every window that shares the folder, the quick capture, page, and tool windows, takes the
-/// arguments through here, or it is never created and its command fails. Other builds change nothing.
-#[cfg(feature = "test-endpoints")]
+/// Gives a window the browser arguments of [`browser_args`]. WebView2 creates one environment for a user data
+/// folder and refuses a second window of the process, with a different set of arguments, for the same folder. So
+/// every window that shares the folder, the main, quick capture, page, and tool windows, takes the arguments
+/// through here, or it is never created and its command fails. Only a `test-endpoints` build adds what a WebDriver
+/// asked for.
 pub fn with_driver_args<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     builder: tauri::WebviewWindowBuilder<'a, R, M>,
 ) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    #[cfg(feature = "test-endpoints")]
+    let requested = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
+    #[cfg(not(feature = "test-endpoints"))]
+    let requested: Option<String> = None;
     #[cfg(windows)]
-    if let Some(args) = driver_browser_args(std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok().as_deref()) {
-        return builder.additional_browser_args(&args);
+    {
+        builder.additional_browser_args(&browser_args(requested.as_deref()))
     }
-    builder
+    #[cfg(not(windows))]
+    {
+        let _ = requested;
+        builder
+    }
 }
 
 /// A builder for a window that shares the main window's user data folder, with the browser arguments of
@@ -277,14 +315,6 @@ pub fn new_window<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
     url: tauri::WebviewUrl,
 ) -> tauri::WebviewWindowBuilder<'a, R, M> {
     with_driver_args(tauri::WebviewWindowBuilder::new(manager, label, url))
-}
-
-/// Gives a window of a build driven by WebDriver the browser arguments the main window has; here it changes nothing.
-#[cfg(not(feature = "test-endpoints"))]
-pub fn with_driver_args<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
-    builder: tauri::WebviewWindowBuilder<'a, R, M>,
-) -> tauri::WebviewWindowBuilder<'a, R, M> {
-    builder
 }
 
 #[cfg(test)]
@@ -316,13 +346,47 @@ mod tests {
     }
 
     #[test]
-    fn adds_the_arguments_a_webdriver_asks_for_after_wrys_own() {
-        assert_eq!(driver_browser_args(None), None);
-        assert_eq!(driver_browser_args(Some("  ")), None);
-        let args = driver_browser_args(Some(" --remote-debugging-port=0 ")).expect("arguments");
-        assert!(args.starts_with("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection "));
-        assert!(args.contains("--autoplay-policy=no-user-gesture-required"));
+    fn adds_the_arguments_a_webdriver_asks_for_after_the_apps_own() {
+        assert_eq!(browser_args(Some("  ")), browser_args(None));
+        let args = browser_args(Some(" --remote-debugging-port=0 "));
+        assert!(args.starts_with(&browser_args(None)));
         assert!(args.ends_with(" --remote-debugging-port=0"));
+    }
+
+    /// The WebView2 browser process must not call out on its own (walk 12, T2-E04-2). The real check is netstat on
+    /// the built exe; this pins the launch arguments that make it so.
+    #[test]
+    fn the_browser_process_starts_with_its_background_networking_off() {
+        let args = browser_args(None);
+        let switches: Vec<&str> = args.split(' ').collect();
+        for switch in [
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-domain-reliability",
+            "--disable-sync",
+            "--no-pings",
+            "--autoplay-policy=no-user-gesture-required",
+        ] {
+            assert!(switches.contains(&switch), "{switch} in {args}");
+        }
+        // Chromium reads one --disable-features switch, so wry's features and the app's share it.
+        let features: Vec<&str> = switches
+            .iter()
+            .filter(|s| s.starts_with("--disable-features="))
+            .copied()
+            .collect();
+        assert_eq!(features.len(), 1, "{args}");
+        let list: Vec<&str> = features[0]["--disable-features=".len()..].split(',').collect();
+        for feature in [
+            "msWebOOUI",
+            "msPdfOOUI",
+            "msSmartScreenProtection",
+            "OptimizationHints",
+            "Translate",
+        ] {
+            assert!(list.contains(&feature), "{feature} in {args}");
+        }
+        assert!(list.iter().all(|f| !f.is_empty()), "{args}");
     }
 
     #[cfg(windows)]
