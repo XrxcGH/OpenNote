@@ -11,15 +11,24 @@ import {
   casesOf,
   cellIndex,
   changes,
+  committedOf,
   fileForm,
   fodsFor,
+  inFormOf,
+  inRuns,
   MSOXL_NAMESPACE,
-  parseCsv,
+  OracleTimeout,
   readValue,
+  resultsOf,
   runOracle,
   same,
   sofficeVersion,
+  TIMEOUT,
+  typedInput,
+  verdict,
+  type Expected,
   type Fixture,
+  type OracleCase,
 } from './oracle.ts';
 
 const sample = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'sample.json'), 'utf8')) as Fixture;
@@ -79,18 +88,59 @@ test('reads a fixture whose cases are rows', () => {
   };
   assert.deepEqual(casesOf(rows), [
     { formula: 'LEN("ab")', expected: 2, source: '' },
-    { formula: '1/0', expected: undefined, source: '' },
+    { formula: '1/0', expected: { error: 'DIV0' }, source: '' },
   ]);
   assert.deepEqual(changes(rows, [9, 9]), []);
 });
 
-test('reads cell names, CSV fields, and values', () => {
+// The saved document says which results are errors, and CSV quoting no longer matters.
+test('reads the results sheet of the saved document', () => {
+  const xml = [
+    '<table:table table:name="results" table:style-name="ta1"><table:table-column table:number-columns-repeated="2"/>',
+    '<table:table-row table:style-name="ro1"><table:table-cell table:style-name="ce1" table:formula="of:=1"',
+    ' office:value-type="float" office:value="1.4142135623731" calcext:value-type="float"><text:p>1.41</text:p>',
+    '</table:table-cell><table:table-cell office:value-type="string" office:string-value="n"><text:p>n</text:p>',
+    '</table:table-cell></table:table-row>',
+    '<table:table-row table:number-rows-repeated="1"><table:table-cell office:value-type="float" office:value="2.5"/>',
+    '<table:table-cell office:string-value="n"/></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string" office:string-value="a &amp; b"',
+    ' calcext:value-type="string"><text:p>a<text:s text:c="2"/>&amp; b</text:p></table:table-cell>',
+    '<table:table-cell><text:p>t</text:p></table:table-cell></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string" office:string-value="" calcext:value-type="error">',
+    '<text:p>Err:502</text:p></table:table-cell><table:table-cell office:value-type="string"',
+    ' office:string-value="e"><text:p>e</text:p></table:table-cell></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string"><text:p>x<text:tab/>y</text:p></table:table-cell>',
+    '<table:table-cell office:value-type="string" office:string-value="t"/></table:table-row>',
+    '<table:table-row><table:table-cell office:value-type="string"><text:p><text:span text:style-name="T1">a</text:span>',
+    '&lt;b&gt;</text:p><text:p>c<text:line-break/>d</text:p></table:table-cell>',
+    '<table:table-cell office:string-value="t"/></table:table-row>',
+    '</table:table><table:table table:name="c1"><table:table-row><table:table-cell/></table:table-row></table:table>',
+  ].join('');
+  assert.deepEqual(resultsOf(xml), [
+    ['1.4142135623731', 'n'],
+    ['2.5', 'n'],
+    ['a & b', 't'],
+    ['Err:502', 'e'],
+    ['x\ty', 't'],
+    // Text that spells a tag is text: only real markup is dropped.
+    ['a<b>\nc\nd', 't'],
+  ]);
+  assert.equal(readValue('1.4142135623731', 'n'), 1.4142135623731);
+});
+
+// An array formula's TRUE comes back as 1: LibreOffice keeps truth values as numbers shown as TRUE or FALSE.
+test('reads 1 and 0 as truth values only where a truth value is committed', () => {
+  assert.ok(same(true, 1));
+  assert.ok(same(false, 0));
+  assert.ok(!same(true, 0));
+  assert.ok(!same(true, 2));
+  assert.ok(!same(true, 'TRUE'));
+  assert.ok(!same(1, true));
+});
+
+test('reads cell names and values', () => {
   assert.deepEqual(cellIndex('ZZ1'), { col: 701, row: 0 });
   assert.deepEqual(cellIndex('b3'), { col: 1, row: 2 });
-  assert.deepEqual(parseCsv('1,"a,""b"""\r\n2,\n'), [
-    ['1', 'a,"b"'],
-    ['2', ''],
-  ]);
   assert.equal(readValue('2.5'), 2.5);
   assert.equal(readValue('TRUE'), true);
   assert.equal(readValue('#DIV/0!'), '#DIV/0!');
@@ -112,6 +162,121 @@ test('reports only changed calc-oracle values', () => {
   assert.ok(!same('1', 1));
 });
 
+// The engine's tests type every input as a user would, so lookup.json's "1" is a number and stats.json's "=1/0" a
+// formula. The oracle wrote both as text, and LibreOffice looked up the text "1" and summed nothing.
+test('types a text input as a user types it', () => {
+  assert.equal(typedInput('7'), 7);
+  assert.equal(typedInput('-2.5E3'), -2500);
+  assert.equal(typedInput('true'), true);
+  assert.deepEqual(typedInput('=1/0'), { formula: '=1/0' });
+  assert.equal(typedInput('pear'), 'pear');
+  assert.equal(typedInput('1 2'), '1 2');
+  assert.equal(typedInput(''), undefined);
+  assert.equal(typedInput(3), 3);
+  const xml = fodsFor([{ formula: '=SUM(A1:A2)', cells: { A1: '1', A2: '=1+2', A3: 'x' }, source: 'hand' }]);
+  assert.match(xml, /office:value-type="float" office:value="1"/);
+  assert.match(xml, /table:formula="msoxl:=1\+2"/);
+  assert.match(xml, /office:value-type="string"><text:p>x</);
+});
+
+// COLUMN() saw the result cell ZZ1 and gave 702 for lookup.json's 6, and logicInfo.json's data rows were left out.
+test("puts a case's formula in the fixture's home cell or its own, over the shared data rows", () => {
+  const layout = { home: 'F1', data: [['1', '', 'x']] };
+  const xml = fodsFor(
+    [
+      { formula: '=COLUMN()', source: 'hand' },
+      { formula: '=ROW()', at: 'D4', source: 'hand' },
+    ],
+    layout,
+  );
+  assert.ok(xml.includes(`table:formula="msoxl:='c1'!F1"`));
+  assert.ok(xml.includes(`table:formula="msoxl:='c2'!D4"`));
+  const c1 = /<table:table table:name="c1">.*?<\/table:table>/s.exec(xml)?.[0] ?? '';
+  const first = /<table:table-row>(.*?)<\/table:table-row>/.exec(c1)?.[1] ?? '';
+  const cells = first.match(/<table:table-cell[^>]*?(\/>|>.*?<\/table:table-cell>)/g) ?? [];
+  assert.equal(cells.length, 6);
+  assert.match(cells[0], /office:value="1"/);
+  assert.equal(cells[1], '<table:table-cell/>');
+  assert.match(cells[2], /<text:p>x</);
+  assert.match(cells[5], /msoxl:=COLUMN\(\)/);
+  // Excel evaluates every formula as an array, so the case's formula is a one-cell array formula.
+  assert.match(cells[5], /table:number-matrix-columns-spanned="1" table:number-matrix-rows-spanned="1"/);
+  assert.match(fodsFor([{ formula: '=1', source: 'hand' }]), /'c1'!ZZ1/);
+});
+
+// The CSV wrote DATE(2024,14,1) as 02/01/2025 and TEXT(5,"000") came back as the number 5.
+test('reads results through a fixed number format, with the kind of each result beside it', () => {
+  const xml = fodsFor([{ formula: '=DATE(2024,14,1)', source: 'hand' }]);
+  assert.match(xml, /<number:number-style style:name="N0">/);
+  assert.match(xml, /style:data-style-name="N0"/);
+  assert.ok(xml.includes(`<table:table-cell table:style-name="ce1" table:formula="msoxl:='c1'!ZZ1"/>`));
+  assert.ok(xml.includes('ISERROR(&apos;c1&apos;!ZZ1)') || xml.includes("ISERROR('c1'!ZZ1)"));
+  assert.ok(xml.indexOf('<office:automatic-styles>') < xml.indexOf('<office:body>'));
+  assert.equal(readValue('005', 't'), '005');
+  assert.equal(readValue('TRUE', 't'), 'TRUE');
+  assert.equal(readValue('1', 'b'), true);
+  assert.equal(readValue('0', 'b'), false);
+  assert.equal(readValue('45689', 'n'), 45689);
+  assert.equal(readValue('Err:502', 'e'), 'Err:502');
+});
+
+// Six finance.json formulas keep LibreOffice busy for minutes; the whole fixture timed out at 300 s with no value.
+test('computes each case of a run that times out alone', () => {
+  const cases: OracleCase[] = Array.from({ length: 7 }, (_, i) => ({ formula: `=${i}`, source: 'hand' }));
+  const runs: number[] = [];
+  const values = inRuns(cases, 4, (part) => {
+    runs.push(part.length);
+    if (part.some((c) => c.formula === '=5')) throw new OracleTimeout('slow');
+    return part.map((c) => Number(c.formula.slice(1)));
+  });
+  assert.deepEqual(values, [0, 1, 2, 3, 4, TIMEOUT, 6]);
+  assert.deepEqual(runs, [4, 3, 1, 1, 1]);
+  assert.throws(
+    () =>
+      inRuns(cases, 4, () => {
+        throw new Error('broken');
+      }),
+    /broken/,
+  );
+});
+
+test('reads committed values in every fixture form and writes them back in it', () => {
+  assert.equal(committedOf({ formula: '=1', expected: { error: 'NA' }, source: 'hand' }), '#N/A');
+  assert.equal(committedOf({ formula: '=1', expect: { error: '#DIV/0!' }, source: 'hand' }), '#DIV/0!');
+  assert.equal(committedOf({ formula: '=1', expected: '#NUM!', source: 'hand' }), '#NUM!');
+  assert.equal(committedOf({ formula: '=1', expected: [[1, 2]], source: 'hand' }), null);
+  assert.equal(committedOf({ formula: '=1', expected: { array: [[1]] }, source: 'hand' }), null);
+  assert.deepEqual(inFormOf({ error: 'NA' }, '#N/A'), { error: 'NA' });
+  assert.deepEqual(inFormOf({ error: '#N/A' }, '#VALUE!'), { error: '#VALUE!' });
+  assert.equal(inFormOf('#N/A', '#N/A'), '#N/A');
+  assert.equal(inFormOf({ error: 'NA' }, 3), 3);
+  const fixture: Fixture = {
+    columns: ['formula', 'result', 'source'],
+    cases: [
+      ['1/0', { error: 'DIV0' }, 'calc-oracle'],
+      { formula: '=NA()', expect: { error: '#N/A' }, source: 'calc-oracle' },
+    ],
+  };
+  assert.deepEqual(changes(fixture, ['#DIV/0!', '#N/A']), []);
+  assert.deepEqual(changes(fixture, ['Err:502', '#N/A']), ['1/0: committed "#DIV/0!", LibreOffice "Err:502"']);
+  const flagged: OracleCase = { formula: '=1', expected: 1, source: 'calc-oracle', 'oracle-differs': 'Excel: 1.' };
+  assert.deepEqual(changes({ cases: [flagged] }, [2]), []);
+});
+
+test('sorts survey results by kind of difference', () => {
+  const c = (expected: unknown): OracleCase => ({ formula: '=1', expected, source: 'hand' });
+  const cases: [OracleCase, Expected, string][] = [
+    [c(2), 2, 'agree'],
+    [c(2), 3, 'numeric'],
+    [c('#NUM!'), 'Err:502', 'error-codes'],
+    [c(2), '#NAME?', 'name'],
+    [c('2'), 2, 'value'],
+    [c([[1]]), 1, 'array'],
+    [c(1), TIMEOUT, 'timeout'],
+  ];
+  for (const [k, value, want] of cases) assert.equal(verdict(k, value), want);
+});
+
 const required = process.env.SHEET_ORACLE_REQUIRED === '1';
 const absent = sofficeVersion() === null;
 
@@ -120,7 +285,7 @@ test(
   { skip: absent && !required && 'soffice is absent' },
   () => {
     assert.ok(!absent, 'LibreOffice is required here but did not run.');
-    const values = runOracle(sample.cases);
+    const values = runOracle(casesOf(sample));
     // The sample cases are worked by hand until a LibreOffice run records its version, so all of them are checked.
     const all = { ...sample, cases: sample.cases.map((c) => ({ ...c, source: 'calc-oracle' })) };
     assert.deepEqual(changes(all, values), []);

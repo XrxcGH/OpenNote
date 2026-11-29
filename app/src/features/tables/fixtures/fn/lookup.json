@@ -1,22 +1,26 @@
 {
+  "home": "F1",
   "about": "Lookup and reference functions. Each case types `formula` into F1 (or the cell in `at`) of a table with columns A to F and six rows, after typing `cells`. `expected` is a value, {\"error\": code}, or {\"array\": rows}. Sources: excel-doc (an example in Microsoft's function reference), hand (worked by hand from the documented rule in the note).",
   "cases": [
     {
       "formula": "=VLOOKUP(2.5,{1,\"a\";2,\"b\";3,\"c\"},2,TRUE)",
       "expected": "b",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The nearest smaller key is 2."
     },
     {
       "formula": "=VLOOKUP(2.5,{1,\"a\";2,\"b\";3,\"c\"},2,FALSE)",
       "expected": { "error": "NA" },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No exact 2.5."
     },
     {
       "formula": "=VLOOKUP(3,{1,\"a\";5,\"b\";2,\"c\";6,\"d\";3,\"e\"},2,TRUE)",
       "expected": "c",
       "source": "hand",
+      "oracle-differs": "Excel's approximate VLOOKUP is a binary search, which picks c on these unsorted keys; LibreOffice picks a.",
       "note": "Unsorted keys 1,5,2,6,3. Binary search: middle of 1..5 is item 3 (2 <= 3, go right); middle of 4..5 is item 4 (6 > 3, go left); stop. The last fit is item 3, so c, although 3 is in the last row."
     },
     {
@@ -41,36 +45,42 @@
       "formula": "=VLOOKUP(\"B*\",{\"apple\",1;\"banana\",2},2,FALSE)",
       "expected": 2,
       "source": "hand",
+      "oracle-differs": "Excel: an exact VLOOKUP takes wildcards and ~; LibreOffice does not in an array constant.",
       "note": "Exact match takes wildcards, without regard to case."
     },
     {
       "formula": "=VLOOKUP(\"a~*\",{\"ab\",1;\"a*\",2},2,FALSE)",
       "expected": 2,
       "source": "hand",
+      "oracle-differs": "Excel: an exact VLOOKUP takes wildcards and ~; LibreOffice does not in an array constant.",
       "note": "~ makes * literal."
     },
     {
       "formula": "=HLOOKUP(\"b\",{\"a\",\"b\",\"c\";1,2,3},2,FALSE)",
       "expected": 2,
       "source": "hand",
+      "oracle-differs": "Excel's HLOOKUP finds b in the first row of the array; LibreOffice answers #N/A.",
       "note": "The first row is searched."
     },
     {
       "formula": "=HLOOKUP(2.9,{1,2,3;\"x\",\"y\",\"z\"},2)",
       "expected": "y",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Nearest smaller, 2."
     },
     {
       "formula": "=MATCH(25,{10,20,30},1)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Largest value at most 25 is 20, the second."
     },
     {
       "formula": "=MATCH(25,{30,20,10},-1)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Smallest value at least 25 is 30, the first."
     },
     {
@@ -100,13 +110,15 @@
     {
       "formula": "=XLOOKUP(5,{1,3,7},{\"a\",\"b\",\"c\"},\"none\",-1)",
       "expected": "b",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Exact or next smaller: 3."
     },
     {
       "formula": "=XLOOKUP(5,{1,3,7},{\"a\",\"b\",\"c\"},\"none\",1)",
       "expected": "c",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Exact or next larger: 7."
     },
     {
@@ -149,19 +161,22 @@
       "formula": "=XLOOKUP(\"^ba\",{\"apple\",\"banana\"},{1,2},\"none\",3)",
       "expected": 2,
       "source": "hand",
+      "oracle-differs": "Excel: match mode 3 of XLOOKUP and XMATCH is a regular expression; LibreOffice has no mode 3.",
       "note": "Match mode 3 takes a regular expression."
     },
     {
       "formula": "=XLOOKUP(\"(a+)+$\",{\"aaa\"},{1},\"none\",3)",
       "expected": 1,
       "source": "hand",
+      "oracle-differs": "Excel: match mode 3 of XLOOKUP and XMATCH is a regular expression; LibreOffice has no mode 3.",
       "note": "A nested quantifier is accepted: aaa is one or more runs of a, then the end."
     },
     {
       "formula": "=XMATCH(\"(a|aa)+$\",A1:A1,3)",
       "cells": { "A1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab" },
       "expected": { "error": "NA" },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The text ends in b, so no run of a reaches the end. The matcher never backtracks, so this is fast."
     },
     {
@@ -174,6 +189,7 @@
       "formula": "=XMATCH(\"^(a|b)+$\",{\"abc\",\"abba\"},3)",
       "expected": 2,
       "source": "hand",
+      "oracle-differs": "Excel: match mode 3 of XLOOKUP and XMATCH is a regular expression; LibreOffice has no mode 3.",
       "note": "abc has a c, abba is all a and b."
     },
     {
@@ -186,6 +202,7 @@
       "formula": "=XMATCH(\"\\bcat\\b\",{\"concat\",\"a cat sat\"},3)",
       "expected": 2,
       "source": "hand",
+      "oracle-differs": "Excel: match mode 3 of XLOOKUP and XMATCH is a regular expression; LibreOffice has no mode 3.",
       "note": "Word boundaries: cat inside concat has a letter before it."
     },
     {
@@ -204,6 +221,7 @@
       "formula": "=XLOOKUP(4,{7,5,3,1},{\"a\",\"b\",\"c\",\"d\"},\"none\",-1,-2)",
       "expected": "c",
       "source": "hand",
+      "oracle-differs": "Excel: search mode -2 is a binary search over descending keys, next smaller gives 3; LibreOffice misses.",
       "note": "Descending, next smaller: 3."
     },
     {
@@ -225,7 +243,7 @@
       "source": "hand",
       "note": "No match mode 5."
     },
-    { "formula": "=XMATCH(5,{1,3,5})", "expected": 3, "source": "hand", "note": "Exact by default." },
+    { "formula": "=XMATCH(5,{1,3,5})", "expected": 3, "source": "calc-oracle", "basis": "hand", "note": "Exact by default." },
     { "formula": "=XMATCH(4,{1,3,5},1)", "expected": 3, "source": "hand", "note": "Next larger, 5." },
     { "formula": "=XMATCH(4,{1,3,5},-1)", "expected": 2, "source": "hand", "note": "Next smaller, 3." },
     { "formula": "=XMATCH(3,{3,1,3},0,-1)", "expected": 3, "source": "hand", "note": "Last to first." },
@@ -233,13 +251,15 @@
     {
       "formula": "=LOOKUP(4.19,{4.14,4.19,5.17},{\"red\",\"orange\",\"yellow\"})",
       "expected": "orange",
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Vector form, exact key."
     },
     {
       "formula": "=LOOKUP(5,{4.14,4.19,5.17},{\"red\",\"orange\",\"yellow\"})",
       "expected": "orange",
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Nearest smaller."
     },
     {
@@ -260,11 +280,12 @@
       "source": "hand",
       "note": "Array form: taller than wide, so the first column."
     },
-    { "formula": "=INDEX({1,2;3,4},2,1)", "expected": 3, "source": "hand", "note": "Row 2, column 1." },
+    { "formula": "=INDEX({1,2;3,4},2,1)", "expected": 3, "source": "calc-oracle", "basis": "hand", "note": "Row 2, column 1." },
     {
       "formula": "=INDEX({1,2,3},2)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One row: the number picks the column."
     },
     { "formula": "=INDEX({1;2;3},2)", "expected": 2, "source": "hand", "note": "One column." },
@@ -306,7 +327,8 @@
     {
       "formula": "=ROWS(INDEX(A1:C3,0,2))",
       "expected": 3,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "INDEX of a reference gives a reference, so ROWS counts its rows."
     },
     {
@@ -331,7 +353,7 @@
       "note": "A2:A3."
     },
     { "formula": "=OFFSET(A1,-1,0)", "expected": { "error": "REF" }, "source": "hand", "note": "Above the first row." },
-    { "formula": "=OFFSET(A1,0,0,0,1)", "expected": { "error": "REF" }, "source": "hand", "note": "Height 0." },
+    { "formula": "=OFFSET(A1,0,0,0,1)", "expected": { "error": "REF" }, "source": "hand", "oracle-differs": "Excel: OFFSET with height 0 is #REF!; LibreOffice answers Err:502.", "note": "Height 0." },
     {
       "formula": "=INDIRECT(\"B\"&2)",
       "cells": { "B2": "8" },
@@ -366,7 +388,7 @@
       "source": "hand",
       "note": "Not a reference."
     },
-    { "formula": "=CHOOSE(2,\"a\",\"b\",\"c\")", "expected": "b", "source": "hand", "note": "The second value." },
+    { "formula": "=CHOOSE(2,\"a\",\"b\",\"c\")", "expected": "b", "source": "calc-oracle", "basis": "hand", "note": "The second value." },
     {
       "formula": "=CHOOSE(4,\"a\",\"b\",\"c\")",
       "expected": { "error": "VALUE" },
@@ -380,10 +402,10 @@
       "source": "hand",
       "note": "A chosen range adds up."
     },
-    { "formula": "=ROW()", "expected": 1, "source": "hand", "note": "F1 is in row 1." },
-    { "formula": "=COLUMN()", "expected": 6, "source": "hand", "note": "F1 is in column 6." },
-    { "formula": "=ROW(C5)", "expected": 5, "source": "hand", "note": "Row of C5." },
-    { "formula": "=COLUMN(C5)", "expected": 3, "source": "hand", "note": "Column of C5." },
+    { "formula": "=ROW()", "expected": 1, "source": "calc-oracle", "basis": "hand", "note": "F1 is in row 1." },
+    { "formula": "=COLUMN()", "expected": 6, "source": "calc-oracle", "basis": "hand", "note": "F1 is in column 6." },
+    { "formula": "=ROW(C5)", "expected": 5, "source": "calc-oracle", "basis": "hand", "note": "Row of C5." },
+    { "formula": "=COLUMN(C5)", "expected": 3, "source": "calc-oracle", "basis": "hand", "note": "Column of C5." },
     {
       "formula": "=ROW(B2:B4)",
       "expected": { "array": [[2], [3], [4]] },
@@ -397,10 +419,10 @@
       "source": "hand",
       "note": "One number per column."
     },
-    { "formula": "=ROWS({1,2;3,4;5,6})", "expected": 3, "source": "hand", "note": "Three rows." },
-    { "formula": "=COLUMNS(A1:C2)", "expected": 3, "source": "hand", "note": "A to C." },
+    { "formula": "=ROWS({1,2;3,4;5,6})", "expected": 3, "source": "calc-oracle", "basis": "hand", "note": "Three rows." },
+    { "formula": "=COLUMNS(A1:C2)", "expected": 3, "source": "calc-oracle", "basis": "hand", "note": "A to C." },
     { "formula": "=ROWS(A2:B4)", "expected": 3, "source": "hand", "note": "Rows 2 to 4." },
-    { "formula": "=COLUMNS(7)", "expected": 1, "source": "hand", "note": "One value." },
+    { "formula": "=COLUMNS(7)", "expected": 1, "source": "hand", "oracle-differs": "Excel: COLUMNS of one value is 1; LibreOffice answers Err:504.", "note": "One value." },
     { "formula": "=ADDRESS(2,3)", "expected": "$C$2", "source": "hand", "note": "Absolute by default." },
     { "formula": "=ADDRESS(2,3,2)", "expected": "C$2", "source": "hand", "note": "Absolute row." },
     { "formula": "=ADDRESS(2,3,3)", "expected": "$C2", "source": "hand", "note": "Absolute column." },
@@ -411,20 +433,22 @@
       "formula": "=ADDRESS(2,3,1,TRUE,\"Sales\")",
       "expected": "Sales!$C$2",
       "source": "hand",
+      "oracle-differs": "Excel's ADDRESS joins a sheet name with !; LibreOffice uses its own . separator.",
       "note": "A plain table name."
     },
     {
       "formula": "=ADDRESS(1,1,1,TRUE,\"My Sales\")",
       "expected": "'My Sales'!$A$1",
       "source": "hand",
+      "oracle-differs": "Excel's ADDRESS joins a sheet name with !; LibreOffice uses its own . separator.",
       "note": "A name with a space is quoted."
     },
     { "formula": "=ADDRESS(1,28)", "expected": "$AB$1", "source": "hand", "note": "Column 28 is AB." },
     { "formula": "=ADDRESS(1,16384)", "expected": "$XFD$1", "source": "hand", "note": "The last column." },
     { "formula": "=ADDRESS(0,1)", "expected": { "error": "VALUE" }, "source": "hand", "note": "Row 0." },
-    { "formula": "=ADDRESS(1,1,5)", "expected": { "error": "VALUE" }, "source": "hand", "note": "No abs type 5." },
-    { "formula": "=AREAS((A1:B2,C3))", "expected": 2, "source": "hand", "note": "Two areas." },
-    { "formula": "=AREAS(A1:B2)", "expected": 1, "source": "hand", "note": "One area." },
+    { "formula": "=ADDRESS(1,1,5)", "expected": { "error": "VALUE" }, "source": "hand", "oracle-differs": "Excel: ADDRESS takes abs_num 1 to 4, so 5 is #VALUE!; LibreOffice gives $A$1.", "note": "No abs type 5." },
+    { "formula": "=AREAS((A1:B2,C3))", "expected": 2, "source": "calc-oracle", "basis": "hand", "note": "Two areas." },
+    { "formula": "=AREAS(A1:B2)", "expected": 1, "source": "calc-oracle", "basis": "hand", "note": "One area." },
     {
       "formula": "=FORMULATEXT(A1)",
       "cells": { "A1": "=1+2" },

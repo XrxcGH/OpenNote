@@ -1,16 +1,19 @@
 {
+  "home": "F1",
   "cases": [
     {
       "formula": "=PV(0.08/12,240,500)",
       "expected": -59777.1458511878,
       "tolerance": 1e-9,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=PV(0,10,-100)",
       "expected": 1000,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "At no interest, ten payments of 100 are worth 1,000."
     },
@@ -46,13 +49,15 @@
       "formula": "=FV(0.06/12,10,-200,-500,1)",
       "expected": 2581.40337406012,
       "tolerance": 1e-9,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=FV(0,5,-100,-1000)",
       "expected": 1500,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "No interest: 1,000 plus five payments of 100."
     },
@@ -88,13 +93,15 @@
       "formula": "=PMT(0.08/12,10,10000)",
       "expected": -1037.03208935915,
       "tolerance": 1e-9,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=PMT(0,10,1000)",
       "expected": -100,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "No interest: 1,000 in ten equal parts."
     },
@@ -138,13 +145,15 @@
       "formula": "=NPER(0.12/12,-100,-1000,10000,1)",
       "expected": 59.67386567429457,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln((pmt(1+r)-fv r)/(pmt(1+r)+pv r)) / ln(1+r)."
     },
     {
       "formula": "=NPER(0,-100,1000)",
       "expected": 10,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "No interest: 1,000 over 100 a period."
     },
@@ -180,14 +189,16 @@
       "formula": "=RATE(48,-200,8000)",
       "expected": 0.0077014724882,
       "tolerance": 1e-12,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=RATE(2,0,-100,121)",
       "expected": 0.1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "100 grows to 121 in two periods."
     },
     {
@@ -216,6 +227,7 @@
       "formula": "=RATE(0,-100,1000)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "kind": "error",
       "note": "No periods."
     },
@@ -230,14 +242,16 @@
       "formula": "=IPMT(0.1/12,1,3*12,8000)",
       "expected": -66.66666666666667,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The first month is interest on the whole 8,000."
     },
     {
       "formula": "=IPMT(0.1,3,3,8000)",
       "expected": -292.4471299093658,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Interest on the balance left after two payments."
     },
     {
@@ -272,13 +286,15 @@
       "formula": "=PPMT(0.1/12,1,24,2000)",
       "expected": -75.62318600836664,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The payment less the first month of interest."
     },
     {
       "formula": "=PPMT(0,1,10,1000)",
       "expected": -100,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "No interest: the whole payment is principal."
     },
@@ -307,14 +323,16 @@
       "formula": "=CUMIPMT(0.09/12,30*12,125000,13,24,0)",
       "expected": -11135.23213,
       "tolerance": 1e-5,
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Published example."
     },
     {
       "formula": "=CUMIPMT(0.09/12,30*12,125000,1,1,0)",
       "expected": -937.5,
       "tolerance": 1e-9,
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Published example: one month of 0.75% on 125,000."
     },
     {
@@ -373,14 +391,16 @@
       "formula": "=CUMPRINC(0.09/12,30*12,125000,13,24,0)",
       "expected": -934.1071234,
       "tolerance": 1e-6,
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Published example."
     },
     {
       "formula": "=CUMPRINC(0.09/12,30*12,125000,1,1,0)",
       "expected": -68.27827118,
       "tolerance": 1e-7,
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Published example."
     },
     {
@@ -409,6 +429,7 @@
       "formula": "=CUMPRINC(0.1,3,8000,1,3)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "kind": "arity",
       "note": "Too few arguments."
     },
@@ -424,13 +445,15 @@
       "formula": "=ISPMT(0.1/12,1,3*12,8000000)",
       "expected": -64814.81481481482,
       "tolerance": 1e-7,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "pv rate (per/nper - 1)."
     },
     {
       "formula": "=ISPMT(0.1,0,4,1000)",
       "expected": -100,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Period 0: interest on the whole loan."
     },
     {
@@ -458,14 +481,16 @@
       "formula": "=NPV(0.1,-10000,3000,4200,6800)",
       "expected": 1188.44341233522,
       "tolerance": 1e-9,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=NPV(0.1,110,121)",
       "expected": 200,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Each flow is worth 100 now."
     },
     {
@@ -504,14 +529,16 @@
       "formula": "=IRR({-70000,12000,15000,18000,21000,26000})",
       "expected": 0.0866309480365316,
       "tolerance": 1e-12,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=IRR({-70000,12000,15000,18000,21000})",
       "expected": -0.0212448482,
       "tolerance": 1e-10,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
@@ -566,14 +593,16 @@
       "formula": "=MIRR({-120000,39000,30000,21000,37000,46000},0.1,0.12)",
       "expected": 0.1260941303659051,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Receipts grown at 12% to year 5 over the payment, to the power 1/5."
     },
     {
       "formula": "=MIRR({-100,60,60},0.1,0.1)",
       "expected": 0.12249721603218244,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "(60 1.1 + 60)/100 to the power 1/2."
     },
     {
@@ -614,14 +643,16 @@
       },
       "expected": 2086.647602,
       "tolerance": 1e-6,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=XNPV(0.1,{-100,110},{0,365})",
       "expected": 0,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "110 a year later is worth 100."
     },
     {
@@ -635,6 +666,7 @@
       "formula": "=XNPV(0.1,{-100,110},{365,0})",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: XNPV gives #NUM! when a date precedes the first; LibreOffice computes a value.",
       "kind": "error",
       "note": "A date before the first one."
     },
@@ -649,6 +681,7 @@
       "formula": "=XNPV(0.1,{-100,110})",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:504.",
       "kind": "arity",
       "note": "Too few arguments."
     },
@@ -668,14 +701,16 @@
       },
       "expected": 0.373362535,
       "tolerance": 2e-9,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer, given to 9 digits by an app that stops iterating early; the exact root, by bisection, is 0.37336253352."
     },
     {
       "formula": "=XIRR({-100,110},{0,365})",
       "expected": 0.1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "10% over 365 days."
     },
     {
@@ -704,14 +739,16 @@
       "formula": "=EFFECT(0.0525,4)",
       "expected": 0.0535426674,
       "tolerance": 1e-10,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=EFFECT(0.12,12)",
       "expected": 0.12682503013196977,
       "tolerance": 1e-14,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "(1 + 0.01)^12 - 1."
     },
     {
@@ -733,6 +770,7 @@
       "formula": "=EFFECT(0,4)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: EFFECT gives #NUM! when the nominal rate is 0 or less; LibreOffice gives 0.",
       "kind": "error",
       "note": "Rate must be above 0."
     },
@@ -747,14 +785,16 @@
       "formula": "=NOMINAL(0.053543,4)",
       "expected": 0.0525003,
       "tolerance": 1e-7,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=NOMINAL(0.1,1)",
       "expected": 0.1,
       "tolerance": 1e-14,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "Once a year, nothing changes."
     },
@@ -783,13 +823,15 @@
       "formula": "=FVSCHEDULE(1,{0.09,0.11,0.1})",
       "expected": 1.3308900000000004,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1.09 times 1.11 times 1.1."
     },
     {
       "formula": "=FVSCHEDULE(100,{0})",
       "expected": 100,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "A zero rate leaves the amount."
     },
@@ -808,6 +850,7 @@
       "formula": "=FVSCHEDULE(100,{\"a\"})",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel: text in an FVSCHEDULE schedule is #VALUE!; LibreOffice skips it.",
       "kind": "error",
       "note": "Text in the schedule."
     },
@@ -822,14 +865,16 @@
       "formula": "=PDURATION(0.025,2000,2200)",
       "expected": 3.859866162622662,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln(2200/2000) / ln(1.025)."
     },
     {
       "formula": "=PDURATION(0.025/12,1000,1200)",
       "expected": 87.60547641937126,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln(1.2) / ln(1 + 0.025/12)."
     },
     {
@@ -857,14 +902,16 @@
       "formula": "=RRI(96,10000,11000)",
       "expected": 0.0009933073762913303,
       "tolerance": 1e-14,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1.1 to the power 1/96, less 1."
     },
     {
       "formula": "=RRI(2,100,121)",
       "expected": 0.1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Square root of 1.21, less 1."
     },
     {
@@ -878,6 +925,7 @@
       "formula": "=RRI(0,100,121)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "kind": "error",
       "note": "No periods."
     },
@@ -892,14 +940,16 @@
       "formula": "=DOLLARDE(1.02,16)",
       "expected": 1.125,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 and 2/16."
     },
     {
       "formula": "=DOLLARDE(1.1,32)",
       "expected": 1.3125,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 and 10/32."
     },
     {
@@ -942,14 +992,16 @@
       "formula": "=DOLLARFR(1.125,16)",
       "expected": 1.02,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "0.125 is 2/16."
     },
     {
       "formula": "=DOLLARFR(1.125,32)",
       "expected": 1.04,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "0.125 is 4/32."
     },
     {
@@ -983,13 +1035,15 @@
     {
       "formula": "=SLN(30000,7500,10)",
       "expected": 2250,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=SLN(1000,100,5)",
       "expected": 180,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "900 over 5 periods."
     },
     {
@@ -1017,14 +1071,16 @@
       "formula": "=SYD(30000,7500,10,1)",
       "expected": 4090.90909090909,
       "tolerance": 1e-9,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=SYD(30000,7500,10,10)",
       "expected": 409.09090909090907,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The last year: one part of 55."
     },
     {
@@ -1039,6 +1095,7 @@
       "formula": "=SYD(1000,100,5,6)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: SYD gives #NUM! for a period past the life; LibreOffice gives 0.",
       "kind": "error",
       "note": "Past the life."
     },
@@ -1053,14 +1110,16 @@
       "formula": "=DB(1000000,100000,6,1,7)",
       "expected": 186083.333333333,
       "tolerance": 1e-6,
-      "source": "lane",
+      "source": "calc-oracle",
+      "basis": "lane",
       "note": "Published known answer."
     },
     {
       "formula": "=DB(1000000,100000,6,2,7)",
       "expected": 259639.41666666666,
       "tolerance": 1e-6,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rate 0.319 on the value left after the first 7 months."
     },
     {
@@ -1082,6 +1141,7 @@
       "formula": "=DB(1000,100,5,6)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: DB gives #NUM! for a period past the life; LibreOffice gives 0.",
       "kind": "error",
       "note": "Past the life with a full first year."
     },
@@ -1096,6 +1156,7 @@
       "formula": "=DB(1000,100,5)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "kind": "arity",
       "note": "Too few arguments."
     },
@@ -1103,6 +1164,7 @@
       "formula": "=DB(1000,100,1E12,1E12)",
       "expected": 0,
       "source": "hand",
+      "oracle-differs": "Excel: DB of a huge life takes nothing; LibreOffice answers Err:502.",
       "kind": "boundary",
       "note": "A trillion-year life: the rate 1 - 0.1^(1/life) rounds to 0.000, so nothing is taken."
     },
@@ -1110,14 +1172,16 @@
       "formula": "=DDB(2400,300,10*365,1)",
       "expected": 1.3150684931506849,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The first day at twice the straight-line rate."
     },
     {
       "formula": "=DDB(2400,300,10*12,1,2)",
       "expected": 40,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "2400 times 2/120."
     },
     {
@@ -1153,14 +1217,16 @@
       "formula": "=VDB(2400,300,10*365,0,1)",
       "expected": 1.3150684931506849,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The first day."
     },
     {
       "formula": "=VDB(2400,300,10*12,6,18)",
       "expected": 396.30605326475194,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Months 7 to 18 of a declining balance at 1/60 a month."
     },
     {
@@ -1225,14 +1291,16 @@
       "formula": "=AMORLINC(2400,DATE(2008,8,19),DATE(2008,12,31),300,1,0.15,1)",
       "expected": 360,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "2400 times 15%."
     },
     {
       "formula": "=AMORLINC(2400,DATE(2008,8,19),DATE(2008,12,31),300,0,0.15,1)",
       "expected": 131.80327868852459,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "134/366 of a year at 360."
     },
     {
@@ -1253,6 +1321,7 @@
       "formula": "=AMORLINC(2400,DATE(2008,8,19),DATE(2008,12,31),300,1,0.15,2)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: AMORLINC and AMORDEGRC take basis 0, 1, 3, or 4; LibreOffice also takes 2.",
       "kind": "error",
       "note": "Basis 2 is not allowed."
     },
@@ -1266,13 +1335,15 @@
     {
       "formula": "=AMORDEGRC(2400,DATE(2008,8,19),DATE(2008,12,31),300,1,0.15,1)",
       "expected": 776,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rate 15% times 2.5; 37.5% of (2400 - 330), rounded."
     },
     {
       "formula": "=AMORDEGRC(2400,DATE(2008,8,19),DATE(2008,12,31),300,0,0.15,1)",
       "expected": 330,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "134/366 of a year at 37.5% of 2400, rounded."
     },
@@ -1286,6 +1357,7 @@
       "formula": "=AMORDEGRC(2400,DATE(2008,8,19),DATE(2008,12,31),300,1,0.22,1)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: AMORDEGRC gives #NUM! for a life between 4 and 5 years; LibreOffice computes a value.",
       "kind": "error",
       "note": "A life of 4.5 years has no coefficient."
     },
@@ -1293,6 +1365,7 @@
       "formula": "=AMORDEGRC(2400,DATE(2008,8,19),DATE(2008,12,31),300,1,0.15,2)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: AMORLINC and AMORDEGRC take basis 0, 1, 3, or 4; LibreOffice also takes 2.",
       "kind": "error",
       "note": "Basis 2 is not allowed."
     },
@@ -1328,7 +1401,8 @@
       "formula": "=ACCRINT(DATE(2008,3,1),DATE(2008,8,31),DATE(2008,5,1),0.1,1000,2,0)",
       "expected": 16.666666666666668,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "60 days of a 180-day period at 50."
     },
     {
@@ -1336,6 +1410,7 @@
       "expected": 15.555555555555555,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ACCRINT takes an eighth argument, calc_method; LibreOffice does not (Err:504).",
       "note": "56 days on 30/360; settlement is before the first coupon."
     },
     {
@@ -1343,6 +1418,7 @@
       "expected": 7.222222222222222,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ACCRINT takes an eighth argument, calc_method; LibreOffice does not (Err:504).",
       "note": "26 days on 30/360."
     },
     {
@@ -1350,6 +1426,7 @@
       "expected": 15,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: ACCRINT sums A/NL over quasi-coupon periods (91/182); LibreOffice uses YEARFRAC.",
       "note": "91 of the 182 actual days."
     },
     {
@@ -1357,6 +1434,7 @@
       "expected": 15,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ACCRINT takes an eighth argument, calc_method; LibreOffice does not (Err:504).",
       "kind": "boundary",
       "note": "From the first coupon: 90 days."
     },
@@ -1364,7 +1442,8 @@
       "formula": "=ACCRINT(DATE(2024,1,1),DATE(2024,7,1),DATE(2024,10,1),0.06,1000,2,0)",
       "expected": 45,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "From issue: 270 days."
     },
     {
@@ -1392,14 +1471,16 @@
       "formula": "=ACCRINTM(DATE(2008,4,1),DATE(2008,6,15),0.1,1000,3)",
       "expected": 20.54794520547945,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "75 days of 365 at 100 a year."
     },
     {
       "formula": "=ACCRINTM(DATE(2024,1,1),DATE(2024,7,1),0.06,1000,0)",
       "expected": 30,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "180 of 360 days."
     },
     {
@@ -1414,6 +1495,7 @@
       "formula": "=ACCRINTM(DATE(2024,1,1),DATE(2024,1,1),0.06,1000)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "kind": "error",
       "note": "Issue on settlement."
     },
@@ -1434,13 +1516,15 @@
     {
       "formula": "=COUPDAYBS(DATE(2011,1,25),DATE(2011,11,15),2,1)",
       "expected": 71,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "From November 15, 2010, to January 25, 2011."
     },
     {
       "formula": "=COUPDAYBS(DATE(2024,3,1),DATE(2030,1,15),2,0)",
       "expected": 46,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Days360 from January 15 to March 1."
     },
     {
@@ -1474,13 +1558,15 @@
     {
       "formula": "=COUPDAYS(DATE(2011,1,25),DATE(2011,11,15),2,1)",
       "expected": 181,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "November 15, 2010, to May 15, 2011."
     },
     {
       "formula": "=COUPDAYS(DATE(2024,3,1),DATE(2030,1,15),2,0)",
       "expected": 180,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "360 over 2."
     },
     {
@@ -1513,13 +1599,15 @@
     {
       "formula": "=COUPDAYSNC(DATE(2011,1,25),DATE(2011,11,15),2,1)",
       "expected": 110,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "January 25 to May 15, 2011."
     },
     {
       "formula": "=COUPDAYSNC(DATE(2024,3,1),DATE(2030,1,15),2,0)",
       "expected": 134,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "180 less the 46 days gone."
     },
     {
@@ -1546,13 +1634,15 @@
     {
       "formula": "=COUPNCD(DATE(2011,1,25),DATE(2011,11,15),2,1)",
       "expected": 40678,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "May 15, 2011."
     },
     {
       "formula": "=COUPNCD(DATE(2024,3,1),DATE(2030,2,28),2,0)",
       "expected": 45535,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Maturity on a month end: coupons on month ends, so August 31."
     },
     {
@@ -1573,19 +1663,22 @@
       "formula": "=COUPNCD(DATE(2024,3,1),DATE(2030,1,15))",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:504.",
       "kind": "arity",
       "note": "Too few arguments."
     },
     {
       "formula": "=COUPPCD(DATE(2011,1,25),DATE(2011,11,15),2,1)",
       "expected": 40497,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "November 15, 2010."
     },
     {
       "formula": "=COUPPCD(DATE(2024,3,1),DATE(2030,2,28),2,0)",
       "expected": 45351,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Month-end coupons: February 29, 2024."
     },
     {
@@ -1613,19 +1706,22 @@
       "formula": "=COUPPCD(0,1,1,0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a coupon date before day 0 is #NUM!; LibreOffice counts negative dates.",
       "kind": "error",
       "note": "The coupon date before settlement would fall a year before day 0."
     },
     {
       "formula": "=COUPNUM(DATE(2011,1,25),DATE(2011,11,15),2,1)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "May 15 and November 15, 2011."
     },
     {
       "formula": "=COUPNUM(DATE(2024,3,1),DATE(2030,1,15),2,1)",
       "expected": 12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Every half year from July 2024 to January 2030."
     },
     {
@@ -1653,14 +1749,16 @@
       "formula": "=DISC(DATE(2008,2,16),DATE(2008,3,1),99.795,100,2)",
       "expected": 0.05271428571428571,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "0.205% over 14/360 of a year."
     },
     {
       "formula": "=DISC(DATE(2024,1,1),DATE(2024,7,1),98,100)",
       "expected": 0.04,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "2% over half a year; basis 0 when left out."
     },
     {
@@ -1689,14 +1787,16 @@
       "formula": "=INTRATE(DATE(2008,2,15),DATE(2008,5,15),1000000,1014420,2)",
       "expected": 0.05768,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1.442% over 90/360 of a year."
     },
     {
       "formula": "=INTRATE(DATE(2024,1,1),DATE(2024,7,1),980,1000,0)",
       "expected": 0.04081632653061224,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "20/980 over half a year."
     },
     {
@@ -1725,14 +1825,16 @@
       "formula": "=RECEIVED(DATE(2008,2,15),DATE(2008,5,15),1000000,0.0575,2)",
       "expected": 1014584.6544071021,
       "tolerance": 1e-6,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1,000,000 over 1 - 0.0575 90/360."
     },
     {
       "formula": "=RECEIVED(DATE(2024,1,1),DATE(2024,7,1),980,0.04,0)",
       "expected": 1000,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "980 over 0.98."
     },
     {
@@ -1746,6 +1848,7 @@
       "formula": "=RECEIVED(DATE(2024,1,1),DATE(2024,7,1),1000,0,0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "kind": "error",
       "note": "Discount 0."
     },
@@ -1768,14 +1871,16 @@
       "formula": "=PRICEDISC(DATE(2008,2,16),DATE(2008,3,1),0.0525,100,2)",
       "expected": 99.79583333333333,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "100 less 5.25 times 14/360."
     },
     {
       "formula": "=PRICEDISC(DATE(2024,1,1),DATE(2024,7,1),0.04,100,0)",
       "expected": 98,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Half a year at 4%."
     },
     {
@@ -1804,14 +1909,16 @@
       "formula": "=YIELDDISC(DATE(2008,2,16),DATE(2008,3,1),99.795,100,2)",
       "expected": 0.05282257198685877,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "0.205/99.795 over 14/360."
     },
     {
       "formula": "=YIELDDISC(DATE(2024,1,1),DATE(2024,7,1),98,100,0)",
       "expected": 0.04081632653061224,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "2/98 over half a year."
     },
     {
@@ -1839,14 +1946,16 @@
       "formula": "=PRICEMAT(DATE(2008,2,15),DATE(2008,4,13),DATE(2007,11,11),0.061,0.061,0)",
       "expected": 99.98449887555694,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Days360: issue to maturity 152, settlement to maturity 58, issue to settlement 94."
     },
     {
       "formula": "=PRICEMAT(DATE(2024,1,1),DATE(2025,1,1),DATE(2024,1,1),0.05,0.05,0)",
       "expected": 100,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "Issued today at its own yield."
     },
@@ -1875,14 +1984,16 @@
       "formula": "=YIELDMAT(DATE(2008,3,15),DATE(2008,11,3),DATE(2007,11,8),0.0625,100.0123,0)",
       "expected": 0.06095433369153868,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Days360: issue to maturity 355, settlement to maturity 228, issue to settlement 127."
     },
     {
       "formula": "=YIELDMAT(DATE(2024,1,1),DATE(2025,1,1),DATE(2024,1,1),0.05,100,0)",
       "expected": 0.05,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "Bought at 100 on issue: its own rate."
     },
@@ -1911,14 +2022,16 @@
       "formula": "=TBILLPRICE(DATE(2008,3,31),DATE(2008,6,1),0.09)",
       "expected": 98.45,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "62 days at 9% on a 360-day year."
     },
     {
       "formula": "=TBILLPRICE(DATE(2024,1,1),DATE(2024,4,1),0.04)",
       "expected": 98.9888888888889,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "91 days."
     },
     {
@@ -1926,6 +2039,7 @@
       "expected": 95.93333333333334,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: TBILLPRICE uses DSM, the 366 days to maturity; LibreOffice counts 30/360 days plus one.",
       "kind": "boundary",
       "note": "Exactly one year is allowed."
     },
@@ -1933,6 +2047,7 @@
       "formula": "=TBILLPRICE(DATE(2024,1,1),DATE(2025,1,2),0.04)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: TBILLPRICE gives #NUM! for a maturity more than a year away; LibreOffice computes it.",
       "kind": "error",
       "note": "More than a year."
     },
@@ -1940,6 +2055,7 @@
       "formula": "=TBILLPRICE(DATE(2024,1,1),DATE(2024,4,1),0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "kind": "error",
       "note": "Discount 0."
     },
@@ -1954,14 +2070,16 @@
       "formula": "=TBILLYIELD(DATE(2008,3,31),DATE(2008,6,1),98.45)",
       "expected": 0.09141696292534282,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1.55/98.45 over 62/360."
     },
     {
       "formula": "=TBILLYIELD(DATE(2024,1,1),DATE(2024,4,1),98.99)",
       "expected": 0.040363717502822465,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1.01/98.99 over 91/360."
     },
     {
@@ -1989,14 +2107,16 @@
       "formula": "=TBILLEQ(DATE(2008,3,31),DATE(2008,6,1),0.0914)",
       "expected": 0.09415149356594302,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "365 r / (360 - r 62)."
     },
     {
       "formula": "=TBILLEQ(DATE(2024,1,1),DATE(2024,4,1),0.04)",
       "expected": 0.04096980581434504,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "91 days."
     },
     {
@@ -2004,6 +2124,7 @@
       "expected": 0.0365036503650365,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "Excel: TBILLEQ uses DSM, 1 day here; LibreOffice adds a day.",
       "kind": "boundary",
       "note": "One day."
     },
@@ -2025,14 +2146,16 @@
       "formula": "=PRICE(DATE(2008,2,15),DATE(2017,11,15),0.0575,0.065,100,2,0)",
       "expected": 94.63436,
       "tolerance": 1e-5,
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Published example, to its 5 decimals."
     },
     {
       "formula": "=PRICE(DATE(2024,1,1),DATE(2030,1,1),0.05,0.05,100,2,0)",
       "expected": 100,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "On a coupon date at a yield equal to the coupon rate."
     },
     {
@@ -2047,6 +2170,7 @@
       "expected": 99.97783251231527,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: PRICE with one coupon left uses the documented closed form; LibreOffice's value differs.",
       "kind": "boundary",
       "note": "One coupon left: (100 + 3)/(1 + 90/180 0.03) - 3 90/180."
     },
@@ -2076,6 +2200,7 @@
       "expected": 99.62040563273987,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: PRICE with one coupon left uses the documented closed form; LibreOffice's value differs.",
       "note": "One coupon left, basis 3: A = 46 days, E = 182.5, DSR = E - A = 136.5. 102.5 / (1 + 136.5/182.5 x 0.03) - 2.5 x 46/182.5."
     },
     {
@@ -2083,20 +2208,23 @@
       "expected": 99.62195232402276,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: PRICE with one coupon left uses the documented closed form; LibreOffice's value differs.",
       "note": "One coupon left, basis 2: A = 46 days, E = 180, DSR = E - A = 134. 102.5 / (1 + 134/180 x 0.03) - 2.5 x 46/180."
     },
     {
       "formula": "=YIELD(DATE(2008,2,15),DATE(2016,11,15),0.0575,95.04287,100,2,0)",
       "expected": 0.065,
       "tolerance": 1e-6,
-      "source": "excel-doc",
+      "source": "calc-oracle",
+      "basis": "excel-doc",
       "note": "Published example; its price has 5 decimals."
     },
     {
       "formula": "=YIELD(DATE(2024,1,1),DATE(2030,1,1),0.05,100,100,2,0)",
       "expected": 0.05,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At par on a coupon date."
     },
     {
@@ -2111,6 +2239,7 @@
       "expected": 0.06,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: YIELD with one coupon left uses the documented closed form; LibreOffice's value differs.",
       "kind": "boundary",
       "note": "One coupon left: the closed form."
     },
@@ -2125,6 +2254,7 @@
       "formula": "=YIELD(DATE(2024,1,1),DATE(2030,1,1),0.05,100,100)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:504.",
       "kind": "arity",
       "note": "Too few arguments."
     },
@@ -2133,6 +2263,7 @@
       "expected": 0.07702481303471255,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: YIELD with one coupon left uses the documented closed form; LibreOffice's value differs.",
       "note": "One coupon left, basis 3: paid = 0.99 + 46/182.5 x 0.025, got = 1.025, yield = (got - paid) / paid x 2 x 182.5 / 136.5."
     },
     {
@@ -2140,6 +2271,7 @@
       "expected": 0.07714424809323864,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: YIELD with one coupon left uses the documented closed form; LibreOffice's value differs.",
       "note": "One coupon left, basis 2: paid = 0.99 + 46/180 x 0.025, got = 1.025, yield = (got - paid) / paid x 2 x 180 / 134."
     },
     {
@@ -2147,20 +2279,23 @@
       "expected": 10.9191453,
       "tolerance": 1e-7,
       "source": "excel-doc",
+      "oracle-differs": "Excel's DURATION example gives 10.9191453; LibreOffice gives 10.92157.",
       "note": "Published example, to its 7 decimals."
     },
     {
       "formula": "=DURATION(DATE(2024,1,1),DATE(2026,1,1),0,0.05,1,0)",
       "expected": 2,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "A zero coupon lasts until it pays."
     },
     {
       "formula": "=DURATION(DATE(2024,4,1),DATE(2025,1,1),0,0.05,1,0)",
       "expected": 0.75,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "A zero coupon 270/360 of a year out."
     },
@@ -2190,20 +2325,23 @@
       "expected": 5.73567,
       "tolerance": 1e-5,
       "source": "excel-doc",
+      "oracle-differs": "Excel's MDURATION example gives 5.73567; LibreOffice gives 5.73392.",
       "note": "Published example, to its 5 decimals."
     },
     {
       "formula": "=MDURATION(DATE(2024,1,1),DATE(2026,1,1),0,0.05,1,0)",
       "expected": 1.9047619047619047,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Duration 2 over 1.05."
     },
     {
       "formula": "=MDURATION(DATE(2024,1,1),DATE(2025,1,1),0,0.1,2,0)",
       "expected": 0.9523809523809523,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "kind": "boundary",
       "note": "Duration 1 over 1 + 0.1/2."
     },
@@ -2226,6 +2364,7 @@
       "expected": 113.597717,
       "tolerance": 1e-6,
       "source": "excel-doc",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "note": "Published example, to its 6 decimals."
     },
     {
@@ -2233,6 +2372,7 @@
       "expected": 99.95736505073793,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "note": "Long first period: 1.5 quasi-coupon periods, 0.5 + 1/6 accrued, settlement 150/180 before the first coupon."
     },
     {
@@ -2240,6 +2380,7 @@
       "expected": 99.98891565092218,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "kind": "boundary",
       "note": "A first period of exactly one period: the regular sum."
     },
@@ -2276,6 +2417,7 @@
       "expected": 0.0772455,
       "tolerance": 1e-7,
       "source": "excel-doc",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "note": "Published example, to its 7 decimals."
     },
     {
@@ -2283,6 +2425,7 @@
       "expected": 0.06,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "note": "Undoes the long first period price above."
     },
     {
@@ -2290,6 +2433,7 @@
       "expected": 0.06,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "kind": "boundary",
       "note": "Undoes the one-period price above."
     },
@@ -2304,6 +2448,7 @@
       "formula": "=ODDFYIELD(DATE(2024,4,1),DATE(2025,7,1),DATE(2024,1,1),DATE(2024,7,1),0.06,99,100)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:504.",
       "kind": "arity",
       "note": "Too few arguments."
     },
@@ -2318,14 +2463,16 @@
       "formula": "=ODDLPRICE(DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,0.0405,100,2,0)",
       "expected": 99.87828601472134,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "DC 180 and 60, A 112, DSC 68 and 60 of 180 (days360). The reference app prints 99.87829834, 1.2E-5 higher."
     },
     {
       "formula": "=ODDLPRICE(DATE(2024,2,1),DATE(2024,4,1),DATE(2024,1,1),0.06,0.06,100,2,0)",
       "expected": 99.9950495049505,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "DC 90, A 30, DSC 60 of 180."
     },
     {
@@ -2354,14 +2501,16 @@
       "formula": "=ODDLYIELD(DATE(2008,4,20),DATE(2008,6,15),DATE(2007,12,24),0.0375,99.875,100,2,0)",
       "expected": 0.04519223562916916,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "DC 171, A 116, DSC 55 of 180 (days360), closed form."
     },
     {
       "formula": "=ODDLYIELD(DATE(2024,2,1),DATE(2024,4,1),DATE(2024,1,1),0.06,101.5/1.01-0.5,100,2,0)",
       "expected": 0.06,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes the price above."
     },
     {
@@ -2391,6 +2540,7 @@
       "expected": 324.121725239543,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "kind": "boundary",
       "hostile": true,
       "note": "Worked by hand from the documented formula: 30/360, every date but issue on the 1st, so each whole quasi-coupon period counts 90 of 90 days. Day 1 is 31 December 1899, so the earliest quasi-coupon period counts 1 day of 90: 28,402 and 1/90 periods to the first coupon, 28,400 and 2/90 of them accrued, then 3,996 regular coupons; x = 1 + 89/90."
@@ -2400,6 +2550,7 @@
       "expected": 0.01,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "kind": "boundary",
       "hostile": true,
       "note": "The price the case above gives at 1%, so the yield is 1%."
@@ -2409,6 +2560,7 @@
       "expected": -0.630768890432827,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel's ODDFPRICE and ODDFYIELD examples give values; LibreOffice answers #VALUE!.",
       "hostile": true,
       "note": "Worked by hand from the documented formula: 30/360, every date but issue on the 1st, so each whole quasi-coupon period counts 90 of 90 days. The price reaches 1E300 where 100/v^(3996+x) dominates; the root was found by bisection on the documented formula at 50 digits."
     },
@@ -2450,6 +2602,7 @@
       "expected": 0.05,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: YIELD over 32,399 coupons has a root; LibreOffice does not find it (Err:502).",
       "kind": "boundary",
       "hostile": true,
       "note": "Bought at par on a coupon date: the yield is the coupon rate."
@@ -2459,6 +2612,7 @@
       "expected": -0.0837676490356066,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "Excel: YIELD over 32,399 coupons has a root; LibreOffice does not find it (Err:502).",
       "hostile": true,
       "note": "Price 100 v^-N + 1.25 (1 - v^-N) / (v - 1) with N = 32,399 and v = 1 + y/4, set to 1E300; root by bisection at 50 digits."
     },
@@ -2466,6 +2620,7 @@
       "formula": "=PRICE(1,40000,0.05,0.05,100,1,0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a coupon date before day 0 is #NUM!; LibreOffice counts negative dates.",
       "kind": "error",
       "note": "The coupon date before settlement falls before day 0, as in the COUP functions."
     },
@@ -2473,6 +2628,7 @@
       "formula": "=YIELD(1,40000,0.05,100,100,1,0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a coupon date before day 0 is #NUM!; LibreOffice counts negative dates.",
       "kind": "error",
       "note": "The coupon date before settlement falls before day 0."
     },
@@ -2480,6 +2636,7 @@
       "formula": "=DURATION(1,40000,0.05,0.05,1,0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a coupon date before day 0 is #NUM!; LibreOffice counts negative dates.",
       "kind": "error",
       "note": "The coupon date before settlement falls before day 0."
     },
@@ -2496,6 +2653,7 @@
       "expected": 1000.0000000045,
       "tolerance": 1e-13,
       "source": "hand",
+      "oracle-differs": "Excel documents FV and PV by their formula, whose limit is 1000; LibreOffice's rounding error gives 1000.0889.",
       "kind": "boundary",
       "note": "A tiny rate: 100 (q - 1) / r, about 1000 + 4500 r."
     },
@@ -2504,6 +2662,7 @@
       "expected": 999.9999999945,
       "tolerance": 1e-13,
       "source": "hand",
+      "oracle-differs": "Excel documents FV and PV by their formula, whose limit is 1000; LibreOffice's rounding error gives 1000.0889.",
       "kind": "boundary",
       "note": "A tiny rate: 100 (1 - q^-1) / r, about 1000 - 5500 r."
     },
@@ -2520,6 +2679,7 @@
       "expected": 1000,
       "tolerance": 1e-9,
       "source": "hand",
+      "oracle-differs": "A rate below the smallest normal number acts as zero: 1000 periods; LibreOffice gives 0.",
       "kind": "boundary",
       "note": "A rate below the smallest normal number acts as zero: 1000 paid back at 1 a period."
     },
@@ -2528,6 +2688,7 @@
       "expected": 0.105170918070122,
       "tolerance": 1e-14,
       "source": "hand",
+      "oracle-differs": "Excel documents EFFECT and NOMINAL by their formula; LibreOffice's power loses the digits.",
       "kind": "boundary",
       "note": "(1 + 0.1/1E9)^1E9 - 1, worked at 60 digits."
     },
@@ -2536,6 +2697,7 @@
       "expected": 0.105170918075648,
       "tolerance": 1e-14,
       "source": "hand",
+      "oracle-differs": "Excel documents EFFECT and NOMINAL by their formula; LibreOffice's power loses the digits.",
       "kind": "boundary",
       "note": "Continuous compounding in the limit: e^0.1 - 1."
     },
@@ -2544,6 +2706,7 @@
       "expected": 0.0953101798043249,
       "tolerance": 1e-14,
       "source": "hand",
+      "oracle-differs": "Excel documents EFFECT and NOMINAL by their formula; LibreOffice's power loses the digits.",
       "kind": "boundary",
       "note": "Continuous compounding in the limit: ln 1.1."
     },
