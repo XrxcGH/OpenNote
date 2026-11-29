@@ -168,26 +168,6 @@ describe('the title bar with the custom frame (shell.customFrame, ADR 0017)', ()
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it.each([400, 300])('keeps the caption buttons in view at %i css px with text at 200 percent (T1-E03-10)', async (width) => {
-    await setViewport(width, 600);
-    document.documentElement.style.fontSize = '200%';
-    try {
-      await renderApp({ boot: customFrame });
-      for (const view of [mitosis, { view: 'settings', section: 'appearance' } as never]) {
-        act(() => navigate(view));
-        await new Promise((done) => setTimeout(done, 300));
-        for (const name of captionNames) {
-          const box = within(banner()).getByRole('button', { name }).getBoundingClientRect();
-          expect(box.right, name).toBeLessThanOrEqual(window.innerWidth + 0.5);
-          expect(box.left, name).toBeGreaterThanOrEqual(0);
-        }
-      }
-    } finally {
-      document.documentElement.style.fontSize = '';
-      await setViewport(1280, 800);
-    }
-  });
-
   it('keeps the narrowest medium window within its width, caption buttons included', async () => {
     await setViewport(600, 700);
     try {
@@ -259,4 +239,32 @@ describe('the custom frame under a dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(await answer).toBe(false);
   });
+});
+
+describe('the compact caption bar at large text', () => {
+  const customFrame = { flagOverrides: { 'shell.customFrame': true } };
+  const captionNames = ['Minimize', 'Maximize', 'Close'];
+
+  it.each([400, 300])(
+    'keeps the caption buttons in view at %i css px with text at 200 percent (T1-E03-10)',
+    async (width) => {
+      await setViewport(width, 600);
+      document.documentElement.style.fontSize = '200%';
+      try {
+        await renderApp({ boot: customFrame });
+        for (const view of [mitosis, { view: 'settings', section: 'appearance' } as never]) {
+          act(() => navigate(view));
+          await new Promise((done) => setTimeout(done, 300));
+          for (const name of captionNames) {
+            const box = within(banner()).getByRole('button', { name }).getBoundingClientRect();
+            expect(box.right, name).toBeLessThanOrEqual(window.innerWidth + 0.5);
+            expect(box.left, name).toBeGreaterThanOrEqual(0);
+          }
+        }
+      } finally {
+        document.documentElement.style.fontSize = '';
+        await setViewport(1280, 800);
+      }
+    },
+  );
 });

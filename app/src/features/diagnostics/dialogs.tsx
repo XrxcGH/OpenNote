@@ -9,6 +9,7 @@ import { ConsentDialog } from './ConsentDialog';
 import { FeedbackDialog } from './FeedbackDialog';
 import { ReviewDialog } from './ReviewDialog';
 import { SafeStartDialog } from './SafeStartDialog';
+import { StartupBar } from './StartupBar';
 import type { SafeStartFlow } from './safeStart';
 
 function mount(render: (close: () => void) => ReactElement): void {
@@ -24,7 +25,12 @@ function mount(render: (close: () => void) => ReactElement): void {
       host.remove();
     });
   };
-  root.render(render(close));
+  root.render(
+    <>
+      <StartupBar />
+      {render(close)}
+    </>,
+  );
 }
 
 export function mountConsent(reason: ConsentFlow['reason']): void {

@@ -88,7 +88,8 @@ describe('the expanded pages overlay', () => {
     const t = title ? title.getBoundingClientRect() : o;
     const x = (Math.max(o.left, t.left) + Math.min(o.right, t.right)) / 2;
     const y = (Math.max(o.top, t.top) + Math.min(o.bottom, t.bottom)) / 2;
-    if (title && x > o.left && y > o.top) expect(document.elementFromPoint(x, y)?.closest('[class*="_overlay_"]')).toBe(overlay);
+    if (title && x > o.left && y > o.top)
+      expect(document.elementFromPoint(x, y)?.closest('[class*="_overlay_"]')).toBe(overlay);
   });
 
   it('closes on Escape and returns focus to the section row', async () => {

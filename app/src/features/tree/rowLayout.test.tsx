@@ -34,7 +34,7 @@ describe('tree row layout', () => {
       await setViewport(300, 900);
       document.documentElement.style.fontSize = '200%';
       try {
-        await renderApp({ density });
+        await renderApp(density === 'touch' ? { density } : {});
         document.documentElement.dataset.density = density === 'touch' ? 'touch' : '';
         if (density === 'pointer') document.documentElement.removeAttribute('data-density');
         const tree = await screen.findByRole('tree', { name: 'Notebooks' });
@@ -46,9 +46,7 @@ describe('tree row layout', () => {
         for (const child of row.querySelectorAll<HTMLElement>('.' + CSS.escape(row.className.split(' ')[0]) + ' *')) {
           const b = child.getBoundingClientRect();
           if (b.height > 0 && (b.top < box.top - 0.5 || b.bottom > box.bottom + 0.5))
-            report.push(
-              `${child.tagName}.${child.className} ${Math.round(b.top - box.top)}..${Math.round(b.bottom - box.top)} of ${Math.round(box.height)}`,
-            );
+            report.push(`${child.tagName} ${Math.round(b.top - box.top)}..${Math.round(b.bottom - box.top)}`);
         }
         expect(report).toEqual([]);
         const twisty = row.querySelector<HTMLElement>('[data-twisty]');
