@@ -3,17 +3,19 @@
  "about": "Text and regular expression functions. Expected values are worked by hand from the documented behavior of each function; none comes from this code's own output. Arrays are {\"array\": rows}, errors are {\"error\": code}.",
  "columns": [
   "formula",
-  "result"
+  "result",
+  "source",
+  "oracle-differs"
  ],
  "cases": [
-  ["LOWER(\"Ink\")", "ink"],
-  ["UPPER(\"Ink\")", "INK"],
-  ["LEFT(\"notebook\",4)", "note"],
+  ["LOWER(\"Ink\")", "ink", "calc-oracle"],
+  ["UPPER(\"Ink\")", "INK", "calc-oracle"],
+  ["LEFT(\"notebook\",4)", "note", "calc-oracle"],
   ["LEFT(\"abc\",-1)", {"error": "VALUE"}],
-  ["RIGHT(\"notebook\",4)", "book"],
-  ["RIGHT(\"abc\",0)", ""],
-  ["LEFT(\"abc\")", "a"],
-  ["SEARCH(\"~*\",\"a*b\")", 2],
+  ["RIGHT(\"notebook\",4)", "book", "calc-oracle"],
+  ["RIGHT(\"abc\",0)", "", "calc-oracle"],
+  ["LEFT(\"abc\")", "a", "calc-oracle"],
+  ["SEARCH(\"~*\",\"a*b\")", 2, "calc-oracle"],
   [
    "TEXT(1234.567,\"#,##0.00\")",
    "1,234.57"
@@ -44,23 +46,29 @@
   ],
   [
    "TEXT(TRUE,\"0\")",
-   "TRUE"
+   "TRUE",
+   "",
+   "Excel: TEXT of a logical value returns it unchanged, TRUE; LibreOffice gives 1."
   ],
   [
    "PROPER(\"this is a TITLE\")",
-   "This Is A Title"
+   "This Is A Title",
+   "calc-oracle"
   ],
   [
    "PROPER(\"o'neil 2nd\")",
-   "O'Neil 2Nd"
+   "O'Neil 2Nd",
+   "calc-oracle"
   ],
   [
    "SUBSTITUTE(\"a-b-c\",\"-\",\"+\",2)",
-   "a-b+c"
+   "a-b+c",
+   "calc-oracle"
   ],
   [
    "SUBSTITUTE(\"a-b-c\",\"-\",\"+\")",
-   "a+b+c"
+   "a+b+c",
+   "calc-oracle"
   ],
   [
    "SUBSTITUTE(\"abc\",\"\",\"x\")",
@@ -78,17 +86,21 @@
   ],
   [
    "FIND(\"b\",\"abcabc\",3)",
-   5
+   5,
+   "calc-oracle"
   ],
   [
    "FIND(\"B\",\"abc\")",
    {
     "error": "VALUE"
-   }
+   },
+   "calc-oracle"
   ],
   [
    "FIND(\"\",\"abc\",2)",
-   2
+   2,
+   "",
+   "Excel: FIND of empty text matches at start_num, 2; LibreOffice answers #VALUE!."
   ],
   [
    "FIND(\"a\",\"abc\",4)",
@@ -98,7 +110,8 @@
   ],
   [
    "SEARCH(\"e\",\"Statements\",6)",
-   7
+   7,
+   "calc-oracle"
   ],
   [
    "SEARCH(\"E\",\"Statements\")",
@@ -208,15 +221,19 @@
    "TEXTSPLIT(\"abc\",\"\")",
    {
     "error": "VALUE"
-   }
+   },
+   "",
+   "Excel: TEXTSPLIT with an empty delimiter is #VALUE!; LibreOffice returns the text."
   ],
   [
    "TEXTBEFORE(\"x-y-z\",\"-\",2)",
-   "x-y"
+   "x-y",
+   "calc-oracle"
   ],
   [
    "TEXTBEFORE(\"x-y-z\",\"-\")",
-   "x"
+   "x",
+   "calc-oracle"
   ],
   [
    "TEXTBEFORE(\"x-y-z\",\"-\",-1)",
@@ -244,11 +261,13 @@
   ],
   [
    "TEXTAFTER(\"x-y-z\",\"-\")",
-   "y-z"
+   "y-z",
+   "calc-oracle"
   ],
   [
    "TEXTAFTER(\"x-y-z\",\"-\",-1)",
-   "z"
+   "z",
+   "calc-oracle"
   ],
   [
    "TEXTAFTER(\"x-y-z\",\"-\",2)",
@@ -260,11 +279,13 @@
   ],
   [
    "TEXTJOIN(\", \",TRUE,\"a\",\"\",\"b\")",
-   "a, b"
+   "a, b",
+   "calc-oracle"
   ],
   [
    "TEXTJOIN(\", \",FALSE,\"a\",\"\",\"b\")",
-   "a, , b"
+   "a, , b",
+   "calc-oracle"
   ],
   [
    "TEXTJOIN(\"-\",TRUE,{\"a\",\"b\";\"c\",\"d\"})",
@@ -272,11 +293,13 @@
   ],
   [
    "REPT(\"ab\",3)",
-   "ababab"
+   "ababab",
+   "calc-oracle"
   ],
   [
    "REPT(\"ab\",0)",
-   ""
+   "",
+   "calc-oracle"
   ],
   [
    "REPT(\"ab\",-1)",
@@ -288,7 +311,9 @@
    "REPT(\"abcdefghij\",4000)",
    {
     "error": "VALUE"
-   }
+   },
+   "",
+   "Excel: REPT longer than 32,767 characters is #VALUE!; LibreOffice returns the text."
   ],
   [
    "VALUE(\"$1,000\")",
@@ -302,7 +327,9 @@
    "VALUE(\"abc\")",
    {
     "error": "VALUE"
-   }
+   },
+   "",
+   "Excel: VALUE of text that is not a number is #VALUE!; LibreOffice answers Err:502."
   ],
   [
    "NUMBERVALUE(\"2.500,27\",\",\",\".\")",
@@ -310,11 +337,15 @@
   ],
   [
    "NUMBERVALUE(\"3.5%\")",
-   0.035
+   0.035,
+   "",
+   "Excel: NUMBERVALUE reads a final %, ignores spaces, and gives 0 for \"\"; LibreOffice answers #VALUE!."
   ],
   [
    "NUMBERVALUE(\"1 234.5\")",
-   1234.5
+   1234.5,
+   "",
+   "Excel: NUMBERVALUE reads a final %, ignores spaces, and gives 0 for \"\"; LibreOffice answers #VALUE!."
   ],
   [
    "NUMBERVALUE(\"1.2.3\")",
@@ -330,7 +361,9 @@
   ],
   [
    "NUMBERVALUE(\"\")",
-   0
+   0,
+   "",
+   "Excel: NUMBERVALUE reads a final %, ignores spaces, and gives 0 for \"\"; LibreOffice answers #VALUE!."
   ],
   [
    "CODE(\"A\")",
@@ -340,11 +373,15 @@
    "CODE(\"\")",
    {
     "error": "VALUE"
-   }
+   },
+   "",
+   "Excel: CODE of empty text is #VALUE!; LibreOffice gives 0."
   ],
   [
    "CODE(\"€\")",
-   128
+   128,
+   "",
+   "Excel: CODE uses the Windows code page, where the euro sign is 128; LibreOffice gives the first UTF-8 byte."
   ],
   [
    "UNICODE(\"€\")",
@@ -360,13 +397,17 @@
   ],
   [
    "CHAR(128)",
-   "€"
+   "€",
+   "",
+   "Excel: CHAR uses the Windows code page, where 128 is the euro sign; LibreOffice gives U+FFFD."
   ],
   [
    "CHAR(0)",
    {
     "error": "VALUE"
-   }
+   },
+   "",
+   "Excel: CHAR and UNICHAR of 0 are #VALUE!; LibreOffice gives the NUL character."
   ],
   [
    "CHAR(256)",
@@ -382,7 +423,9 @@
    "UNICHAR(0)",
    {
     "error": "VALUE"
-   }
+   },
+   "",
+   "Excel: CHAR and UNICHAR of 0 are #VALUE!; LibreOffice gives the NUL character."
   ],
   [
    "DOLLAR(1234.567,2)",
@@ -390,7 +433,9 @@
   ],
   [
    "DOLLAR(-1234.567,2)",
-   "($1,234.57)"
+   "($1,234.57)",
+   "",
+   "Excel in the US region shows a negative DOLLAR in parentheses; LibreOffice uses a minus sign."
   ],
   [
    "DOLLAR(1234.567,-2)",
@@ -426,35 +471,43 @@
   ],
   [
    "TRIM(\"  a   b \")",
-   "a b"
+   "a b",
+   "calc-oracle"
   ],
   [
    "EXACT(\"Ink\",\"ink\")",
-   false
+   false,
+   "calc-oracle"
   ],
   [
    "EXACT(\"ink\",\"ink\")",
-   true
+   true,
+   "calc-oracle"
   ],
   [
    "T(\"ink\")",
-   "ink"
+   "ink",
+   "calc-oracle"
   ],
   [
    "T(5)",
-   ""
+   "",
+   "calc-oracle"
   ],
   [
    "LEN(\"paper\")",
-   5
+   5,
+   "calc-oracle"
   ],
   [
    "MID(\"notebook\",5,4)",
-   "book"
+   "book",
+   "calc-oracle"
   ],
   [
    "MID(\"notebook\",20,4)",
-   ""
+   "",
+   "calc-oracle"
   ],
   [
    "MID(\"notebook\",0,4)",
@@ -464,23 +517,29 @@
   ],
   [
    "REPLACE(\"notebook\",1,4,\"face\")",
-   "facebook"
+   "facebook",
+   "calc-oracle"
   ],
   [
    "REPLACE(\"abc\",2,0,\"X\")",
-   "aXbc"
+   "aXbc",
+   "calc-oracle"
   ],
   [
    "CONCAT(\"pen\",\"cil\")",
-   "pencil"
+   "pencil",
+   "calc-oracle"
   ],
   [
    "CONCATENATE(\"note\",\"book\")",
-   "notebook"
+   "notebook",
+   "calc-oracle"
   ],
   [
    "CONCAT(\"a\",1,TRUE)",
-   "a1TRUE"
+   "a1TRUE",
+   "",
+   "Excel: CONCAT writes a logical value as TRUE; LibreOffice writes 1."
   ],
   [
    "ENCODEURL(\"a b&c\")",
@@ -588,7 +647,9 @@
   ],
   [
    "BAHTTEXT(101)",
-   "หนึ่งร้อยเอ็ดบาทถ้วน"
+   "หนึ่งร้อยเอ็ดบาทถ้วน",
+   "",
+   "Excel's BAHTTEXT writes 101 with ed for the final one; LibreOffice writes nueng."
   ],
   [
    "REGEXEXTRACT(\"abc123\",\"[0-9]+\")",

@@ -319,7 +319,9 @@ interface Case {
   cells?: Record<string, number | string>;
   expected: number | string | (number | string)[];
   tolerance?: number;
+  /** calc-oracle when the LibreOffice oracle checks the case each night; basis then keeps the source it had. */
   source: string;
+  basis?: string;
   note: string;
   /** Marks a case that the fixture contract counts: a boundary, an error, or a wrong argument count. */
   kind?: 'boundary' | 'error' | 'arity';
@@ -344,7 +346,8 @@ describe('the fixture of known answers', () => {
   it('has a source and a note for every case', () => {
     expect(cases.length).toBeGreaterThan(80);
     for (const c of cases) {
-      expect(c.source, c.formula).toMatch(/^(hand|excel-doc|sheets-doc|nist|dlmf|table)/);
+      const basis = c.source === 'calc-oracle' ? c.basis : c.source;
+      expect(basis, c.formula).toMatch(/^(hand|excel-doc|sheets-doc|nist|dlmf|table)/);
       expect(c.note.length, c.formula).toBeGreaterThan(3);
     }
   });

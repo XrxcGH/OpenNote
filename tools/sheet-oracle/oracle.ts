@@ -287,14 +287,6 @@ export function fodsFor(cases: readonly OracleCase[], layout: Layout = {}): stri
     results.set(`B${i + 1}`, {
       formula: `=IF(ISERROR(${ref}),"e",IF(ISLOGICAL(${ref}),"b",IF(ISNUMBER(${ref}),"n","t")))`,
     });
-    // LibreOffice saves a number with 15 significant digits. So a number is also saved in two parts: its value
-    // rounded to 15 digits, and what that rounding left out, which the subtraction gives exactly.
-    const number = `ISNUMBER(${ref})`;
-    results.set(`C${i + 1}`, {
-      formula: `=IF(${number},IFERROR(ROUND(${ref},14-INT(LOG10(ABS(${ref})))),${ref}),0)`,
-      style: 'ce1',
-    });
-    results.set(`D${i + 1}`, { formula: `=IF(${number},IFERROR(${ref}-C${i + 1},0),0)`, style: 'ce1' });
     const cells = new Map<string, Cell>();
     (layout.data ?? []).forEach((line, r) =>
       line.forEach((raw, col) => {
@@ -360,8 +352,8 @@ function cellText(inner: string): string {
 
 /**
  * The results sheet of a document LibreOffice saved as .fods: for each row, the first cell's value and the second
- * cell's text, the result's kind. A number is the sum of its two saved parts, the third and fourth cells, since
- * office:value has only 15 significant digits.
+ * cell's text, the result's kind. LibreOffice saves a number with 15 significant digits, as its CSV export does,
+ * so a value that needs more digits cannot be checked at the oracle's tolerance and is not owned by the oracle.
  */
 export function resultsOf(xml: string): [string, string][] {
   const table = /<table:table table:name="results"[^>]*>(.*?)<\/table:table>/s.exec(xml)?.[1] ?? '';
@@ -370,23 +362,15 @@ export function resultsOf(xml: string): [string, string][] {
     const cells: { tag: string; inner: string }[] = [];
     for (const cell of row[2].matchAll(/<table:table-cell\b([^>]*?)(?:\/>|>(.*?)<\/table:table-cell>)/gs)) {
       const repeat = Number(attribute(cell[1], 'table:number-columns-repeated') ?? 1);
-      for (let k = 0; k < Math.min(repeat, 4); k++) cells.push({ tag: cell[1], inner: cell[2] ?? '' });
+      for (let k = 0; k < Math.min(repeat, 2); k++) cells.push({ tag: cell[1], inner: cell[2] ?? '' });
     }
-    const [a, b, hi, lo] = cells;
+    const [a, b] = cells;
     const kind = b === undefined ? '' : (attribute(b.tag, 'office:string-value') ?? cellText(b.inner));
     let value = '';
     if (a !== undefined) {
       const type = attribute(a.tag, 'office:value-type');
       if (kind === 'n' || kind === 'b' || type === 'float' || type === 'percentage' || type === 'currency') {
         value = attribute(a.tag, 'office:value') ?? cellText(a.inner);
-        const parts = [hi, lo].map((part) => Number(part === undefined ? NaN : attribute(part.tag, 'office:value')));
-        if (
-          kind === 'n' &&
-          parts.every(Number.isFinite) &&
-          Math.abs(parts[0] + parts[1] - Number(value)) <= 1e-14 * Math.abs(Number(value))
-        ) {
-          value = String(parts[0] + parts[1]);
-        }
       } else if (kind === 'e') value = cellText(a.inner);
       else value = attribute(a.tag, 'office:string-value') ?? cellText(a.inner);
     }

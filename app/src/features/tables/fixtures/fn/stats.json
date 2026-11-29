@@ -5,27 +5,31 @@
       "formula": "=AVEDEV(4,5,6,7,5,4,3)",
       "expected": 1.0204081632653061,
       "tolerance": 1e-12,
-      "source": "excel-doc: AVEDEV function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: AVEDEV function",
       "note": "Mean 34/7; the absolute deviations add to 50/7, over 7."
     },
     {
       "formula": "=DEVSQ(4,5,8,7,11,4,3)",
       "expected": 48,
-      "source": "excel-doc: DEVSQ function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: DEVSQ function",
       "note": "Mean 6; squared deviations 4, 1, 4, 1, 25, 4, 9."
     },
     {
       "formula": "=GEOMEAN(4,5,8,7,11,4,3)",
       "expected": 5.476986969656962,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The seventh root of the product 147840."
     },
     {
       "formula": "=HARMEAN(4,5,8,7,11,4,3)",
       "expected": 5.028375962061728,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Seven over the sum of the reciprocals."
     },
     {
@@ -44,7 +48,8 @@
       "formula": "=TRIMMEAN({4,5,6,7,2,3,4,5,1,2,3},0.2)",
       "expected": 3.7777777777777777,
       "tolerance": 1e-12,
-      "source": "excel-doc: TRIMMEAN function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: TRIMMEAN function",
       "note": "11 values: 20% gives 2.2, cut down to one from each end; 34 over 9."
     },
     {
@@ -56,83 +61,96 @@
     {
       "formula": "=AVERAGE(2,4,9)",
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "15 over 3."
     },
     {
       "formula": "=AVERAGEA(2,TRUE)",
       "expected": 1.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "TRUE counts as 1."
     },
     {
       "formula": "=MEDIAN(5,1,3,2)",
       "expected": 2.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Halfway between 2 and 3."
     },
     {
       "formula": "=VAR.S(5)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "A sample variance needs two values."
     },
     {
       "formula": "=STDEV.P(5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value does not vary."
     },
     {
       "formula": "=STDEVA(1,TRUE,4)",
       "expected": 1.7320508075688772,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Values 1, 1, 4: mean 2, squared deviations 1, 1, 4, over 2."
     },
     {
       "formula": "=VARPA(0,2)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Mean 1, squared deviations 1 and 1, over 2."
     },
     {
       "formula": "=KURT({3,4,5,2,3,4,5,6,4,7})",
       "expected": -0.15179963720841538,
       "tolerance": 1e-12,
-      "source": "excel-doc: KURT function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: KURT function",
       "note": "The documented formula with the sample standard deviation; the reference gives -0.151799637."
     },
     {
       "formula": "=SKEW({3,4,5,2,3,4,5,6,4,7})",
       "expected": 0.3595430714067975,
       "tolerance": 1e-12,
-      "source": "excel-doc: SKEW function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: SKEW function",
       "note": "The documented formula; the reference gives 0.359543."
     },
     {
       "formula": "=SKEW.P({3,4,5,2,3,4,5,6,4,7})",
       "expected": 0.3031933393541439,
       "tolerance": 1e-12,
-      "source": "excel-doc: SKEW.P function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: SKEW.P function",
       "note": "The population form; the reference gives 0.303193."
     },
     {
       "formula": "=KURT(1,2,3)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Kurtosis needs four values."
     },
     {
       "formula": "=LARGE({3,5,3,5,4},3)",
       "expected": 4,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Sorted down: 5, 5, 4."
     },
     {
       "formula": "=SMALL({3,5,3,5,4},2)",
       "expected": 3,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Sorted up: 3, 3."
     },
     {
@@ -144,7 +162,8 @@
     {
       "formula": "=PERCENTILE.EXC({1,2,3,4},0.4)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rank 0.4 x 5 = 2."
     },
     {
@@ -162,7 +181,8 @@
     {
       "formula": "=QUARTILE.EXC({1,2,3,4,5,6,7},1)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rank 0.25 x 8 = 2."
     },
     {
@@ -174,67 +194,78 @@
     {
       "formula": "=QUARTILE.INC({1,2,4,7,8,9,10,12},4)",
       "expected": 12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Quartile 4 is the largest value."
     },
     {
       "formula": "=PERCENTRANK.INC({13,12,11,8,4,3,2,1,1,1},2)",
       "expected": 0.333,
-      "source": "excel-doc: PERCENTRANK.INC function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: PERCENTRANK.INC function",
       "note": "Three values below 2, over 9, cut to three digits."
     },
     {
       "formula": "=PERCENTRANK.INC({13,12,11,8,4,3,2,1,1,1},4)",
       "expected": 0.555,
       "source": "excel-doc: PERCENTRANK.INC function",
+      "oracle-differs": "Excel's PERCENTRANK.INC example gives 0.555 (cut, not rounded); LibreOffice gives 0.556.",
       "note": "5/9 cut, not rounded, to three digits."
     },
     {
       "formula": "=PERCENTRANK.INC({13,12,11,8,4,3,2,1,1,1},5)",
       "expected": 0.583,
-      "source": "excel-doc: PERCENTRANK.INC function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: PERCENTRANK.INC function",
       "note": "A quarter of the way from 4 (5/9) to 8 (6/9)."
     },
     {
       "formula": "=PERCENTRANK.INC({13,12,11,8,4,3,2,1,1,1},14)",
       "expected": "#N/A",
       "source": "hand",
+      "oracle-differs": "Excel: PERCENTRANK.INC of a value past the largest is #N/A; LibreOffice answers #VALUE!.",
       "note": "Above the largest value."
     },
     {
       "formula": "=PERCENTRANK.EXC({1,2,3,6,6,6,7,8,9},7)",
       "expected": 0.7,
-      "source": "excel-doc: PERCENTRANK.EXC function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: PERCENTRANK.EXC function",
       "note": "Six values below 7: (6 + 1) / 10."
     },
     {
       "formula": "=PERCENTRANK.EXC({1,2,3,6,6,6,7,8,9},5.43)",
       "expected": 0.381,
-      "source": "excel-doc: PERCENTRANK.EXC function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: PERCENTRANK.EXC function",
       "note": "From 0.3 at 3 to 0.4 at 6, 2.43/3 of the way, cut to 0.381."
     },
     {
       "formula": "=PERCENTRANK.EXC({1,2,3,6,6,6,7,8,9},5.43,1)",
       "expected": 0.3,
       "source": "excel-doc: PERCENTRANK.EXC function",
+      "oracle-differs": "Excel's PERCENTRANK.EXC example gives 0.3 at significance 1; LibreOffice gives 0.381.",
       "note": "The same cut to one digit."
     },
     {
       "formula": "=RANK.EQ(7,{7,3.5,3.5,1,2},1)",
       "expected": 5,
-      "source": "excel-doc: RANK.EQ function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: RANK.EQ function",
       "note": "Ascending: four values are below 7."
     },
     {
       "formula": "=RANK.EQ(2,{7,3.5,3.5,1,2})",
       "expected": 4,
-      "source": "excel-doc: RANK.EQ function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: RANK.EQ function",
       "note": "Descending: three values are above 2."
     },
     {
       "formula": "=RANK.AVG(3.5,{7,3.5,3.5,1,2})",
       "expected": 2.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value above, and the two 3.5s share places 2 and 3."
     },
     {
@@ -264,14 +295,16 @@
     {
       "formula": "=PROB({0,1,2,3},{0.2,0.3,0.1,0.4},2)",
       "expected": 0.1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The chance of exactly 2."
     },
     {
       "formula": "=PROB({0,1,2,3},{0.2,0.3,0.1,0.4},1,3)",
       "expected": 0.8,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "0.3 + 0.1 + 0.4."
     },
     {
@@ -284,56 +317,64 @@
       "formula": "=SLOPE({2,3,9,1,8,7,5},{6,5,11,7,5,4,4})",
       "expected": 0.3055555555555556,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Means 5 and 6; Sxy = 11 and Sxx = 36."
     },
     {
       "formula": "=INTERCEPT({2,3,9,1,8,7,5},{6,5,11,7,5,4,4})",
       "expected": 3.166666666666667,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "5 - 6 x 11/36."
     },
     {
       "formula": "=RSQ({2,3,9,1,8,7,5},{6,5,11,7,5,4,4})",
       "expected": 0.05795019157088123,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Sxy^2 / (Sxx Syy) with Syy = 58."
     },
     {
       "formula": "=STEYX({2,3,9,1,8,7,5},{6,5,11,7,5,4,4})",
       "expected": 3.305718950210041,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The root of (Syy - Sxy^2/Sxx) / (n - 2)."
     },
     {
       "formula": "=CORREL({3,2,4,5,6},{9,7,12,15,17})",
       "expected": 0.9970544855015815,
       "tolerance": 1e-12,
-      "source": "excel-doc: CORREL function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: CORREL function",
       "note": "Sxy 26, Sxx 10, Syy 68; the reference gives 0.997054486."
     },
     {
       "formula": "=PEARSON({3,2,4,5,6},{9,7,12,15,17})",
       "expected": 0.9970544855015815,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The same as CORREL."
     },
     {
       "formula": "=COVARIANCE.P({3,2,4,5,6},{9,7,12,15,17})",
       "expected": 5.2,
       "tolerance": 1e-12,
-      "source": "excel-doc: COVARIANCE.P function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: COVARIANCE.P function",
       "note": "Sxy 26 over 5."
     },
     {
       "formula": "=COVARIANCE.S({2,4,8},{5,11,12})",
       "expected": 9.666666666666666,
       "tolerance": 1e-12,
-      "source": "excel-doc: COVARIANCE.S function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: COVARIANCE.S function",
       "note": "Sxy is 58/3, over 2."
     },
     {
@@ -345,28 +386,32 @@
     {
       "formula": "=CORREL({1,1},{1,2})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The first array does not vary."
     },
     {
       "formula": "=FORECAST.LINEAR(30,{6,7,9,15,21},{20,28,31,38,40})",
       "expected": 10.607253086419753,
       "tolerance": 1e-12,
-      "source": "excel-doc: FORECAST.LINEAR function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: FORECAST.LINEAR function",
       "note": "The least-squares line at x = 30; the reference gives 10.607253."
     },
     {
       "formula": "=FORECAST(30,{6,7,9,15,21},{20,28,31,38,40})",
       "expected": 10.607253086419753,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "FORECAST is FORECAST.LINEAR."
     },
     {
       "formula": "=STANDARDIZE(42,40,1.5)",
       "expected": 1.3333333333333333,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "(42 - 40) / 1.5."
     },
     {
@@ -379,14 +424,16 @@
       "formula": "=FISHER(0.75)",
       "expected": 0.9729550745276566,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Half of ln(1.75 / 0.25); the reference gives 0.972955."
     },
     {
       "formula": "=FISHERINV(0.5*LN(7))",
       "expected": 0.75,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "tanh undoes FISHER."
     },
     {
@@ -398,7 +445,8 @@
     {
       "formula": "=PERMUT(100,3)",
       "expected": 970200,
-      "source": "excel-doc: PERMUT function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: PERMUT function",
       "note": "100 x 99 x 98."
     },
     {
@@ -410,21 +458,24 @@
     {
       "formula": "=PERMUTATIONA(3,2)",
       "expected": 9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "3 squared."
     },
     {
       "formula": "=GAMMA(2.5)",
       "expected": 1.329340388179137,
       "tolerance": 1e-12,
-      "source": "dlmf: 5.4.6",
+      "source": "calc-oracle",
+      "basis": "dlmf: 5.4.6",
       "note": "Gamma(5/2) = 3 sqrt(pi) / 4."
     },
     {
       "formula": "=GAMMA(0.5)",
       "expected": 1.7724538509055159,
       "tolerance": 1e-12,
-      "source": "dlmf: 5.4.6",
+      "source": "calc-oracle",
+      "basis": "dlmf: 5.4.6",
       "note": "Gamma(1/2) = sqrt(pi)."
     },
     {
@@ -443,7 +494,8 @@
       "formula": "=GAMMALN.PRECISE(4)",
       "expected": 1.791759469228055,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln 3!."
     },
     {
@@ -456,27 +508,31 @@
       "formula": "=NORM.DIST(42,40,1.5,TRUE)",
       "expected": 0.9087888,
       "tolerance": 1e-7,
-      "source": "excel-doc: NORM.DIST function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: NORM.DIST function",
       "note": "The documented value to seven digits."
     },
     {
       "formula": "=NORM.DIST(42,40,1.5,FALSE)",
       "expected": 0.10934004978399575,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The density at z = 4/3, over the standard deviation."
     },
     {
       "formula": "=NORM.INV(0.908789,40,1.5)",
       "expected": 42.000002,
       "tolerance": 1e-7,
-      "source": "excel-doc: NORM.INV function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: NORM.INV function",
       "note": "The documented value."
     },
     {
       "formula": "=NORM.S.INV(0.5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The median of the standard normal.",
       "kind": "boundary"
     },
@@ -484,14 +540,16 @@
       "formula": "=NORM.S.DIST(-1,TRUE)",
       "expected": 0.15865525393145696,
       "tolerance": 1e-12,
-      "source": "table: standard normal",
+      "source": "calc-oracle",
+      "basis": "table: standard normal",
       "note": "Symmetry: 1 - Phi(1)."
     },
     {
       "formula": "=NORM.S.DIST(2,TRUE)",
       "expected": 0.977249868051821,
       "tolerance": 1e-12,
-      "source": "table: standard normal",
+      "source": "calc-oracle",
+      "basis": "table: standard normal",
       "note": "Phi(2)."
     },
     {
@@ -505,6 +563,7 @@
       "formula": "=NORM.DIST(1,0,0,TRUE)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "note": "The standard deviation must be above 0."
     },
     {
@@ -517,123 +576,141 @@
       "formula": "=PHI(0.75)",
       "expected": 0.30113743215480443,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The standard normal density e^(-x^2/2) / sqrt(2 pi)."
     },
     {
       "formula": "=GAUSS(2)",
       "expected": 0.477249868051821,
       "tolerance": 1e-12,
-      "source": "table: standard normal",
+      "source": "calc-oracle",
+      "basis": "table: standard normal",
       "note": "Phi(2) - 0.5."
     },
     {
       "formula": "=LOGNORM.DIST(EXP(1),0,1,TRUE)",
       "expected": 0.841344746068543,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln e = 1, so Phi(1)."
     },
     {
       "formula": "=LOGNORM.DIST(1,0,1,FALSE)",
       "expected": 0.3989422804014327,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The density at ln 1 = 0, over x = 1."
     },
     {
       "formula": "=LOGNORM.INV(0.841344746068543,0,1)",
       "expected": 2.718281828459045,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "e to the inverse of Phi at that point, which is 1."
     },
     {
       "formula": "=LOGNORM.DIST(0,0,1,TRUE)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: LOGNORM.DIST gives #NUM! for x at or below 0; LibreOffice gives 0.",
       "note": "x must be above 0."
     },
     {
       "formula": "=CONFIDENCE.NORM(0.05,2.5,50)",
       "expected": 0.6929519121748374,
       "tolerance": 1e-12,
-      "source": "excel-doc: CONFIDENCE.NORM function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: CONFIDENCE.NORM function",
       "note": "z at 0.975 times 2.5 over the root of 50; the reference gives 0.692952."
     },
     {
       "formula": "=CONFIDENCE.T(0.05,1,50)",
       "expected": 0.284196855,
       "tolerance": 1e-8,
-      "source": "excel-doc: CONFIDENCE.T function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: CONFIDENCE.T function",
       "note": "The documented value."
     },
     {
       "formula": "=CONFIDENCE.T(0.05,1,1)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value has no degrees of freedom."
     },
     {
       "formula": "=Z.TEST({3,6,7,8,6,5,4,2,1,9},4)",
       "expected": 0.090574,
       "tolerance": 1e-5,
-      "source": "excel-doc: Z.TEST function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: Z.TEST function",
       "note": "The documented one-tailed value to six digits."
     },
     {
       "formula": "=Z.TEST({3,6,7,8,6,5,4,2,1,9},6)",
       "expected": 0.863043,
       "tolerance": 1e-6,
-      "source": "excel-doc: Z.TEST function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: Z.TEST function",
       "note": "The documented one-tailed value to six digits."
     },
     {
       "formula": "=EXPON.DIST(1,2,TRUE)",
       "expected": 0.8646647167633873,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 - e^(-2)."
     },
     {
       "formula": "=EXPON.DIST(1,2,FALSE)",
       "expected": 0.2706705664732254,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "2 e^(-2)."
     },
     {
       "formula": "=EXPON.DIST(-1,2,TRUE)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: EXPON.DIST gives #NUM! for x below 0; LibreOffice gives 0.",
       "note": "x must be at least 0."
     },
     {
       "formula": "=WEIBULL.DIST(1,2,1,TRUE)",
       "expected": 0.6321205588285577,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 - e^(-(1/1)^2)."
     },
     {
       "formula": "=WEIBULL.DIST(1,2,1,FALSE)",
       "expected": 0.7357588823428847,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "(2/1)(1)^1 e^(-1)."
     },
     {
       "formula": "=GAMMA.DIST(2,1,2,TRUE)",
       "expected": 0.6321205588285577,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Shape 1 is the exponential law with mean 2."
     },
     {
       "formula": "=GAMMA.DIST(1,2,1,TRUE)",
       "expected": 0.26424111765711533,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Shape 2: 1 - e^(-x)(1 + x) at x = 1."
     },
     {
@@ -647,7 +724,8 @@
       "formula": "=GAMMA.INV(1-EXP(-1),1,2)",
       "expected": 2,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes the exponential case above."
     },
     {
@@ -660,35 +738,40 @@
       "formula": "=CHISQ.DIST.RT(2,2)",
       "expected": 0.36787944117144233,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two degrees of freedom: the upper tail is e^(-x/2)."
     },
     {
       "formula": "=CHISQ.DIST(2,2,TRUE)",
       "expected": 0.6321205588285577,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The lower tail."
     },
     {
       "formula": "=CHISQ.DIST(2,2,FALSE)",
       "expected": 0.18393972058572117,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The density e^(-x/2) / 2."
     },
     {
       "formula": "=CHISQ.INV.RT(0.05,1)",
       "expected": 3.8414588206941094,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One degree of freedom is a squared normal: z at 0.975, squared."
     },
     {
       "formula": "=CHISQ.INV(1-EXP(-1),2)",
       "expected": 2,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes CHISQ.DIST at 2."
     },
     {
@@ -701,27 +784,31 @@
       "formula": "=CHISQ.TEST({12,8,10},{10,10,10})",
       "expected": 0.6703200460356393,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Chi-squared 0.8 with 2 degrees of freedom: e^(-0.4)."
     },
     {
       "formula": "=CHISQ.TEST({1,2},{1,0})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An expected count of 0."
     },
     {
       "formula": "=BETA.DIST(0.3,2,1,TRUE)",
       "expected": 0.09,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "With alpha 2 and beta 1 the law is x^2."
     },
     {
       "formula": "=BETA.DIST(0.3,2,1,FALSE)",
       "expected": 0.6,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The density 2x."
     },
     {
@@ -735,7 +822,8 @@
       "formula": "=BETA.INV(0.25,2,1,2,4)",
       "expected": 3,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes the case above."
     },
     {
@@ -748,42 +836,48 @@
       "formula": "=F.DIST(3,2,2,TRUE)",
       "expected": 0.75,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "With 2 and 2 degrees of freedom the law is x / (1 + x)."
     },
     {
       "formula": "=F.DIST(3,2,2,FALSE)",
       "expected": 0.0625,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The density 1 / (1 + x)^2."
     },
     {
       "formula": "=F.DIST.RT(3,2,2)",
       "expected": 0.25,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 / (1 + x)."
     },
     {
       "formula": "=F.INV(0.75,2,2)",
       "expected": 3,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes F.DIST."
     },
     {
       "formula": "=F.INV.RT(0.25,2,2)",
       "expected": 3,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes F.DIST.RT."
     },
     {
       "formula": "=F.TEST({1,2,3},{2,4,6})",
       "expected": 0.4,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Variances 1 and 4: F = 0.25, lower tail 0.2 with 2 and 2 degrees of freedom, doubled."
     },
     {
@@ -796,14 +890,16 @@
       "formula": "=T.DIST(1,1,TRUE)",
       "expected": 0.75,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One degree of freedom is the Cauchy law: 1/2 + atan(1)/pi."
     },
     {
       "formula": "=T.DIST(1,2,TRUE)",
       "expected": 0.7886751345948129,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two degrees of freedom: 1/2 + x / (2 sqrt(2 + x^2))."
     },
     {
@@ -817,35 +913,40 @@
       "formula": "=T.DIST.2T(1,2)",
       "expected": 0.42264973081037416,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Both tails of the case above."
     },
     {
       "formula": "=T.DIST.RT(1,2)",
       "expected": 0.21132486540518708,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The upper tail."
     },
     {
       "formula": "=T.INV(0.75,1)",
       "expected": 1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes the Cauchy case."
     },
     {
       "formula": "=T.INV(0.25,1)",
       "expected": -1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The lower quartile of the Cauchy law."
     },
     {
       "formula": "=T.INV.2T(1-1/SQRT(3),2)",
       "expected": 1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Undoes T.DIST.2T."
     },
     {
@@ -864,14 +965,16 @@
       "formula": "=T.TEST({2,4},{1,1},2,1)",
       "expected": 0.2951672353008665,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Paired differences 1 and 3: t = 2 with 1 degree of freedom, both tails."
     },
     {
       "formula": "=T.TEST({2,4},{1,1},1,1)",
       "expected": 0.14758361765043326,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One tail."
     },
     {
@@ -903,27 +1006,31 @@
     {
       "formula": "=BINOM.DIST(6,10,0.5,TRUE)",
       "expected": 0.828125,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 + 10 + 45 + 120 + 210 + 252 + 210 = 848, over 2^10."
     },
     {
       "formula": "=BINOM.DIST(11,10,0.5,FALSE)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "note": "More successes than trials."
     },
     {
       "formula": "=BINOM.DIST.RANGE(10,0.5,4,6)",
       "expected": 0.65625,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "210 + 252 + 210, over 2^10."
     },
     {
       "formula": "=BINOM.DIST.RANGE(10,0.5,6)",
       "expected": 0.205078125,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Exactly 6."
     },
     {
@@ -935,7 +1042,8 @@
     {
       "formula": "=BINOM.INV(6,0.5,0.75)",
       "expected": 4,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The running totals reach 42/64 at 3 and 57/64 at 4."
     },
     {
@@ -948,14 +1056,16 @@
       "formula": "=NEGBINOM.DIST(10,5,0.25,FALSE)",
       "expected": 0.05504866037517786,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "C(14, 4) 0.25^5 0.75^10; the reference gives 0.055049."
     },
     {
       "formula": "=NEGBINOM.DIST(1,1,0.5,TRUE)",
       "expected": 0.75,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No failure (1/2) or one failure (1/4) before the first success."
     },
     {
@@ -968,14 +1078,16 @@
       "formula": "=HYPGEOM.DIST(1,4,8,20,FALSE)",
       "expected": 0.3632610939112487,
       "tolerance": 1e-12,
-      "source": "excel-doc: HYPGEOM.DIST function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: HYPGEOM.DIST function",
       "note": "C(8,1) C(12,3) / C(20,4) = 8 x 220 / 4845."
     },
     {
       "formula": "=HYPGEOM.DIST(1,4,8,20,TRUE)",
       "expected": 0.46542827657378744,
       "tolerance": 1e-12,
-      "source": "excel-doc: HYPGEOM.DIST function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: HYPGEOM.DIST function",
       "note": "Adds the 495/4845 of no success."
     },
     {
@@ -988,7 +1100,8 @@
       "formula": "=POISSON.DIST(2,5,TRUE)",
       "expected": 0.12465201948308118,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "e^(-5) (1 + 5 + 25/2)."
     },
     {
@@ -1001,7 +1114,8 @@
       "formula": "=NORMDIST(42,40,1.5,TRUE)",
       "expected": 0.9087888,
       "tolerance": 1e-7,
-      "source": "excel-doc: NORMDIST function",
+      "source": "calc-oracle",
+      "basis": "excel-doc: NORMDIST function",
       "note": "As NORM.DIST."
     },
     {
@@ -1014,28 +1128,32 @@
       "formula": "=CHIDIST(2,2)",
       "expected": 0.36787944117144233,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The upper tail, as CHISQ.DIST.RT."
     },
     {
       "formula": "=EXPONDIST(1,2,TRUE)",
       "expected": 0.8646647167633873,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As EXPON.DIST."
     },
     {
       "formula": "=POISSON(2,5,FALSE)",
       "expected": 0.08422433748856836,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As POISSON.DIST."
     },
     {
       "formula": "=TDIST(1,1,2)",
       "expected": 0.5,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Both tails of the Cauchy law beyond 1."
     },
     {
@@ -1048,54 +1166,62 @@
       "formula": "=TINV(0.5,1)",
       "expected": 1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The two-tailed inverse."
     },
     {
       "formula": "=WEIBULL(1,2,1,TRUE)",
       "expected": 0.6321205588285577,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As WEIBULL.DIST."
     },
     {
       "formula": "=GAMMADIST(1,2,1,FALSE)",
       "expected": 0.36787944117144233,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As GAMMA.DIST."
     },
     {
       "formula": "=BETAINV(0.09,2,1)",
       "expected": 0.3,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As BETA.INV."
     },
     {
       "formula": "=STDEVP(2,4,4,4,5,5,7,9)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As STDEV.P."
     },
     {
       "formula": "=VAR(1,2,3,4)",
       "expected": 1.6666666666666667,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As VAR.S."
     },
     {
       "formula": "=PERCENTILE({1,2,3,4},0.3)",
       "expected": 1.9,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As PERCENTILE.INC."
     },
     {
       "formula": "=MODE(1,2,2,3)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "As MODE.SNGL."
     },
     {
@@ -1109,7 +1235,8 @@
         "B3": "x"
       },
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "5 and 9."
     },
     {
@@ -1123,7 +1250,8 @@
         "B3": "x"
       },
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rows 1 and 3."
     },
     {
@@ -1137,7 +1265,8 @@
         "B3": "x"
       },
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 and 9."
     },
     {
@@ -1151,7 +1280,8 @@
         "B3": "x"
       },
       "expected": 9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 and 9."
     },
     {
@@ -1165,7 +1295,8 @@
         "B3": "x"
       },
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Only row 2."
     },
     {
@@ -1179,7 +1310,8 @@
         "B3": "x"
       },
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No match gives 0."
     },
     {
@@ -1206,6 +1338,7 @@
       "expected": 0.5,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "With equal degrees of freedom F and 1/F share one law, so P(F <= 1) is one half."
     },
     {
@@ -1219,6 +1352,7 @@
       "expected": 0.5005947076587653,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "Poisson at k = mean n: 1/2 + (1 - theta(n)) n^n e^-n / n!. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1226,6 +1360,7 @@
       "expected": 0.5002659614862837,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "Poisson at k = mean 1E6: 1/2 + (1 - theta(n)) n^n e^-n / n!. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1233,6 +1368,7 @@
       "expected": 0.500008410441739,
       "tolerance": 1e-11,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice does not converge (Err:523).",
       "note": "Poisson at k = mean 1E9: 1/2 + (1 - theta(n)) n^n e^-n / n!. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1240,6 +1376,7 @@
       "expected": 0.4994680769919712,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "k = n - 2: 1/2 - (theta(n) + 1) n^n e^-n / n!, since the terms at n - 1 and n are equal; this takes the continued fraction. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1247,6 +1384,7 @@
       "expected": 0.000398942247156244,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "The central term n^n e^-n / n! at n = 1E6, by the Stirling series."
     },
     {
@@ -1254,6 +1392,7 @@
       "expected": 0.5002973540276185,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "P(a, a) with a = 2E5 is 1/2 + theta(a) a^a e^-a / a!. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1261,6 +1400,7 @@
       "expected": 0.4999405291960622,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice does not converge (Err:523).",
       "note": "Q(a, a) with a = 5E6 is 1/2 - theta(a) a^a e^-a / a!. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1268,6 +1408,7 @@
       "expected": 0.4999405291960622,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice does not converge (Err:523).",
       "note": "The compatibility name of CHISQ.DIST.RT; Q(a, a) with a = 5E6. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1275,6 +1416,7 @@
       "expected": 0.5000059470803871,
       "tolerance": 1e-11,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice does not converge (Err:523).",
       "note": "P(a, a) with a = 5E8. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1282,6 +1424,7 @@
       "expected": 0.5001329807608726,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "P(a, a) with a = 1E6. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1289,6 +1432,7 @@
       "expected": 0.5000042052208701,
       "tolerance": 1e-11,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice does not converge (Err:523).",
       "note": "P(a, a) with a = 1E9. Ramanujan: e^-n times the sum of n^k/k! for k < n is 1/2 - theta(n) n^n e^-n / n!, theta = 1/3 + 4/(135n) - 8/(2835n^2) - 16/(8505n^3); n^n e^-n / n! = exp(-1/(12n) + 1/(360n^3)) / sqrt(2 pi n)."
     },
     {
@@ -1296,6 +1440,7 @@
       "expected": 0.000398942247156244,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "The density at x = a = n is n^(n-1) e^-n / (n-1)! = n^n e^-n / n!, by the Stirling series."
     },
     {
@@ -1303,6 +1448,7 @@
       "expected": 299999.3333335967,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "The median of the gamma law with shape a: a - 1/3 + 8/(405a) + 184/(25515a^2) (K. P. Choi, 1994); chi-squared is twice it at a = 150000."
     },
     {
@@ -1310,6 +1456,7 @@
       "expected": 299999.3333335967,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "The median, from the upper tail: twice a - 1/3 + 8/(405a) + 184/(25515a^2) at a = 150000 (Choi, 1994)."
     },
     {
@@ -1317,6 +1464,7 @@
       "expected": 999999.6666666864,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "The median of the gamma law: a - 1/3 + 8/(405a) + 184/(25515a^2) at a = 1E6 (Choi, 1994)."
     },
     {
@@ -1330,7 +1478,8 @@
       "formula": "=HYPGEOMDIST(30,250,300,2500)",
       "expected": 0.08161070972014348,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "C(300,30) C(2200,220) / C(2500,250), worked in whole numbers."
     },
     {
@@ -1373,6 +1522,7 @@
       "expected": 0.0002777766702643502,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "C(20199,199) 0.01^200 0.99^20000, worked in exact fractions."
     },
     {
@@ -1380,6 +1530,7 @@
       "expected": 0.5006307827362657,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "At most n failures before the n-th success is at least n successes in 2n fair trials: 1/2 + C(2n,n)/2^(2n+1), with C(2n,n)/4^n = (1 - 1/(8n) + 1/(128n^2) + 5/(1024n^3)) / sqrt(pi n)."
     },
     {
@@ -1387,6 +1538,7 @@
       "expected": 0.5,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "Equal parameters: the law is symmetric about one half."
     },
     {
@@ -1394,20 +1546,23 @@
       "expected": 0.5,
       "tolerance": 1e-12,
       "source": "hand",
+      "oracle-differs": "The exact value at these huge parameters is in the note; LibreOffice loses digits from the eleventh on.",
       "note": "Equal parameters: the law is symmetric about one half."
     },
     {
       "formula": "=BETA.INV(0.5,200000,200000)",
       "expected": 0.5,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Equal parameters: the median is one half."
     },
     {
       "formula": "=BETAINV(0.5,200000,200000)",
       "expected": 0.5,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Equal parameters: the median is one half."
     },
     {
@@ -1427,7 +1582,8 @@
     {
       "formula": "=AVEDEV(1,2,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
@@ -1454,7 +1610,8 @@
     {
       "formula": "=AVERAGE({\"a\"})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No numbers: nothing to divide by.",
       "kind": "error"
     },
@@ -1475,13 +1632,15 @@
       "formula": "=AVERAGEA()",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses AVERAGEA() and STDEVA() with no argument; LibreOffice answers #DIV/0!.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
     {
       "formula": "=AVERAGEA(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
@@ -1502,20 +1661,23 @@
       "formula": "=COUNT()",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses COUNT() and COUNTA() with no argument; LibreOffice gives 0.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
     {
       "formula": "=COUNT(1/0)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error value is not counted (it is not a number).",
       "kind": "error"
     },
     {
       "formula": "=COUNT({\"a\"})",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Text is not counted.",
       "kind": "boundary"
     },
@@ -1535,20 +1697,23 @@
       "formula": "=COUNTA()",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses COUNT() and COUNTA() with no argument; LibreOffice gives 0.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
     {
       "formula": "=COUNTA(1/0)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error value is a value, so COUNTA counts it.",
       "kind": "error"
     },
     {
       "formula": "=COUNTA(FALSE)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "A logical value counts.",
       "kind": "boundary"
     },
@@ -1607,7 +1772,8 @@
     {
       "formula": "=DEVSQ(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
@@ -1634,7 +1800,8 @@
     {
       "formula": "=GEOMEAN(7)",
       "expected": 7,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value.",
       "kind": "boundary"
     },
@@ -1654,7 +1821,8 @@
     {
       "formula": "=HARMEAN(4)",
       "expected": 4,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value.",
       "kind": "boundary"
     },
@@ -1694,14 +1862,16 @@
     {
       "formula": "=MAX(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
     {
       "formula": "=MAX({\"a\"})",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No numbers gives 0.",
       "kind": "boundary"
     },
@@ -1727,14 +1897,16 @@
     {
       "formula": "=MAXA(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
     {
       "formula": "=MAXA(-1,FALSE)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "FALSE counts as 0.",
       "kind": "boundary"
     },
@@ -1760,7 +1932,8 @@
     {
       "formula": "=MEDIAN(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
@@ -1793,14 +1966,16 @@
     {
       "formula": "=MIN(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
     {
       "formula": "=MIN({\"a\"})",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No numbers gives 0.",
       "kind": "boundary"
     },
@@ -1826,14 +2001,16 @@
     {
       "formula": "=MINA(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
     {
       "formula": "=MINA(3,FALSE)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "FALSE counts as 0.",
       "kind": "boundary"
     },
@@ -1853,6 +2030,7 @@
       "formula": "=MODE()",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -1866,7 +2044,8 @@
     {
       "formula": "=MODE(5,5)",
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two equal values.",
       "kind": "boundary"
     },
@@ -1913,14 +2092,16 @@
     {
       "formula": "=MODE.SNGL(4,4)",
       "expected": 4,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two equal values.",
       "kind": "boundary"
     },
     {
       "formula": "=MODE.SNGL(3,1,1,3,2)",
       "expected": 3,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two modes: the first to appear."
     },
     {
@@ -1939,7 +2120,8 @@
     {
       "formula": "=SKEW(1,2)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Fewer than three values.",
       "kind": "error"
     },
@@ -1966,7 +2148,8 @@
     {
       "formula": "=SKEW.P(5,5)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread.",
       "kind": "error"
     },
@@ -1993,14 +2176,16 @@
     {
       "formula": "=STDEV(5)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value has no sample deviation.",
       "kind": "error"
     },
     {
       "formula": "=STDEV(5,5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread.",
       "kind": "boundary"
     },
@@ -2026,7 +2211,8 @@
     {
       "formula": "=STDEV.P({\"a\"})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No numbers.",
       "kind": "error"
     },
@@ -2059,14 +2245,16 @@
     {
       "formula": "=STDEV.S(5)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value has no sample deviation.",
       "kind": "error"
     },
     {
       "formula": "=STDEV.S(5,5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread.",
       "kind": "boundary"
     },
@@ -2086,13 +2274,15 @@
       "formula": "=STDEVA()",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses AVERAGEA() and STDEVA() with no argument; LibreOffice answers #DIV/0!.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
     {
       "formula": "=STDEVA(5)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value has no sample deviation.",
       "kind": "error"
     },
@@ -2119,7 +2309,8 @@
     {
       "formula": "=STDEVP({\"a\"})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No numbers.",
       "kind": "error"
     },
@@ -2146,14 +2337,16 @@
     {
       "formula": "=STDEVPA(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
     {
       "formula": "=STDEVPA(FALSE)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value.",
       "kind": "boundary"
     },
@@ -2179,7 +2372,8 @@
     {
       "formula": "=VAR(5)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value has no sample variance.",
       "kind": "error"
     },
@@ -2206,14 +2400,16 @@
     {
       "formula": "=VAR.P({\"a\"})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No numbers.",
       "kind": "error"
     },
     {
       "formula": "=VAR.P(5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value.",
       "kind": "boundary"
     },
@@ -2239,7 +2435,8 @@
     {
       "formula": "=VAR.S(5,5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread.",
       "kind": "boundary"
     },
@@ -2265,14 +2462,16 @@
     {
       "formula": "=VARA(5)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value has no sample variance.",
       "kind": "error"
     },
     {
       "formula": "=VARA(TRUE,TRUE)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Both count as 1.",
       "kind": "boundary"
     },
@@ -2298,14 +2497,16 @@
     {
       "formula": "=VARP({\"a\"})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No numbers.",
       "kind": "error"
     },
     {
       "formula": "=VARP(5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value.",
       "kind": "boundary"
     },
@@ -2331,7 +2532,8 @@
     {
       "formula": "=VARPA(1,1/0)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
@@ -2374,7 +2576,8 @@
         "B2": "y",
         "B3": "x"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No cell meets the criterion.",
       "kind": "error"
     },
@@ -2419,6 +2622,7 @@
         "B3": "x"
       },
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -2566,7 +2770,8 @@
         "B2": "y",
         "B3": "x"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The criterion includes its edge.",
       "kind": "boundary"
     },
@@ -2622,7 +2827,8 @@
         "C3": "x",
         "C4": "y"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No row meets the criteria.",
       "kind": "error"
     },
@@ -2643,7 +2849,8 @@
         "C3": "x",
         "C4": "y"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The criterion includes its edge: 20, 30, 40.",
       "kind": "boundary"
     },
@@ -2746,7 +2953,8 @@
         "C3": "x",
         "C4": "y"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The criterion includes its edge.",
       "kind": "boundary"
     },
@@ -2767,7 +2975,8 @@
         "C3": "x",
         "C4": "y"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Only row 3."
     },
     {
@@ -2808,7 +3017,8 @@
         "B2": 3,
         "B3": "y"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "A4 is empty; text and numbers are not blank.",
       "kind": "boundary"
     },
@@ -2823,7 +3033,8 @@
         "B2": 3,
         "B3": "y"
       },
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An empty range."
     },
     {
@@ -2881,13 +3092,15 @@
       "formula": "=PEARSON({1,2})",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
     {
       "formula": "=PEARSON({1,2,3},{2,4,6})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An exact rising line.",
       "kind": "boundary"
     },
@@ -2921,7 +3134,8 @@
     {
       "formula": "=COVAR({5},{7})",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One pair: no spread.",
       "kind": "boundary"
     },
@@ -2934,7 +3148,8 @@
     {
       "formula": "=COVAR({3,2,4,5,6},{9,7,12,15,17})",
       "expected": 5.2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Cross products add to 26; over 5 or 4."
     },
     {
@@ -2954,7 +3169,8 @@
     {
       "formula": "=COVARIANCE.P({5},{7})",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One pair: no spread.",
       "kind": "boundary"
     },
@@ -2988,7 +3204,8 @@
     {
       "formula": "=COVARIANCE.S({1,2,3},{1,2,3})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Squares about 2 add to 2; over n or n - 1."
     },
     {
@@ -3007,7 +3224,8 @@
     {
       "formula": "=FORECAST(30,{1,2},{3,3})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread in x.",
       "kind": "error"
     },
@@ -3035,13 +3253,15 @@
       "formula": "=FORECAST.LINEAR(30,{6,7})",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
     {
       "formula": "=FORECAST.LINEAR(30,{1,2},{3,3})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread in x.",
       "kind": "error"
     },
@@ -3075,7 +3295,8 @@
     {
       "formula": "=INTERCEPT({1,2},{3,3})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread in x.",
       "kind": "error"
     },
@@ -3103,7 +3324,8 @@
     {
       "formula": "=SLOPE({1,2},{3,3})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread in x.",
       "kind": "error"
     },
@@ -3131,7 +3353,8 @@
     {
       "formula": "=RSQ({1,2},{3,3})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "No spread in x.",
       "kind": "error"
     },
@@ -3166,7 +3389,8 @@
     {
       "formula": "=STEYX({3,5,7},{1,2,3})",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An exact line.",
       "kind": "boundary"
     },
@@ -3174,6 +3398,7 @@
       "formula": "=STEYX({1,2},{1,2,3})",
       "expected": "#N/A",
       "source": "hand",
+      "oracle-differs": "Excel: arrays of different sizes are #N/A; LibreOffice answers Err:502.",
       "note": "The arrays differ in length.",
       "kind": "error"
     },
@@ -3260,14 +3485,16 @@
     {
       "formula": "=GROWTH({2,4,8},{1,2,3},{4})",
       "expected": 16,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Exactly y = 2^x.",
       "kind": "boundary"
     },
     {
       "formula": "=GROWTH({2,4,8},{1,2,3},{0})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "2^0."
     },
     {
@@ -3294,14 +3521,16 @@
     {
       "formula": "=TREND({3,5,7},{1,2,3},{4})",
       "expected": 9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "y = 2x + 1 at 4.",
       "kind": "boundary"
     },
     {
       "formula": "=TREND({3,5,7},{1,2,3},{0})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "y = 2x + 1 at 0."
     },
     {
@@ -3321,13 +3550,15 @@
       "formula": "=LARGE({1,2},3)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: LARGE with k past the count is #NUM!; LibreOffice answers #VALUE!.",
       "note": "k past the count.",
       "kind": "error"
     },
     {
       "formula": "=LARGE({3,5,4},1)",
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "k = 1 is the largest.",
       "kind": "boundary"
     },
@@ -3355,7 +3586,8 @@
     {
       "formula": "=SMALL({3,5,4},1)",
       "expected": 3,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "k = 1 is the smallest.",
       "kind": "boundary"
     },
@@ -3382,7 +3614,8 @@
     {
       "formula": "=PERCENTILE({1,2,3,4},0)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "k = 0 is the smallest.",
       "kind": "boundary"
     },
@@ -3402,7 +3635,8 @@
     {
       "formula": "=PERCENTILE.EXC({1,2,3,4},0.2)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rank 0.2 times 5 = 1: the smallest, the lowest k allowed.",
       "kind": "boundary"
     },
@@ -3422,14 +3656,16 @@
     {
       "formula": "=PERCENTILE.INC({1,2,3,4},0)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "k = 0 is the smallest.",
       "kind": "boundary"
     },
     {
       "formula": "=PERCENTILE.INC({1,2,3,4},0.5)",
       "expected": 2.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rank 1 + 0.5 times 3."
     },
     {
@@ -3456,20 +3692,23 @@
       "formula": "=PERCENTRANK({1,2,3},2,0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: PERCENTRANK gives #NUM! for significance below 1; LibreOffice gives 0.5.",
       "note": "Significance below 1.",
       "kind": "error"
     },
     {
       "formula": "=PERCENTRANK({1,2,3,4,5},1)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The smallest ranks 0.",
       "kind": "boundary"
     },
     {
       "formula": "=PERCENTRANK({1,2,3,4,5},5)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The largest ranks 1."
     },
     {
@@ -3482,6 +3721,7 @@
       "formula": "=PERCENTRANK.EXC({1,2})",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -3530,14 +3770,16 @@
     {
       "formula": "=QUARTILE({1,2,3,4},0)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Quart 0 is the smallest.",
       "kind": "boundary"
     },
     {
       "formula": "=QUARTILE({1,2,4,7,8,9,10,12},1)",
       "expected": 3.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rank 1 + 0.25 times 7 = 2.75: between 2 and 4."
     },
     {
@@ -3563,7 +3805,8 @@
     {
       "formula": "=QUARTILE.EXC({1,2,3,4,5,6,7},3)",
       "expected": 6,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Rank 0.75 times 8 = 6.",
       "kind": "boundary"
     },
@@ -3583,7 +3826,8 @@
     {
       "formula": "=QUARTILE.INC({1,2,3,4},0)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Quart 0 is the smallest.",
       "kind": "boundary"
     },
@@ -3603,14 +3847,16 @@
     {
       "formula": "=RANK(9,{7,3.5,3.5,1,2})",
       "expected": "#N/A",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The number is not in the list.",
       "kind": "error"
     },
     {
       "formula": "=RANK(7,{7,3.5,3.5,1,2})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The largest ranks 1.",
       "kind": "boundary"
     },
@@ -3636,7 +3882,8 @@
     {
       "formula": "=RANK.AVG(9,{7,3.5,3.5,1,2})",
       "expected": "#N/A",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The number is not in the list.",
       "kind": "error"
     },
@@ -3657,6 +3904,7 @@
       "formula": "=RANK.EQ(7)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -3677,7 +3925,8 @@
     {
       "formula": "=TRIMMEAN({1,2,3,4},0)",
       "expected": 2.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Nothing trimmed.",
       "kind": "boundary"
     },
@@ -3704,7 +3953,8 @@
     {
       "formula": "=FREQUENCY(1/0,{1})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An error among the arguments passes through.",
       "kind": "error"
     },
@@ -3751,7 +4001,8 @@
     {
       "formula": "=STANDARDIZE(40,40,1.5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At the mean.",
       "kind": "boundary"
     },
@@ -3778,7 +4029,8 @@
     {
       "formula": "=FISHER(0)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "atanh 0.",
       "kind": "boundary"
     },
@@ -3805,7 +4057,8 @@
     {
       "formula": "=FISHERINV(\"a\")",
       "expected": "#VALUE!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Text that is not a number.",
       "kind": "error"
     },
@@ -3832,6 +4085,7 @@
       "formula": "=GAMMA()",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -3852,7 +4106,8 @@
     {
       "formula": "=GAMMALN(1)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln 0!.",
       "kind": "boundary"
     },
@@ -3885,7 +4140,8 @@
     {
       "formula": "=GAMMALN.PRECISE(2)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln 1!.",
       "kind": "boundary"
     },
@@ -3905,7 +4161,8 @@
     {
       "formula": "=PERMUT(5,0)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Choosing none.",
       "kind": "boundary"
     },
@@ -3932,7 +4189,8 @@
     {
       "formula": "=PERMUTATIONA(3,0)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "3^0.",
       "kind": "boundary"
     },
@@ -3952,7 +4210,8 @@
     {
       "formula": "=PHI(\"a\")",
       "expected": "#VALUE!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Text that is not a number.",
       "kind": "error"
     },
@@ -3979,7 +4238,8 @@
     {
       "formula": "=GAUSS(\"a\")",
       "expected": "#VALUE!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Text that is not a number.",
       "kind": "error"
     },
@@ -4014,6 +4274,7 @@
       "formula": "=NORM.INV(0.5,40)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4027,7 +4288,8 @@
     {
       "formula": "=NORM.INV(0.5,40,1.5)",
       "expected": 40,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The median is the mean.",
       "kind": "boundary"
     },
@@ -4077,13 +4339,15 @@
       "formula": "=NORM.S.INV(0.977249868051821)",
       "expected": 2,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Phi(2) from the table."
     },
     {
       "formula": "=NORMDIST(42,40,1.5)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel documents this argument as required; LibreOffice makes it optional.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4124,7 +4388,8 @@
     {
       "formula": "=NORMINV(0.5,3,2)",
       "expected": 3,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The median is the mean.",
       "kind": "boundary"
     },
@@ -4132,7 +4397,8 @@
       "formula": "=NORMINV(0.15865525393145707,0,1)",
       "expected": -1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Phi(-1) from the table."
     },
     {
@@ -4152,14 +4418,16 @@
     {
       "formula": "=NORMSDIST(\"a\")",
       "expected": "#VALUE!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Text that is not a number.",
       "kind": "error"
     },
     {
       "formula": "=NORMSDIST(0)",
       "expected": 0.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At the mean.",
       "kind": "boundary"
     },
@@ -4186,13 +4454,15 @@
       "formula": "=NORMSINV(1)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: NORMSINV of probability 1 is #NUM!; LibreOffice answers #VALUE!.",
       "note": "Probability 1.",
       "kind": "error"
     },
     {
       "formula": "=NORMSINV(0.5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The median.",
       "kind": "boundary"
     },
@@ -4200,7 +4470,8 @@
       "formula": "=NORMSINV(0.8413447460685429)",
       "expected": 1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Phi(1) from the table."
     },
     {
@@ -4228,6 +4499,7 @@
       "formula": "=LOGNORM.INV(0.5,0)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel documents this argument as required; LibreOffice makes it optional.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4241,7 +4513,8 @@
     {
       "formula": "=LOGNORM.INV(0.5,0,1)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The median e^0.",
       "kind": "boundary"
     },
@@ -4255,6 +4528,7 @@
       "formula": "=LOGINV(0.5,0)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel documents this argument as required; LibreOffice makes it optional.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4268,14 +4542,16 @@
     {
       "formula": "=LOGINV(0.5,0,1)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The median e^0.",
       "kind": "boundary"
     },
     {
       "formula": "=LOGINV(0.5,LN(5),2)",
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The median e^mean."
     },
     {
@@ -4289,6 +4565,7 @@
       "formula": "=LOGNORMDIST(1,0)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel documents this argument as required; LibreOffice makes it optional.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4296,13 +4573,15 @@
       "formula": "=LOGNORMDIST(0,0,1)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: LOGNORM.DIST gives #NUM! for x at or below 0; LibreOffice gives 0.",
       "note": "x at zero.",
       "kind": "error"
     },
     {
       "formula": "=LOGNORMDIST(1,0,1)",
       "expected": 0.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "ln 1 = 0 is the median.",
       "kind": "boundary"
     },
@@ -4377,7 +4656,8 @@
       "formula": "=CONFIDENCE.NORM(0.31731050786291415,1,4)",
       "expected": 0.5,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Alpha = 2(1 - Phi(1)): z = 1, over sqrt(4)."
     },
     {
@@ -4391,6 +4671,7 @@
       "formula": "=CONFIDENCE.T(1,1,50)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "note": "Alpha 1.",
       "kind": "error"
     },
@@ -4447,13 +4728,15 @@
       "formula": "=EXPONDIST(-1,2,TRUE)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: EXPON.DIST gives #NUM! for x below 0; LibreOffice gives 0.",
       "note": "Below zero.",
       "kind": "error"
     },
     {
       "formula": "=EXPONDIST(0,2,FALSE)",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The density at zero is the rate.",
       "kind": "boundary"
     },
@@ -4480,7 +4763,8 @@
     {
       "formula": "=WEIBULL(0,2,1,TRUE)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero.",
       "kind": "boundary"
     },
@@ -4542,13 +4826,15 @@
       "formula": "=GAMMA.INV(1.5,1,2)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "note": "Probability above 1.",
       "kind": "error"
     },
     {
       "formula": "=GAMMA.INV(0,2,1)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 0.",
       "kind": "boundary"
     },
@@ -4562,6 +4848,7 @@
       "formula": "=GAMMADIST(1,1,1)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel documents this argument as required; LibreOffice makes it optional.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4569,13 +4856,15 @@
       "formula": "=GAMMADIST(-1,1,1,TRUE)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: GAMMA.DIST gives #NUM! for x below 0; LibreOffice gives 0.",
       "note": "Below zero.",
       "kind": "error"
     },
     {
       "formula": "=GAMMADIST(0,1,1,FALSE)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Shape 1: density 1/b at zero.",
       "kind": "boundary"
     },
@@ -4602,7 +4891,8 @@
     {
       "formula": "=GAMMAINV(0,1,1)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 0.",
       "kind": "boundary"
     },
@@ -4616,7 +4906,8 @@
       "formula": "=GAMMAINV(1-EXP(-1),1,1)",
       "expected": 1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Shape 1: 1 - e^-x = 1 - e^-1."
     },
     {
@@ -4650,6 +4941,7 @@
       "formula": "=BETA.INV(0,2,1)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: BETA.INV gives #NUM! for probability 0; LibreOffice gives 0.",
       "note": "Probability 0.",
       "kind": "error"
     },
@@ -4683,14 +4975,16 @@
     {
       "formula": "=BETADIST(1,2,1)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The upper end.",
       "kind": "boundary"
     },
     {
       "formula": "=BETADIST(0.3,2,1)",
       "expected": 0.09,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "x^2."
     },
     {
@@ -4737,13 +5031,15 @@
       "formula": "=CHIDIST(-1,2)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: CHIDIST gives #NUM! for a negative x; LibreOffice gives 1.",
       "note": "Below zero.",
       "kind": "error"
     },
     {
       "formula": "=CHIDIST(0,2)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero.",
       "kind": "boundary"
     },
@@ -4757,6 +5053,7 @@
       "formula": "=CHIINV(0.5)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4770,7 +5067,8 @@
     {
       "formula": "=CHIINV(1,2)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 1.",
       "kind": "boundary"
     },
@@ -4778,7 +5076,8 @@
       "formula": "=CHIINV(EXP(-1),2)",
       "expected": 2,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two degrees: e^-x/2 = e^-1."
     },
     {
@@ -4819,7 +5118,8 @@
     {
       "formula": "=CHISQ.DIST.RT(0,5)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero.",
       "kind": "boundary"
     },
@@ -4846,7 +5146,8 @@
     {
       "formula": "=CHISQ.INV(0,2)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 0.",
       "kind": "boundary"
     },
@@ -4867,7 +5168,8 @@
     {
       "formula": "=CHISQ.INV.RT(1,2)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 1.",
       "kind": "boundary"
     },
@@ -4882,6 +5184,7 @@
       "formula": "=F.DIST(3,2,2)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel documents this argument as required; LibreOffice makes it optional.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4903,6 +5206,7 @@
       "formula": "=F.DIST.RT(3,2)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -4916,7 +5220,8 @@
     {
       "formula": "=F.DIST.RT(0,2,2)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero.",
       "kind": "boundary"
     },
@@ -4950,6 +5255,7 @@
       "formula": "=F.INV(0,2,2)",
       "expected": 0,
       "source": "hand",
+      "oracle-differs": "Excel: F.INV takes probability 0, which gives 0; LibreOffice answers Err:502.",
       "note": "Probability 0.",
       "kind": "boundary"
     },
@@ -4957,7 +5263,8 @@
       "formula": "=F.INV(0.5,2,2)",
       "expected": 1,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "x / (1 + x) = 1/2."
     },
     {
@@ -4984,7 +5291,8 @@
     {
       "formula": "=F.INV.RT(1,2,2)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 1.",
       "kind": "boundary"
     },
@@ -5019,14 +5327,16 @@
     {
       "formula": "=FDIST(0,2,2)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero.",
       "kind": "boundary"
     },
     {
       "formula": "=FDIST(3,2,2)",
       "expected": 0.25,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 / (1 + 3)."
     },
     {
@@ -5052,7 +5362,8 @@
     {
       "formula": "=FINV(1,2,2)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 1.",
       "kind": "boundary"
     },
@@ -5060,7 +5371,8 @@
       "formula": "=FINV(0.25,2,2)",
       "expected": 3,
       "tolerance": 1e-12,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 / (1 + x) = 1/4."
     },
     {
@@ -5074,6 +5386,7 @@
       "formula": "=T.DIST(1,1)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -5101,7 +5414,8 @@
     {
       "formula": "=T.DIST.2T(0,3)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero both tails are everything.",
       "kind": "boundary"
     },
@@ -5128,7 +5442,8 @@
     {
       "formula": "=T.DIST.RT(0,4)",
       "expected": 0.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero.",
       "kind": "boundary"
     },
@@ -5169,7 +5484,8 @@
     {
       "formula": "=T.INV.2T(1,5)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 1.",
       "kind": "boundary"
     },
@@ -5190,7 +5506,8 @@
     {
       "formula": "=TDIST(0,3,1)",
       "expected": 0.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "At zero, one tail.",
       "kind": "boundary"
     },
@@ -5211,13 +5528,15 @@
       "formula": "=TINV(0,1)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "note": "Probability 0.",
       "kind": "error"
     },
     {
       "formula": "=TINV(1,4)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Probability 1.",
       "kind": "boundary"
     },
@@ -5238,7 +5557,8 @@
     {
       "formula": "=BINOM.DIST(10,10,0.5,TRUE)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Every outcome.",
       "kind": "boundary"
     },
@@ -5291,7 +5611,8 @@
     {
       "formula": "=BINOM.INV(6,0.5,0)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Alpha 0.",
       "kind": "boundary"
     },
@@ -5331,7 +5652,8 @@
     {
       "formula": "=BINOMDIST(6,10,0.5,TRUE)",
       "expected": 0.828125,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 - (C(10,7) + C(10,8) + C(10,9) + 1) / 1024."
     },
     {
@@ -5351,14 +5673,16 @@
     {
       "formula": "=CRITBINOM(6,0.5,0)",
       "expected": 0,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Alpha 0.",
       "kind": "boundary"
     },
     {
       "formula": "=CRITBINOM(6,0.5,0.75)",
       "expected": 4,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "P(X <= 3) = 42/64, P(X <= 4) = 57/64."
     },
     {
@@ -5385,6 +5709,7 @@
       "formula": "=NEGBINOMDIST(10,5)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -5398,7 +5723,8 @@
     {
       "formula": "=NEGBINOMDIST(0,3,0.5)",
       "expected": 0.125,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Three successes at once.",
       "kind": "boundary"
     },
@@ -5453,6 +5779,7 @@
       "formula": "=POISSON(2,5)",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel documents this argument as required; LibreOffice makes it optional.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -5481,6 +5808,7 @@
       "formula": "=POISSON.DIST(0,0,TRUE)",
       "expected": 1,
       "source": "hand",
+      "oracle-differs": "Excel: POISSON.DIST takes mean 0, so P(X <= 0) is 1; LibreOffice answers Err:502.",
       "note": "Mean 0.",
       "kind": "boundary"
     },
@@ -5527,14 +5855,16 @@
     {
       "formula": "=CHITEST({1,2},{1,0})",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An expected count of 0.",
       "kind": "error"
     },
     {
       "formula": "=CHITEST({10,10},{10,10})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Observed equals expected.",
       "kind": "boundary"
     },
@@ -5548,6 +5878,7 @@
       "formula": "=CHITEST({1,2},{1,2,3})",
       "expected": "#N/A",
       "source": "hand",
+      "oracle-differs": "Excel: arrays of different sizes are #N/A; LibreOffice answers Err:502.",
       "note": "The arrays differ in size.",
       "kind": "error"
     },
@@ -5561,7 +5892,8 @@
     {
       "formula": "=F.TEST({1,2,3},{4,5,6})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Equal variances.",
       "kind": "boundary"
     },
@@ -5588,14 +5920,16 @@
     {
       "formula": "=FTEST({1,2,3},{4,5,6})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Equal variances.",
       "kind": "boundary"
     },
     {
       "formula": "=FTEST({1,2,3},{2,4,6})",
       "expected": 0.4,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "F = 1/4 on (2, 2) degrees: 2 times x / (1 + x) = 0.4."
     },
     {
@@ -5635,7 +5969,8 @@
     {
       "formula": "=TTEST({1,3},{1,3},2,2)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Equal means: t = 0.",
       "kind": "boundary"
     },
@@ -5688,14 +6023,16 @@
     {
       "formula": "=ZTEST({1},1)",
       "expected": "#DIV/0!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One value has no sample deviation.",
       "kind": "error"
     },
     {
       "formula": "=ZTEST({1,2,3},2)",
       "expected": 0.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "x at the mean.",
       "kind": "boundary"
     },
@@ -5722,7 +6059,8 @@
     {
       "formula": "=FORECAST.ETS(4,{1,2,3},{1,2,3},-1)",
       "expected": "#NUM!",
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "A negative season length.",
       "kind": "error"
     },
@@ -5730,7 +6068,8 @@
       "formula": "=FORECAST.ETS(5,{1,2,3,4},{1,2,3,4})",
       "expected": 5,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An exact line continues.",
       "kind": "boundary"
     },
@@ -5745,6 +6084,7 @@
       "formula": "=FORECAST.ETS.CONFINT(4,{1,2,3})",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel refuses a call with too few arguments (the engine shows #VALUE!); LibreOffice answers Err:511.",
       "note": "Too few arguments: the call does not compile, so it gives #VALUE!.",
       "kind": "arity"
     },
@@ -5759,7 +6099,8 @@
       "formula": "=FORECAST.ETS.CONFINT(5,{1,2,3,4},{1,2,3,4})",
       "expected": 0,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An exact line has no error.",
       "kind": "boundary"
     },
@@ -5767,7 +6108,8 @@
       "formula": "=FORECAST.ETS.CONFINT(10,{2,4,6,8,10,12},{1,2,3,4,5,6},0.9)",
       "expected": 0,
       "tolerance": 1e-9,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "An exact line has no error at any level."
     },
     {
@@ -5794,14 +6136,16 @@
     {
       "formula": "=FORECAST.ETS.SEASONALITY({1,2,3,4,5,6},{1,2,3,4,5,6})",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "A line has no season.",
       "kind": "boundary"
     },
     {
       "formula": "=FORECAST.ETS.SEASONALITY({1,5,9,1,5,9,1,5,9,1,5,9},{1,2,3,4,5,6,7,8,9,10,11,12})",
       "expected": 3,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The pattern 1, 5, 9 repeats."
     },
     {
@@ -5821,6 +6165,7 @@
       "formula": "=FORECAST.ETS.STAT({1,2,3},{1,2,3},9)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: FORECAST.ETS.STAT takes statistic types 1 to 8, so 9 is #NUM!; LibreOffice gives 1.",
       "note": "Statistic 9 does not exist.",
       "kind": "error"
     },
@@ -5834,13 +6179,15 @@
     {
       "formula": "=FORECAST.ETS.STAT({2,4,6,8},{1,2,3,4},8)",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Statistic 8 is the step of the timeline."
     },
     {
       "formula": "=FORECAST.ETS.STAT({2,4,6,8},{0,5,10,15},8)",
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Statistic 8 is the step of the timeline."
     }
   ]

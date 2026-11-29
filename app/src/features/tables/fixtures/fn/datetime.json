@@ -4,37 +4,43 @@
     {
       "formula": "=DATE(2024,14,1)",
       "expected": 45689,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Month 14 of 2024 is February 2025. 1 January 2025 is 45658, and February starts 31 days later."
     },
     {
       "formula": "=EOMONTH(DATE(2011,1,1),1)",
       "expected": 40602,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One month after January 2011 is February, which ends on the 28th, serial 40602."
     },
     {
       "formula": "=EDATE(DATE(2011,1,15),-1)",
       "expected": 40527,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "One month before 15 January 2011 is 15 December 2010."
     },
     {
       "formula": "=EDATE(DATE(2024,1,31),1)",
       "expected": 45351,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The 31st is cut back to the end of a shorter month: 29 February 2024, a leap year."
     },
     {
       "formula": "=EOMONTH(DATE(2024,1,15),-2)",
       "expected": 45260,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two months before January 2024 is November 2023, which ends on the 30th."
     },
     {
       "formula": "=NETWORKDAYS(DATE(2012,10,1),DATE(2013,3,1))",
       "expected": 110,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Counted by walking each day from 1 October 2012 to 1 March 2013 and skipping Saturday and Sunday."
     },
     {
@@ -45,7 +51,8 @@
         "A3": 41295
       },
       "expected": 107,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The same walk, also skipping three holidays that all fall on weekdays."
     },
     {
@@ -57,13 +64,15 @@
     {
       "formula": "=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),7)",
       "expected": 23,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Code 7 makes Friday and Saturday the weekend."
     },
     {
       "formula": "=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),11)",
       "expected": 26,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Code 11 makes Sunday the only weekend day."
     },
     {
@@ -76,12 +85,14 @@
       "formula": "=NETWORKDAYS.INTL(DATE(2006,1,1),DATE(2006,1,31),\"1111111\")",
       "expected": "#VALUE!",
       "source": "hand",
+      "oracle-differs": "Excel: the weekend mask 1111111 is not valid; LibreOffice counts 0 working days.",
       "note": "A mask with every day off leaves no working day, so it is an invalid value."
     },
     {
       "formula": "=WORKDAY(DATE(2008,10,1),151)",
       "expected": 39933,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "151 working days after 1 October 2008, found by walking forward and skipping weekends."
     },
     {
@@ -92,7 +103,8 @@
         "A3": 39834
       },
       "expected": 39938,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The same count with three holidays skipped."
     },
     {
@@ -111,30 +123,35 @@
       "formula": "=WORKDAY.INTL(DATE(2012,1,1),30,0)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: an invalid weekend code is #NUM!; LibreOffice answers #VALUE!.",
       "note": "Code 0 is not a weekend code."
     },
     {
       "formula": "=WORKDAY.INTL(DATE(2012,1,1),90,11)",
       "expected": 41013,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Only Sunday is a day off, found by walking forward 90 working days."
     },
     {
       "formula": "=WORKDAY.INTL(DATE(2012,1,1),-10,\"0000011\")",
       "expected": 40896,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "A mask of Saturday and Sunday behaves like code 1, walking backward."
     },
     {
       "formula": "=DATEDIF(DATE(2001,1,1),DATE(2003,1,1),\"Y\")",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Two full years."
     },
     {
       "formula": "=DATEDIF(DATE(2001,1,1),DATE(2003,1,1),\"D\")",
       "expected": 730,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "365 days in 2001 plus 365 in 2002."
     },
     {
@@ -182,13 +199,15 @@
     {
       "formula": "=WEEKDAY(DATE(2008,2,14))",
       "expected": 5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "14 February 2008 was a Thursday, the fifth day when Sunday is 1."
     },
     {
       "formula": "=WEEKDAY(DATE(2008,2,14),2)",
       "expected": 4,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Thursday is the fourth day when Monday is 1."
     },
     {
@@ -212,19 +231,22 @@
     {
       "formula": "=WEEKNUM(DATE(2012,3,9))",
       "expected": 10,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "1 January 2012 was a Sunday, so weeks start on it: day 69 falls in week 10."
     },
     {
       "formula": "=WEEKNUM(DATE(2012,3,9),2)",
       "expected": 11,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "With Monday weeks, the partial first week counts as week 1, so the date falls in week 11."
     },
     {
       "formula": "=WEEKNUM(DATE(2012,3,9),21)",
       "expected": 10,
       "source": "hand",
+      "oracle-differs": "Excel: WEEKNUM return type 21 is the ISO week, 10 for 2012-03-09; LibreOffice gives 11.",
       "note": "Type 21 is the ISO week."
     },
     {
@@ -249,14 +271,16 @@
       "formula": "=YEARFRAC(DATE(2012,1,1),DATE(2012,7,30))",
       "expected": 0.5805555555555556,
       "tolerance": 1e-09,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Basis 0: 209 days on a 30-day-month year, over 360."
     },
     {
       "formula": "=YEARFRAC(DATE(2012,1,1),DATE(2012,7,30),1)",
       "expected": 0.5765027322404371,
       "tolerance": 1e-09,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Basis 1: 211 actual days over the 366 days of leap year 2012."
     },
     {
@@ -303,13 +327,15 @@
     {
       "formula": "=DAYS360(DATE(1993,1,30),DATE(1993,2,1))",
       "expected": 1,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The 30th to the 1st of the next month is 1 day on a 30-day-month year."
     },
     {
       "formula": "=DAYS360(DATE(2011,1,31),DATE(2011,3,31))",
       "expected": 60,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Both 31sts become the 30th: two months of 30 days."
     },
     {
@@ -351,13 +377,15 @@
     {
       "formula": "=TIME(12,0,0)",
       "expected": 0.5,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Noon is half a day."
     },
     {
       "formula": "=TIME(27,0,0)",
       "expected": 0.125,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Hours wrap around a day: 27 hours is 3 a.m."
     },
     {
@@ -395,25 +423,29 @@
     {
       "formula": "=HOUR(0.75)",
       "expected": 18,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Three quarters of a day is 18:00."
     },
     {
       "formula": "=MINUTE(0.75+37/1440)",
       "expected": 37,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "18:00 plus 37 minutes."
     },
     {
       "formula": "=SECOND(0.25+59/86400)",
       "expected": 59,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "6:00 plus 59 seconds."
     },
     {
       "formula": "=HOUR(45292.999999)",
       "expected": 0,
       "source": "hand",
+      "oracle-differs": "Excel's time parts round to the nearest second, so 0.999999 is hour 0; LibreOffice gives 23.",
       "note": "Less than half a second before midnight rounds to midnight, hour 0."
     },
     {
@@ -445,25 +477,29 @@
     {
       "formula": "=DAYS(DATE(2024,3,1),DATE(2024,2,1))",
       "expected": 29,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "February 2024 has 29 days."
     },
     {
       "formula": "=YEAR(DATE(2024,2,29))",
       "expected": 2024,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Year part."
     },
     {
       "formula": "=MONTH(DATE(2024,2,29))",
       "expected": 2,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Month part."
     },
     {
       "formula": "=DAY(DATE(2024,2,29))",
       "expected": 29,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "Day part."
     },
     {
@@ -482,6 +518,7 @@
       "formula": "=WORKDAY.INTL(1E20,1,\"0111111\")",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel documents #NUM! for this argument; LibreOffice answers Err:502, its invalid-argument code.",
       "note": "A start past 100 million is refused."
     },
     {
@@ -536,13 +573,15 @@
     {
       "formula": "=DATE(9999,12,31)",
       "expected": 2958465,
-      "source": "hand",
+      "source": "calc-oracle",
+      "basis": "hand",
       "note": "The last date, 9999-12-31."
     },
     {
       "formula": "=DATE(9999,12,32)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a date past 9999-12-31 or before day 0 is #NUM!; LibreOffice keeps counting.",
       "note": "Rolling past 9999-12-31 is out of range."
     },
     {
@@ -555,6 +594,7 @@
       "formula": "=HOUR(-0.25)",
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a negative time is #NUM!; LibreOffice wraps it to 18:00.",
       "note": "A negative time is out of range."
     },
     {
@@ -610,6 +650,7 @@
       },
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a date past 9999-12-31 or before day 0 is #NUM!; LibreOffice keeps counting.",
       "note": "Past 9999-12-31, so #NUM!, and without a long day by day walk."
     },
     {
@@ -619,6 +660,7 @@
       },
       "expected": "#NUM!",
       "source": "hand",
+      "oracle-differs": "Excel: a date past 9999-12-31 or before day 0 is #NUM!; LibreOffice keeps counting.",
       "note": "Before serial 0, so #NUM!."
     }
   ]
