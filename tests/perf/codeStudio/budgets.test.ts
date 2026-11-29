@@ -202,6 +202,22 @@ test('a short answer, a hung program and a dead program fail the model gate with
   hung.stop();
 });
 
+test('an answer that comes after the program exits is read, and a later request fails at once', async () => {
+  // The program's exit can be seen before its last output is read. The answer still counts; only the end of the
+  // output ends the program for the benchmark.
+  const fake = join(import.meta.dirname, 'fakeHost.ts');
+  const host = await startHost(process.execPath, [fake, '--answer-after-exit'], 20_000);
+  try {
+    const answer = await host.generate('model.gguf', 1);
+    assert.equal(answer.chars, 3);
+    const started = performance.now();
+    await assert.rejects(host.generate('model.gguf', 1), /The program ended/);
+    assert.ok(performance.now() - started < 10_000, 'the request waited for its timeout');
+  } finally {
+    host.stop();
+  }
+});
+
 test('a browser gate fails with an injected delay, and an advisory gate is named by the environment', () => {
   const env = { OPENNOTE_PERF_INJECT_MS: '500', OPENNOTE_PERF_INJECT_ONLY: 'studio-open,typing-1000,idle-memory' };
   for (const id of ['studio-open', 'typing-1000', 'idle-memory']) {

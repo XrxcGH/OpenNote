@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { heardInOrder, listenFor, pressUntilHeard } from './speech.ts';
+import { heardInOrder, listenFor, pressUntilHeard, waitForSpeech } from './speech.ts';
 
 test('heardInOrder wants each phrase after the one before it', () => {
   assert.equal(heardInOrder('Suggestion: a\nInserted: a', [/Suggestion: a/, /Inserted: a/]), true);
@@ -53,4 +53,50 @@ test('pressUntilHeard stops after its attempts and returns what was said', async
   });
   assert.equal(presses.length, 2);
   assert.equal(log, 'totl selected');
+});
+
+/** A clock whose time passes only when something waits on it. */
+function fakeClock() {
+  let time = 0;
+  const waits: number[] = [];
+  return {
+    waits,
+    now: () => time,
+    wait: async (ms: number) => {
+      waits.push(ms);
+      time += ms;
+    },
+  };
+}
+
+test('waitForSpeech returns as soon as NVDA says a phrase that is not blank', async () => {
+  // Blank phrases are what NVDA logged for each D press on the nightly run that heard nothing: they are not speech.
+  const reads = [[], [''], ['', ''], ['', 'Open Note document']];
+  let at = 0;
+  const clock = fakeClock();
+  const log = await waitForSpeech(async () => reads[Math.min(at++, reads.length - 1)]!, clock, 60_000);
+  assert.deepEqual(log, ['', 'Open Note document']);
+  assert.equal(at, 4);
+  // It polled: three short waits, not one long fixed pause.
+  assert.deepEqual(clock.waits, [250, 250, 250]);
+});
+
+test('waitForSpeech asks NVDA to speak, again while it stays silent', async () => {
+  const clock = fakeClock();
+  let asks = 0;
+  const log = await waitForSpeech(async () => (clock.now() >= 12_000 ? ['main landmark'] : []), clock, 60_000, {
+    ask: async () => void asks++,
+    askEveryMs: 5000,
+  });
+  assert.deepEqual(log, ['main landmark']);
+  assert.equal(asks, 3, 'asked at 0, 5 and 10 seconds');
+});
+
+test('waitForSpeech fails with a clear message when NVDA never speaks', async () => {
+  const clock = fakeClock();
+  await assert.rejects(
+    waitForSpeech(async () => [''], clock, 60_000),
+    /NVDA never spoke: nothing but silence in 60000 ms/,
+  );
+  assert.equal(clock.now(), 60_000);
 });
