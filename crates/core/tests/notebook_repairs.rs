@@ -70,7 +70,10 @@ fn a_damaged_page_comes_back_from_its_history_and_undo_puts_back_what_was_there(
     let (root, page) = saved(&mut real);
     let page_json = page.join("page.json");
     std::fs::write(&page_json, b"{ damaged").unwrap();
-    assert!(has(&problems(&real.core, &root), "page.invalid"));
+    let found = problems(&real.core, &root);
+    assert!(has(&found, "page.invalid"));
+    // One damaged page is one problem, not a second one about the page list (T2-E02-7).
+    assert!(!found.iter().any(|(code, _)| code.starts_with("tree.")), "{found:?}");
 
     let undo = real
         .core
@@ -78,9 +81,31 @@ fn a_damaged_page_comes_back_from_its_history_and_undo_puts_back_what_was_there(
         .unwrap();
     assert!(!has(&problems(&real.core, &root), "page.invalid"));
     assert!(std::fs::read_to_string(&page_json).unwrap().contains("Kept"));
+    assert_eq!(
+        kept_copies(&page),
+        vec![b"{ damaged".to_vec()],
+        "the damaged file is kept beside the page (T2-E02-6)"
+    );
 
     real.core.undo_repair(&root, &undo).unwrap();
     assert_eq!(std::fs::read(&page_json).unwrap(), b"{ damaged");
+}
+
+/// The files kept in the page's `.damaged/` folder before a repair replaced them, oldest first.
+fn kept_copies(page: &Path) -> Vec<Vec<u8>> {
+    let Ok(entries) = std::fs::read_dir(page.join(".damaged")) else {
+        return Vec::new();
+    };
+    let mut names: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    names.sort();
+    names
+        .iter()
+        .inspect(|path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            assert!(name.contains("before-repair"), "a clear name: {name}");
+        })
+        .map(|path| std::fs::read(path).unwrap())
+        .collect()
 }
 
 #[test]
@@ -99,6 +124,7 @@ fn a_damaged_file_comes_back_from_the_newest_backup() {
     };
     let undo = real.core.repair(&root, &repair).unwrap();
     assert_eq!(std::fs::read(&page_json).unwrap(), good);
+    assert_eq!(kept_copies(&page), vec![b"nonsense".to_vec()]);
     real.core.undo_repair(&root, &undo).unwrap();
     assert_eq!(std::fs::read(&page_json).unwrap(), b"nonsense");
 

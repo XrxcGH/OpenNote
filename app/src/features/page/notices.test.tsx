@@ -43,3 +43,16 @@ describe('the notice of a page that cannot open', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('the notice of a page whose notes folder is gone (T2-E02-10)', () => {
+  it('says so and offers to choose a folder', () => {
+    const pick = vi.fn();
+    render(<OpenFailedNotice failure="folderMissing" onPickFolder={pick} note={null} />);
+    const notice = screen.getByRole('alert');
+    expect(notice.textContent).toMatch(/notes folder/);
+    const button = screen.getByRole('button', { name: 'Choose a notes folder' });
+    expectPadded(notice, button);
+    button.click();
+    expect(pick).toHaveBeenCalledOnce();
+  });
+});

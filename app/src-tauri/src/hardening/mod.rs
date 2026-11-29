@@ -75,12 +75,47 @@ pub struct PrivacyFile {
 }
 
 impl PrivacyFile {
-    /// Reads the file. A missing or damaged file reads as the defaults: no consent and online.
+    /// Reads the file. A missing file reads as the defaults: no consent and online. A damaged one reads as
+    /// [`PrivacyFile::fail_closed`].
     pub fn read(path: &std::path::Path) -> PrivacyFile {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        Self::load(path).0
+    }
+
+    /// The choices when the file can't be trusted: no consent, and Work offline on. A damaged file must never
+    /// turn Work offline off by itself (walk 12, T1-E01-2).
+    pub fn fail_closed() -> PrivacyFile {
+        PrivacyFile {
+            work_offline: true,
+            ..PrivacyFile::default()
+        }
+    }
+
+    /// Reads the file, and says whether it was there but couldn't be read.
+    fn load(path: &std::path::Path) -> (PrivacyFile, bool) {
+        match std::fs::read_to_string(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (PrivacyFile::default(), false),
+            Ok(text) => match serde_json::from_str(&text) {
+                Ok(privacy) => (privacy, false),
+                Err(_) => (PrivacyFile::fail_closed(), true),
+            },
+            Err(_) => (PrivacyFile::fail_closed(), true),
+        }
+    }
+}
+
+/// Keeps a damaged privacy file as `privacy.json.damaged`, then saves the safe choices in its place, so the
+/// next start reads them and doesn't warn again.
+fn replace_damaged(file: &std::path::Path, privacy: &PrivacyFile) {
+    let mut kept = file.as_os_str().to_owned();
+    kept.push(".damaged");
+    if let Err(error) = std::fs::copy(file, &kept) {
+        ::log::warn!("Couldn't keep the damaged privacy choices: {error}");
+    }
+    let saved = serde_json::to_vec_pretty(privacy)
+        .map_err(std::io::Error::other)
+        .and_then(|json| write_atomic(file, &json));
+    if let Err(error) = saved {
+        ::log::warn!("Couldn't save the privacy choices after a damaged file: {error}");
     }
 }
 
@@ -96,6 +131,8 @@ pub struct Hardening {
     pub(crate) store: CrashStore,
     pub(crate) scrubber: Mutex<Scrubber>,
     privacy: Mutex<PrivacyFile>,
+    /// The privacy file was damaged at start, so the choices were reset with Work offline on.
+    privacy_reset: bool,
     session: SessionLog,
     start: StartReport,
     /// The feedback file that was built last, kept until it is saved or replaced.
@@ -119,7 +156,11 @@ impl Hardening {
     /// Reads the privacy choices and records that a session began, without installing any hook.
     fn open(paths: &Paths) -> Hardening {
         let file = paths.local.join(PRIVACY_FILE);
-        let privacy = PrivacyFile::read(&file);
+        let (privacy, reset) = PrivacyFile::load(&file);
+        if reset {
+            ::log::warn!("The privacy choices were damaged, so OpenNote starts with Work offline on.");
+            replace_damaged(&file, &privacy);
+        }
         set_offline(privacy.work_offline);
         let session = SessionLog::new(&paths.local);
         let start = session.begin(now_unix());
@@ -128,6 +169,7 @@ impl Hardening {
             store: CrashStore::new(paths.local.join("crashes")),
             scrubber: Mutex::new(Scrubber::detect()),
             privacy: Mutex::new(privacy),
+            privacy_reset: reset,
             session,
             start,
             review: Mutex::new(None),
@@ -149,6 +191,11 @@ impl Hardening {
         let json = serde_json::to_vec_pretty(&*privacy).map_err(std::io::Error::other)?;
         write_atomic(&self.file, &json)?;
         Ok(privacy.clone())
+    }
+
+    /// Whether the privacy file was damaged at start, so the choices were reset with Work offline on.
+    pub(crate) fn privacy_reset(&self) -> bool {
+        self.privacy_reset
     }
 
     pub(crate) fn consent(&self) -> Consent {
