@@ -8,8 +8,10 @@ import type { BlockId, Edit, ImportedAsset, NewBlock } from '../../../services/p
 import { t } from '../../../strings/t';
 import { announce, showToast } from '../../../ui';
 import { assetTable } from '../images/assets';
+import { FREEFORM_MAX_WIDTH } from '../images/geometry';
 import { defaultPlacement, fileItems, imageFiles, insertImages, progressFor, showInserted } from '../images/insert';
 import type { Placement } from '../images/insert';
+import { FreeStack, remPx } from '../layout/freeSpot';
 import type { MountedPage } from '../mount';
 import { pageSelection, selectOnPage } from '../seams/selectionStore';
 
@@ -25,11 +27,24 @@ function native(): PageExtrasClient | null {
   }
 }
 
-/** The edits that add attached assets as blocks: after `place.block` in flow, stacked from a point otherwise. */
+/**
+ * The space a file card takes before it shows: its badge, name, size, and Open button, which grow with the text
+ * size and the name.
+ */
+export function cardFootprint(name: string): { w: number; h: number } {
+  const rem = remPx();
+  return { w: Math.min(FREEFORM_MAX_WIDTH, Math.max(20, 10 + name.length * 0.6) * rem), h: 6 * rem };
+}
+
+/**
+ * The edits that add attached assets as blocks: after `place.block` in flow, stacked from a point otherwise. With
+ * `stack`, a point the app chose moves each card below any block it would cover (walk 13 T2-E02-11).
+ */
 export function attachmentEdits(
   assets: readonly ImportedAsset[],
   place: Placement,
   display: 'icon' | 'preview' = 'icon',
+  stack?: FreeStack,
 ): { edits: Edit[]; blocks: BlockId[] } {
   const edits: Edit[] = [];
   const blocks: BlockId[] = [];
@@ -37,6 +52,8 @@ export function attachmentEdits(
   let y = place.kind === 'point' ? place.y : 0;
   for (const asset of assets) {
     const id = newId();
+    const footprint = cardFootprint(asset.asset.name ?? '');
+    if (place.kind === 'point' && place.free && stack) y = stack.place(place.x, y, footprint);
     const block: NewBlock = {
       id,
       type: 'file',
@@ -47,7 +64,7 @@ export function attachmentEdits(
     edits.push(after ? { edit: 'insertBlock', block, after } : { edit: 'insertBlock', block });
     blocks.push(id);
     if (place.kind === 'after') after = id;
-    y += 72 + KEEP_BELOW;
+    y += (stack ? footprint.h : 72) + KEEP_BELOW;
   }
   return { edits, blocks };
 }
@@ -89,7 +106,7 @@ export async function attachFiles(
   if (imported.length === 0) return [];
   const table = assetTable(mounted.page);
   imported.forEach((asset) => table.add(asset.id, asset.asset));
-  const { edits, blocks } = attachmentEdits(imported, place);
+  const { edits, blocks } = attachmentEdits(imported, place, 'icon', new FreeStack(mounted));
   const ack = await mounted.sync.send({ edits });
   showInserted(mounted, edits, ack.orderKeys);
   selectOnPage({ blocks: blocks.slice(0, 1), strokes: [] });
