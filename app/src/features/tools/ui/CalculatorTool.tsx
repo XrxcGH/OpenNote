@@ -145,6 +145,11 @@ function tabLabel(mode: Mode): string {
   return t(`mathTools.calc.tabs.${mode}`);
 }
 
+/** A comma between digits outside any brackets, such as 2,5: a decimal comma, which the calculator does not read. */
+function hasDecimalComma(source: string): boolean {
+  return !/[()]/.test(source) && /\d,\d/.test(source);
+}
+
 export function CalculatorTool() {
   const modes = calculatorModes();
   // The last mode used comes back, in this window and in a popped-out one.
@@ -303,7 +308,9 @@ function useScientific(basic: boolean) {
       setProblem('');
     } else {
       setAnswer(null);
-      setProblem(t('smart.tools.calculator.convertFailed'));
+      setProblem(
+        t(hasDecimalComma(source) ? 'smart.tools.calculator.decimalComma' : 'smart.tools.calculator.convertFailed'),
+      );
     }
     return true;
   };
@@ -319,7 +326,14 @@ function useScientific(basic: boolean) {
     if (!done.result.ok) {
       // The earlier answer goes, so Copy answer and Insert answer never offer text the result no longer shows.
       setAnswer(null);
-      return setProblem(t(`smart.tools.calculator.errors.${done.result.error.code}`));
+      const { code } = done.result.error;
+      return setProblem(
+        t(
+          code === 'unexpected-token' && hasDecimalComma(source)
+            ? 'smart.tools.calculator.decimalComma'
+            : `smart.tools.calculator.errors.${code}`,
+        ),
+      );
     }
     const { value } = done.result;
     keep(done.session);
