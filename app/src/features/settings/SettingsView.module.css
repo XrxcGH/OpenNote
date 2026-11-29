@@ -104,6 +104,11 @@
     min-inline-size: 0;
   }
 
+  /* A text box is never shorter than a pointer target, so a pen or a finger can hit it (walk 12, T1-E03-4). */
+  .main :is(select, input:not([type='checkbox'], [type='radio'], [type='range']), textarea) {
+    min-block-size: var(--target-size);
+  }
+
   .main > * + * {
     margin-block-start: var(--space-6);
   }
