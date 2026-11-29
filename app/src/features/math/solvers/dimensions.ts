@@ -3,7 +3,7 @@
 // length, or a power with units. Units come from the calculator's unit engine. The electrical units, force,
 // frequency, and amount of substance are added here, and in this checker C is the coulomb and F the farad.
 import { mathConstant, type Node } from '../../../core/expr';
-import { calculatorUnits } from '../../tools';
+import { calculatorUnits } from '../../tools/flags';
 import { SolverError, compile, isConstant, read } from './expr';
 import { step, type Step } from './steps';
 

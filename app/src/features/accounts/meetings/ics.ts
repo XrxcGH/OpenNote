@@ -2,7 +2,7 @@
 // events and expands the daily and weekly repeats in a window of dates; this adds what a meeting note needs and that
 // reader leaves out: the description, who is invited, and the link.
 
-import { dateIn, icsToItems, parseIcs, toInstant } from '../../tools';
+import { dateIn, icsToItems, parseIcs, toInstant } from '../../tools/flags';
 import type { IcsComponent, IcsTime } from '../../tools';
 import { agendaText } from './text';
 import type { MeetingEvent } from './types';

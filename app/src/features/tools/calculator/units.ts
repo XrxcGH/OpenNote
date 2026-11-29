@@ -2,8 +2,8 @@
 // thermochemical calorie, and "kB" is 1000 bytes while "KiB" is 1024. Temperature converts a reading, not a
 // difference, so converting 10 °C to kelvin gives 283.15 and not 10.
 
-import { snap } from '../../../core/expr';
-import { MAX_LENGTH } from './dialect';
+import { snap } from '../../../core/expr/numeric';
+import { MAX_LENGTH } from './limits';
 import { TEMPERATURE_ROWS, UNIT_ROWS, type UnitCategory } from './unitData';
 
 export type { UnitCategory } from './unitData';
@@ -47,40 +47,54 @@ function plurals(name: string): string[] {
   return [name, name.includes(' per ') ? name.replace(' per ', 's per ') : `${name}s`];
 }
 
-const DEFS: UnitDef[] = [];
-const EXACT = new Map<string, UnitDef>();
-const LOWER = new Map<string, UnitDef | null>();
+interface UnitIndex {
+  defs: UnitDef[];
+  exact: Map<string, UnitDef>;
+  lower: Map<string, UnitDef | null>;
+}
 
-function register(def: UnitDef, names: readonly string[]): void {
-  DEFS.push(def);
-  const all = [def.id, ...names.flatMap(plurals)];
-  for (const name of all) {
-    if (!EXACT.has(name)) EXACT.set(name, def);
-    const key = name.toLowerCase();
-    const seen = LOWER.get(key);
-    LOWER.set(key, seen === undefined || seen === def ? def : null);
+// The index is built on the first lookup, not when the module loads, so a module that only passes the unit system
+// on (features/tools/flags.ts, at start-up) runs nothing of it.
+let built: UnitIndex | null = null;
+
+function unitIndex(): UnitIndex {
+  if (built) return built;
+  const index: UnitIndex = { defs: [], exact: new Map(), lower: new Map() };
+  const register = (def: UnitDef, names: readonly string[]): void => {
+    index.defs.push(def);
+    const all = [def.id, ...names.flatMap(plurals)];
+    for (const name of all) {
+      if (!index.exact.has(name)) index.exact.set(name, def);
+      const key = name.toLowerCase();
+      const seen = index.lower.get(key);
+      index.lower.set(key, seen === undefined || seen === def ? def : null);
+    }
+  };
+  for (const [category, rows] of Object.entries(UNIT_ROWS)) {
+    for (const [id, factor, ...names] of rows) register({ id, category: category as UnitCategory, factor }, names);
   }
+  for (const [id, ...names] of TEMPERATURE_ROWS) register({ id, category: 'temperature', factor: 1 }, names);
+  built = index;
+  return index;
 }
-
-for (const [category, rows] of Object.entries(UNIT_ROWS)) {
-  for (const [id, factor, ...names] of rows) register({ id, category: category as UnitCategory, factor }, names);
-}
-for (const [id, ...names] of TEMPERATURE_ROWS) register({ id, category: 'temperature', factor: 1 }, names);
 
 /** The unit for a symbol or name, such as "km", "Kilometers", or "°F". Returns null if unknown or ambiguous. */
 export function findUnit(text: string): UnitDef | null {
   const name = text.trim().replace(/\s+/g, ' ');
-  return EXACT.get(name) ?? LOWER.get(name.toLowerCase()) ?? null;
+  const { exact, lower } = unitIndex();
+  return exact.get(name) ?? lower.get(name.toLowerCase()) ?? null;
 }
 
 /** The unit for a name written exactly as the unit's symbol or one of its names, with the same case. */
 export function findUnitAsWritten(text: string): UnitDef | null {
-  return EXACT.get(text.trim().replace(/\s+/g, ' ')) ?? null;
+  return unitIndex().exact.get(text.trim().replace(/\s+/g, ' ')) ?? null;
 }
 
 /** The symbols in a category, smallest to largest where that makes sense. */
 export function unitsIn(category: UnitCategory): string[] {
-  return DEFS.filter((d) => d.category === category).map((d) => d.id);
+  return unitIndex()
+    .defs.filter((d) => d.category === category)
+    .map((d) => d.id);
 }
 
 // Temperatures convert through degrees from the freezing point of water, in Celsius-size degrees. Every offset is

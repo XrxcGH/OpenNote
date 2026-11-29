@@ -1,6 +1,6 @@
 // The person's own tasks in Upcoming, as the sync sees them: the items that are not read from a page, not from a calendar
 // file or a course, not repeating, and not events. Those are the ones the person adds and ticks off themselves.
-import { readUpcoming, updateUpcomingItems } from '../../tools';
+import { readUpcoming, updateUpcomingItems } from '../../tools/flags';
 import type { Due, UpcomingItem } from '../../tools';
 import type { LocalTask, LocalTasks } from './types';
 

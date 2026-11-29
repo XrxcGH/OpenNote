@@ -11,12 +11,9 @@ import {
   type Dialect,
   type FunctionTable,
 } from '../../../core/expr';
+import { MAX_DEPTH, MAX_LENGTH } from './limits';
 
-/** The longest expression, in characters. */
-export const MAX_LENGTH = 2000;
-
-/** How many nested groups, signs, and powers an expression can have. */
-export const MAX_DEPTH = 100;
+export { MAX_DEPTH, MAX_LENGTH };
 
 /** The strict function table: angle modes, exact familiar angles, and errors outside a function's domain. */
 export const TABLE: FunctionTable = standardFunctions('strict');

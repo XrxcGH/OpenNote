@@ -5,7 +5,7 @@ import '../text';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ToolSpec } from '../kit/spec';
 import { MECHDYN_TOOLS, MECHDYN_TOOL_IDS as IDS } from '../meta';
-import { followTab, restoreStamp, saveTab, savedTab } from '../open';
+import { followTab, restoreStamp, saveTab, savedTab } from '../window';
 import { SPECS } from '../specs';
 import { ToolPanel, say } from './ToolPanel';
 import styles from './mechdyn.module.css';

@@ -10,7 +10,8 @@ import { firstTexts, pinUnits, runTool } from '../kit/read';
 import { shownFields, type Field, type ToolSpec } from '../kit/spec';
 import type { SolidsError } from '../kit/types';
 import { unitOf, type System } from '../kit/units';
-import { CALC_EVENT, calcFallback, followRestore, type KitCalcRequest } from '../open';
+import { CALC_EVENT, type KitCalcRequest } from '../calcEvent';
+import { calcFallback, followRestore } from '../window';
 import {
   answerLatex,
   answerText,

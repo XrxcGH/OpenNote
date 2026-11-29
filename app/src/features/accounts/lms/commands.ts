@@ -9,7 +9,7 @@ import { announce, showToast } from '../../../ui';
 import { navigate } from '../../../app/location';
 import { shownMounted } from '../../page';
 import { renderShownPage } from '../../pages';
-import { setSourceItems } from '../../tools';
+import { setSourceItems } from '../../tools/flags';
 import { accountsHost } from '../host';
 import { services } from '../notebook';
 import { attempt, isConnected } from '../run';

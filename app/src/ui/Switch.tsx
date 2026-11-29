@@ -6,6 +6,7 @@
 // with 'aria' stays focusable and explains itself through describedBy.
 
 import type { ReactNode } from 'react';
+import buttonStyles from './Button.module.css';
 import styles from './Switch.module.css';
 
 export interface SwitchProps {
@@ -25,7 +26,7 @@ export function Switch(props: SwitchProps) {
     <button
       type="button"
       role="switch"
-      className={children ? styles.iconSwitch : styles.labeled}
+      className={children ? `${styles.iconSwitch} ${buttonStyles.iconButton}` : styles.labeled}
       aria-checked={checked}
       aria-label={label}
       aria-describedby={describedBy}

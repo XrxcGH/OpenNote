@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { failures, groups, measure, summary, unmatchedKeys } from './check-bundle.ts';
+import { failures, groups, measure, summary, tightest, unmatchedKeys } from './check-bundle.ts';
 import type { Budget, Manifest } from './check-bundle.ts';
 
 const MANIFEST: Manifest = {
@@ -91,6 +91,15 @@ describe('check-bundle', () => {
     const before = [{ name: 'start-up JavaScript', files: [], limitKb: 125, bytes: 1024 }];
     expect(summary(now, before)).toContain('| start-up JavaScript | 2.0 | 125 | +1.0 |');
     expect(summary(now, null)).toContain('no baseline');
+  });
+
+  it('lists the groups under 1 KB below their limits, tightest first, and not the ones over', () => {
+    const group = (name: string, bytes: number) => ({ name, files: [], limitKb: 10, bytes });
+    const measured = [group('roomy', 8000), group('close', 10_000), group('closest', 10_230), group('over', 10_300)];
+    expect(tightest(measured)).toEqual([
+      'closest has 10 bytes left under its limit.',
+      'close has 240 bytes left under its limit.',
+    ]);
   });
 });
 
