@@ -7,14 +7,36 @@ const dates = new Intl.DateTimeFormat(LOCALE, { month: 'short', day: 'numeric', 
 const times = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' });
 const numbers = new Intl.NumberFormat(LOCALE);
 
-/** "Sep 30, 2026", in the local time zone. */
-export function formatDate(iso: string): string {
-  return dates.format(new Date(iso));
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
+
+function cached(
+  cache: Map<string, Intl.DateTimeFormat>,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  let format = cache.get(locale);
+  if (!format) {
+    try {
+      format = new Intl.DateTimeFormat(locale, options);
+    } catch {
+      format = new Intl.DateTimeFormat(LOCALE, options);
+    }
+    cache.set(locale, format);
+  }
+  return format;
 }
 
-/** "2:05 PM", in the local time zone. */
-export function formatTime(iso: string): string {
-  return times.format(new Date(iso));
+/** "Sep 30, 2026", in the local time zone. Pass a locale to write the date as that language does. */
+export function formatDate(iso: string, locale?: string): string {
+  if (!locale || locale === LOCALE) return dates.format(new Date(iso));
+  return cached(dateFormats, locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
+}
+
+/** "2:05 PM", in the local time zone. Pass a locale to write the time as that language does. */
+export function formatTime(iso: string, locale?: string): string {
+  if (!locale || locale === LOCALE) return times.format(new Date(iso));
+  return cached(timeFormats, locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
 
 /** "1,000". */

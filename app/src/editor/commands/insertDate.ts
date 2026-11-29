@@ -1,5 +1,6 @@
 // Date and time (ARCHITECTURE.md section 18.3; owner: WP4). Alt+Shift+D, T, and F type the date ("Sep 30, 2026"),
 // the time ("2:05 PM"), or both. They use Phase 2's formatters and type plain text in the current marks.
+import { currentLocale } from '../../state/language';
 import { formatDate, formatTime } from '../../strings/format';
 import { fromChange } from './command';
 import type { Command } from './command';
@@ -9,9 +10,11 @@ export type DateTimeKind = 'date' | 'time' | 'dateTime';
 /** The text a kind inserts for the moment `now`. */
 export function dateTimeText(kind: DateTimeKind, now: Date = new Date()): string {
   const iso = now.toISOString();
-  if (kind === 'date') return formatDate(iso);
-  if (kind === 'time') return formatTime(iso);
-  return `${formatDate(iso)} ${formatTime(iso)}`;
+  // The app language decides the style: "29 Nov 2026" in English (United Kingdom), "29 nov. 2026" in French.
+  const locale = currentLocale();
+  if (kind === 'date') return formatDate(iso, locale);
+  if (kind === 'time') return formatTime(iso, locale);
+  return `${formatDate(iso, locale)} ${formatTime(iso, locale)}`;
 }
 
 export function insertDateTime(kind: DateTimeKind, now: Date = new Date()): Command {
