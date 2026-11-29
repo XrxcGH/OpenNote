@@ -115,6 +115,9 @@ impl Verifier<'_> {
             }
         }
         let mut found = Vec::new();
+        // Page folders whose page.json doesn't read. That is reported once, as page.invalid, so the page list
+        // still counts the folder as there (walk 12, T2-E02-7).
+        let mut unreadable = Vec::new();
         for entry in self.list(dir).into_iter().filter(|e| e.is_dir) {
             let page_dir = dir.join(&entry.name);
             if !self
@@ -129,10 +132,12 @@ impl Verifier<'_> {
                 if listed {
                     self.live.push(page_dir);
                 }
+            } else {
+                unreadable.push(entry.name);
             }
         }
         if let (Some(file), true) = (&file, listed) {
-            self.page_list(dir, file, &found);
+            self.page_list(dir, file, &found, &unreadable);
         }
     }
 
@@ -150,13 +155,15 @@ impl Verifier<'_> {
     }
 
     /// Every entry has its folder, no entry is still moving, and every page folder has an entry.
-    fn page_list(&mut self, dir: &Path, file: &SectionFile, found: &[PageId]) {
+    /// A folder in `unreadable` is there, with a `page.json` already reported as damaged.
+    fn page_list(&mut self, dir: &Path, file: &SectionFile, found: &[PageId], unreadable: &[String]) {
         for entry in &file.pages {
             if entry.moving.is_some() {
                 self.problem(dir, "tree.pendingMove", entry.id.to_string());
             }
-            if !found.contains(&entry.id) {
-                self.problem(dir, "tree.entryWithoutFolder", entry.id.to_string());
+            let id = entry.id.to_string();
+            if !found.contains(&entry.id) && !unreadable.contains(&id) {
+                self.problem(dir, "tree.entryWithoutFolder", id);
             }
         }
         for id in found.iter().filter(|id| !file.pages.iter().any(|e| e.id == **id)) {

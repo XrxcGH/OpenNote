@@ -70,7 +70,10 @@ fn a_damaged_page_comes_back_from_its_history_and_undo_puts_back_what_was_there(
     let (root, page) = saved(&mut real);
     let page_json = page.join("page.json");
     std::fs::write(&page_json, b"{ damaged").unwrap();
-    assert!(has(&problems(&real.core, &root), "page.invalid"));
+    let found = problems(&real.core, &root);
+    assert!(has(&found, "page.invalid"));
+    // One damaged page is one problem, not a second one about the page list (T2-E02-7).
+    assert!(!found.iter().any(|(code, _)| code.starts_with("tree.")), "{found:?}");
 
     let undo = real
         .core
