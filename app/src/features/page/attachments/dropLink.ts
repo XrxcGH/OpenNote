@@ -1,6 +1,8 @@
 // Links dropped from a browser: dragging a link or an address from a browser onto a page
 // makes a link, with the link's own text when the browser sent it. Files go through attach.ts.
 
+import { parseHtml } from '../paste/dom';
+
 export interface DroppedLink {
   href: string;
   title: string;
@@ -11,7 +13,7 @@ const BARE = /^https?:\/\/[^\s<>"]+$/i;
 /** The text of a lone anchor in dragged HTML, or null when the HTML is anything else. */
 function anchorText(html: string | null): { href: string; text: string } | null {
   if (!html) return null;
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = parseHtml(html);
   const anchors = doc.querySelectorAll('a[href]');
   if (anchors.length !== 1) return null;
   const anchor = anchors[0] as HTMLAnchorElement;
