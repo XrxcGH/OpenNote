@@ -49,6 +49,10 @@ Choose Check notebook in a notebook's menu, in the command palette, or in Settin
 
 When a page you open is damaged, it offers Put back the last saved version. It sets the damaged file aside and writes the newest version from the page history. A page written by a newer OpenNote is left unchanged and says so. If a page can't save, for example because its file is read-only, a notice on the page says why and how to fix it. Fix the cause, then choose Retry. If another app changes a page file while it is open, OpenNote offers to reload it. If you also have unsaved edits, your edits stay. The other version is kept as a conflict copy.
 
+Before a repair writes over a damaged file, OpenNote keeps a copy of it in the page's `.damaged` folder.
+
+If the notes folder is gone, for example on a removed drive, a page says so and offers to choose a folder. An image, attachment, or recording whose file is missing shows File missing and its file name.
+
 Each repair has Undo in the same window, until you close OpenNote. If OpenNote closed unexpectedly, the next start shows a short note with a Check notebook button.
 
 ## Lock an entry

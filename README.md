@@ -24,11 +24,12 @@ OpenNote is in beta testing on Windows, with first builds for macOS and Linux. T
 
 Phases 0 to 4 of the [development plan](docs/DEVELOPMENT.md#5-phases) merged into `main` first. Phases 5 to 14 were built on branch `beta`. The beta-testing branch has now been promoted into `main` as 0.1.0-beta.12, with the Beta 9 to 12 programs (Word-level text, Excel-level tables, and the Code studio). Work from here goes to `beta` first.
 
-Agents have walked the real app eleven times and fixed about 190 bugs. A walk shows that a feature starts and works the way an agent can drive it. It does not show how the app feels in a person's hands. Nobody has used most of it by hand yet. Still open are the owner-only items: the update signing key, code signing, and the hand test of pen and touch. Recent fix batches from the walks:
+Agents have walked the real app twelve times and fixed about 230 bugs. A walk shows that a feature starts and works the way an agent can drive it. It does not show how the app feels in a person's hands. Nobody has used most of it by hand yet. Still open are the owner-only items: the update signing key, code signing, and the hand test of pen and touch. Recent fix batches from the walks:
 
 - The eighth walk's fix batch fixes paragraph undo, new tables, and formula cell clicks. It adds JavaScript timers and `console.table`, and fixes silence trimming, the Pyodide pack, per-profile sync keys, and layout bugs.
 - The ninth walk's fix batch adds ink rotate and ink copy and paste, a way to put back a damaged page, a notice when a page can't save, and tabs that come back at start. It also fixes outside edits being overwritten, Code studio completion, Excel export of dates, and narrow layouts.
 - The tenth walk's fix batch keeps outside edits to an open page, adds Retry to the save notice and a pack download prompt in the console, and fixes menu placement, sheet column alignment, unfinished brackets in the math checker, and Settings at 200% text.
+- The twelfth walk's fix batch keeps a copy of a damaged file before a repair, says when the notes folder is gone and offers to choose one, says why a backup failed, and shows File missing on image, attachment, and audio blocks. It also lets a zoomed page pan sideways, adds Draw tab tooltips, keeps Work offline on when its settings file is damaged, and fixes the window menu, search result rows, and narrow layouts.
 
 Beta 8 is beta 7 plus these changes:
 
