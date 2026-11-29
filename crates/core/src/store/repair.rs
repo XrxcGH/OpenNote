@@ -16,8 +16,10 @@ use crate::seams::Codec;
 use crate::store::backup::scheduled::newest_backup_set;
 use crate::store::fs::Fs;
 use crate::store::history::{list_versions, snapshot_bytes};
-use crate::store::layout::NotebookLayout;
+use crate::store::layout::{file_time, NotebookLayout, DAMAGED_DIR};
+use crate::store::lock::ensure_dir_all;
 use crate::store::PageFiles;
+use crate::time::Timestamp;
 
 /// The largest file a repair reads or keeps for Undo.
 const MAX_FILE: u64 = 512 * 1024 * 1024;
@@ -136,22 +138,57 @@ pub fn undo(fs: &dyn Fs, root: &Path, undo: &RepairUndo) -> Result<(), CoreError
     Ok(())
 }
 
-/// Runs a repair that writes `page.json` or another stored file, while the notebook is closed.
+/// Keeps a copy of the file a repair is about to replace in `.damaged/` beside it, as opening a damaged page
+/// does, so nothing is lost even after Undo is gone (T2-E02-6). The name starts with the time, so the 90-day
+/// clean-up still finds it, and says why it is there: `20261129T101500Z-page.before-repair.json`.
+pub fn keep_before_repair(fs: &dyn Fs, root: &Path, path: &Path, now: Timestamp) -> Result<(), CoreError> {
+    inside(root, path)?;
+    let Some(bytes) = current(fs, path)? else {
+        return Ok(());
+    };
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return Ok(());
+    };
+    let name = name.to_string_lossy();
+    let (stem, ext) = name
+        .rsplit_once('.')
+        .map_or((name.as_ref(), String::new()), |(stem, ext)| (stem, format!(".{ext}")));
+    let damaged = dir.join(DAMAGED_DIR);
+    ensure_dir_all(fs, &damaged)?;
+    let time = file_time(now);
+    for n in 1u32..1000 {
+        let suffix = if n == 1 { String::new() } else { format!("-{n}") };
+        let target = damaged.join(format!("{time}-{stem}.before-repair{suffix}{ext}"));
+        match fs.create_durable(&target, &bytes) {
+            Ok(_) => return Ok(()),
+            Err(err) if err.kind == FsErrorKind::AlreadyExists => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Err(CoreError::NotFound("a free name in .damaged".into()))
+}
+
+/// Runs a repair that writes `page.json` or another stored file, while the notebook is closed. The file it
+/// replaces is kept in `.damaged/` first.
 pub fn apply_closed(
     fs: &dyn Fs,
     codec: &dyn Codec,
     limits: &Limits,
     root: &Path,
     repair: &Repair,
+    now: Timestamp,
 ) -> Result<RepairUndo, CoreError> {
     match repair {
         Repair::PageFromHistory { page } => {
             inside(root, page)?;
             let bytes = page_json_from_history(fs, codec, page, limits)?;
-            replace(fs, root, &NotebookLayout::page_json(page), &bytes)
+            let path = NotebookLayout::page_json(page);
+            keep_before_repair(fs, root, &path, now)?;
+            replace(fs, root, &path, &bytes)
         }
         Repair::FromBackup { file, backups } => {
             let bytes = file_from_backup(fs, root, backups, file)?;
+            keep_before_repair(fs, root, file, now)?;
             replace(fs, root, file, &bytes)
         }
         Repair::PageMd { .. } => Err(CoreError::NotFound("a repair that needs the notebook closed".into())),
