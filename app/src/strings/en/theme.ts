@@ -54,7 +54,7 @@ export const theme = {
     },
     textSize: {
       label: 'Text size',
-      help: 'Scales everything. Ctrl+= and Ctrl+- change it from anywhere, and Ctrl+0 resets it.',
+      help: 'Scales everything. Ctrl+= and Ctrl+- change it when the cursor is not in page text, and Ctrl+0 resets it.',
       option: '{size}%',
     },
     interfaceSize: {
