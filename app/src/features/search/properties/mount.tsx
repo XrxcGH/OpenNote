@@ -3,7 +3,7 @@
 import { createRoot } from 'react-dom/client';
 import type { MountedPage } from '../../page';
 import { PropertiesBar } from './PropertiesBar';
-import { CHIP_INSET, chipLimit } from './placement';
+import { CHIP_INSET, NARROW_AREA, chipLimit } from './placement';
 import styles from './properties.module.css';
 
 let measure: CanvasRenderingContext2D | null | undefined;
@@ -40,9 +40,16 @@ export function mountProperties(mounted: MountedPage): () => void {
       windowWidth: window.innerWidth,
       chip: chipWidth,
     });
-    const top = Math.max(rect.top, 0) + 8;
+    // On a narrow page area the chip sits in the page's own first band and scrolls away with it, so it never
+    // covers content that scrolls up under a fixed chip (walk 12, VB-2, T3-E07-2).
+    const narrow = viewport.clientWidth < NARROW_AREA;
+    const areaTop = Math.max(rect.top, 0);
+    const top = areaTop + 8 - (narrow ? viewport.scrollTop : 0);
     host.style.insetBlockStart = `${top}px`;
     host.style.setProperty('--host-top', `${top}px`);
+    // The part that has scrolled above the page area is not painted over the bar above it.
+    host.style.clipPath = narrow && top < areaTop ? `inset(${areaTop - top}px 0 0 0)` : '';
+    host.style.visibility = narrow && top + host.offsetHeight <= areaTop ? 'hidden' : '';
     const inset = window.innerWidth - right + CHIP_INSET;
     host.style.insetInlineEnd = `${inset}px`;
     // Never wider than the page area, so the chip and its panel stay inside it however narrow the page gets.
@@ -53,7 +60,10 @@ export function mountProperties(mounted: MountedPage): () => void {
     const box = host.querySelector('button')?.getBoundingClientRect();
     const title = viewport.querySelector('[data-page-title]');
     const crowded =
-      chipWidth > 0 && !!box && !!title && title.getBoundingClientRect().left + longestWord(title) > box.left - 4;
+      chipWidth > 0 &&
+      !!box &&
+      !!title &&
+      (narrow || title.getBoundingClientRect().left + longestWord(title) > box.left - 4);
     viewport.style.setProperty('--page-chip-room', `${chipWidth && !crowded ? Math.ceil(chipWidth) + 24 : 0}px`);
     viewport.style.setProperty('--page-chip-drop', `${box && crowded ? Math.ceil(box.height) + 16 : 0}px`);
   };
@@ -71,6 +81,7 @@ export function mountProperties(mounted: MountedPage): () => void {
   observer?.observe(viewport);
   observer?.observe(host);
   window.addEventListener('resize', placeLater);
+  viewport.addEventListener('scroll', placeLater, { passive: true });
   // A longer word typed into the title can reach the chip.
   const onInput = (event: Event) => {
     if (event.target instanceof Element && event.target.closest('[data-page-title]')) placeLater();
@@ -85,6 +96,7 @@ export function mountProperties(mounted: MountedPage): () => void {
   root.render(<PropertiesBar page={mounted.page} sync={mounted.sync} />);
   return () => {
     window.removeEventListener('resize', placeLater);
+    viewport.removeEventListener('scroll', placeLater);
     viewport.removeEventListener('input', onInput);
     cancelAnimationFrame(frame);
     observer?.disconnect();

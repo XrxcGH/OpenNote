@@ -12,6 +12,9 @@ export interface ChipArea {
   chip: number;
 }
 
+/** A page area narrower than this (css px) gives the chip a line of its own at the top of the page, which scrolls with it. */
+export const NARROW_AREA = 640;
+
 /** The inset of the chip and the room kept between it and the area's start edge. */
 export const CHIP_INSET = 16;
 
