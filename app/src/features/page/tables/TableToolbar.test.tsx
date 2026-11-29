@@ -178,4 +178,23 @@ describe('the toolbar of a table', () => {
     watch.disconnect();
     expect(writes).toHaveLength(1);
   });
+  it('scrolls again when its second row loads after it showed (walk 12 VA-10)', async () => {
+    // The cell format row loads after the first row shows. Shown only once, near the bottom of the view, it stayed
+    // under the window's bottom edge and the word count line.
+    const scrolled = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    renderUi(
+      <div className={styles.wrapper} data-current="" style={{ marginBlockStart: 120 }}>
+        <TableToolbar {...props()} />
+      </div>,
+    );
+    const tools = toolbar().parentElement!;
+    await expect.poll(() => scrolled.mock.contexts.filter((node) => node === tools).length).toBe(1);
+    toolbar().style.paddingBlockEnd = '48px';
+    await expect.poll(() => scrolled.mock.contexts.filter((node) => node === tools).length).toBe(2);
+    // The same height again asks for nothing.
+    tools.style.minInlineSize = '640px';
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(scrolled.mock.contexts.filter((node) => node === tools)).toHaveLength(2);
+    scrolled.mockRestore();
+  });
 });
