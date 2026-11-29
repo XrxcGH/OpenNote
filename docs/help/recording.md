@@ -22,7 +22,7 @@ Tap a stamped word or stroke and the recording plays from that moment. You can c
 | To do this                              | Do this                                                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Cut dead air at the start or end        | Choose Trim. It shows how much it cuts and asks first, because the cut audio can’t come back.                                               |
-| Delete a recording from the page        | Select its block and press Backspace, or choose Delete. It asks first and names the recording. Choose Undo in the message to bring it back. |
+| Delete a recording from the page        | Select its block and press Backspace, or choose Delete. It asks first and names the recording. Choose Undo in the message to bring it back. Its audio files are removed when you leave the page or close OpenNote. |
 | Split a recording in two                | Choose Split in the More menu.                                                                                                              |
 | Remove a part you marked off the record | Remove it. The audio, the transcript, and the search index all lose it.                                                                     |
 | Make a quiet voice clearer              | Turn on Voice enhancement.                                                                                                                  |

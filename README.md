@@ -30,6 +30,7 @@ Agents have walked the real app twelve times and fixed about 230 bugs. A walk sh
 - The ninth walk's fix batch adds ink rotate and ink copy and paste, a way to put back a damaged page, a notice when a page can't save, and tabs that come back at start. It also fixes outside edits being overwritten, Code studio completion, Excel export of dates, and narrow layouts.
 - The tenth walk's fix batch keeps outside edits to an open page, adds Retry to the save notice and a pack download prompt in the console, and fixes menu placement, sheet column alignment, unfinished brackets in the math checker, and Settings at 200% text.
 - The twelfth walk's fix batch keeps a copy of a damaged file before a repair, says when the notes folder is gone and offers to choose one, says why a backup failed, and shows File missing on image, attachment, and audio blocks. It also lets a zoomed page pan sideways, adds Draw tab tooltips, keeps Work offline on when its settings file is damaged, and fixes the window menu, search result rows, and narrow layouts.
+- The fourteenth walk's fix batch removes a deleted recording's audio files, places pasted and dropped items in free space, and fixes the Settings focus ring and the properties pill on narrow list screens.
 
 Beta 8 is beta 7 plus these changes:
 
