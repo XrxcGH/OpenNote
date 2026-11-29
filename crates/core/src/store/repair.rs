@@ -138,8 +138,8 @@ pub fn undo(fs: &dyn Fs, root: &Path, undo: &RepairUndo) -> Result<(), CoreError
     Ok(())
 }
 
-/// Keeps a copy of the file a repair is about to replace in `.damaged/` beside it, as opening a damaged page
-/// does, so nothing is lost even after Undo is gone (T2-E02-6). The name starts with the time, so the 90-day
+/// Keeps a copy of the file a repair is about to replace in `.damaged/` beside it. Opening a damaged page does
+/// the same. So nothing is lost even after Undo is gone (T2-E02-6). The name starts with the time, so the 90-day
 /// clean-up still finds it, and says why it is there: `20261129T101500Z-page.before-repair.json`.
 pub fn keep_before_repair(fs: &dyn Fs, root: &Path, path: &Path, now: Timestamp) -> Result<(), CoreError> {
     inside(root, path)?;
