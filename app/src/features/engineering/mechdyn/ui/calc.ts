@@ -2,7 +2,7 @@
 // the tool, the typed texts, the units, and the answer as text and LaTeX; its button hands the texts back to the
 // tool. The data is read defensively, because the page keeps it and another version or a person may have changed it.
 import { MECHDYN_TOOL_IDS } from '../meta';
-import type { SavedInputs } from '../open';
+import type { SavedInputs } from '../window';
 import { answerLatex, answerText, type InsertContext } from './insert';
 
 export const CALC_KIT = 'mechdyn';

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { SPECS } from '../specs';
 import type { ToolSpec } from '../kit/spec';
 import { SOLIDS_TOOLS } from '../meta';
-import { followTab, saveTab, savedTab } from '../open';
+import { followTab, saveTab, savedTab } from '../window';
 import { ToolPanel, say } from './ToolPanel';
 import styles from './solids.module.css';
 

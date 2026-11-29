@@ -10,7 +10,7 @@ export { SOLIDS_TOOLS } from './solids/meta';
 export { CONTROL_TOOLS } from './control/meta';
 export { MECHDYN_TOOLS } from './mechdyn/meta';
 export { AERO_TOOLS, type AeroToolId } from './aero/meta';
-export { CALC_EVENT, type KitCalcRequest } from './solids/open';
+export { CALC_EVENT, type KitCalcRequest } from './solids/calcEvent';
 
 export type EngineeringFlagId =
   | 'engineering.fbd'

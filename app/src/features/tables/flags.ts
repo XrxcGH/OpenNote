@@ -6,4 +6,4 @@ export { EN_US, parseLocaleNumber } from './engine/locale';
 export type { Locale } from './engine/locale';
 export { parseDelimited, sniffDelimiter, stripBom } from './engine/paste/delimited';
 export type { Delimiter } from './engine/paste/delimited';
-export { lettersFromColumn as columnLetter } from '../../core/expr/refs';
+export { lettersFromColumn as columnLetter } from '../../core/expr';

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { composesFromFile, exportedNames, heavyImports, valueImports } from './light-imports.ts';
+import { composesFromFile, exportedNames, heavyImports, reexportSources, valueImports } from './light-imports.ts';
 
 describe('exportedNames', () => {
   it('reads declarations and export lists, and leaves out types', () => {
@@ -37,6 +37,19 @@ describe('valueImports', () => {
       { specifier: '../../tools', names: ['openTool'] },
       { specifier: './x.module.css', names: ['default'] },
     ]);
+  });
+});
+
+describe('reexportSources', () => {
+  it('lists the modules a flags file re-exports values from', () => {
+    const source = [
+      "export { CALC_EVENT, type KitCalcRequest } from './solids/calcEvent';",
+      "export type { AeroToolId } from './aero/meta';",
+      "export { type KitId } from './kits/registry';",
+      "export { MIND_TOOLS } from './mind/meta';",
+      'export const ON = true;',
+    ].join('\n');
+    expect(reexportSources(source)).toEqual(['./solids/calcEvent', './mind/meta']);
   });
 });
 
