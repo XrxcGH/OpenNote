@@ -120,6 +120,18 @@ export function failures(measured: readonly Measured[]): string[] {
 
 const kb = (bytes: number) => (bytes / 1024).toFixed(1);
 
+/**
+ * The groups with less than `under` bytes left below their limits, tightest first, for information. A group a few
+ * bytes under its limit fails the next unrelated change that renames a chunk, so it wants real savings soon.
+ */
+export function tightest(measured: readonly Measured[], under = 1024): string[] {
+  return measured
+    .map((group) => ({ name: group.name, left: group.limitKb * 1024 - group.bytes }))
+    .filter((group) => group.left >= 0 && group.left < under)
+    .sort((a, b) => a.left - b.left)
+    .map((group) => `${group.name} has ${group.left} bytes left under its limit.`);
+}
+
 export function summary(measured: readonly Measured[], baseline: readonly Measured[] | null): string {
   const rows = measured.map((group) => {
     const before = baseline?.find((old) => old.name === group.name);
@@ -151,6 +163,8 @@ function main(): void {
   console.log(table);
   writeFileSync(values.report ?? join(dist, 'bundle-report.json'), `${JSON.stringify(measured, null, 2)}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Bundle sizes\n\n${table}\n`);
+  const tight = tightest(measured);
+  if (tight.length) console.log(`\n${tight.length} groups have less than 1 KB left:\n${tight.join('\n')}`);
   const failed = failures(measured);
   failed.forEach((message) => console.error(message));
   process.exitCode = failed.length ? 1 : 0;

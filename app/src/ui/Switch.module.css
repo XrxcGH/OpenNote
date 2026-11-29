@@ -69,10 +69,8 @@
     translate: calc(-1 * var(--space-5)) 0;
   }
 
-  .iconSwitch {
-    composes: iconButton from './Button.module.css';
-  }
-
+  /* An icon switch also carries the icon button's class (Switch.tsx). A `composes` from Button.module.css here
+     would copy that whole file into this style sheet, so start-up would load the button styles twice. */
   .iconSwitch[aria-checked='true'] {
     background: var(--color-accent-primary-subtle);
     color: var(--color-text-primary);
