@@ -20,6 +20,11 @@ function longestWord(title: Element): number {
   return Math.max(0, ...words.map((word) => measure!.measureText(word).width)) * scale;
 }
 
+/** Sets a custom property only when its value changes, so placing the chip on each key writes nothing the page already has. */
+function setChanged(element: HTMLElement, name: string, value: string): void {
+  if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+}
+
 export function mountProperties(mounted: MountedPage): () => void {
   const host = document.createElement('div');
   host.className = styles.host;
@@ -46,7 +51,7 @@ export function mountProperties(mounted: MountedPage): () => void {
     const areaTop = Math.max(rect.top, 0);
     const top = areaTop + 8 - (narrow ? viewport.scrollTop : 0);
     host.style.insetBlockStart = `${top}px`;
-    host.style.setProperty('--host-top', `${top}px`);
+    setChanged(host, '--host-top', `${top}px`);
     // The part that has scrolled above the page area is not painted over the bar above it.
     host.style.clipPath = narrow && top < areaTop ? `inset(${areaTop - top}px 0 0 0)` : '';
     host.style.visibility = narrow && top + host.offsetHeight <= areaTop ? 'hidden' : '';
@@ -64,8 +69,8 @@ export function mountProperties(mounted: MountedPage): () => void {
       !!box &&
       !!title &&
       (narrow || title.getBoundingClientRect().left + longestWord(title) > box.left - 4);
-    viewport.style.setProperty('--page-chip-room', `${chipWidth && !crowded ? Math.ceil(chipWidth) + 24 : 0}px`);
-    viewport.style.setProperty('--page-chip-drop', `${box && crowded ? Math.ceil(box.height) + 16 : 0}px`);
+    setChanged(viewport, '--page-chip-room', `${chipWidth && !crowded ? Math.ceil(chipWidth) + 24 : 0}px`);
+    setChanged(viewport, '--page-chip-drop', `${box && crowded ? Math.ceil(box.height) + 16 : 0}px`);
   };
   place();
   // Placing the chip resizes the host and the title room, which the observer watches: placing from inside its callback
