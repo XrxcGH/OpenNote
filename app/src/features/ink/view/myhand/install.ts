@@ -1,5 +1,6 @@
 // My handwriting's registrations (flag ink.myHandwriting): Write in my handwriting, Type as handwriting, their place
 // in the text menu and the Draw tab, the Settings section, and test hooks. more.ts calls it with the view's seams.
+import { startUp } from '../../../../boot/startUp';
 import { isEnabled } from '../../../../app/flags';
 import type { CommandDef } from '../../../../commands/types';
 import { commandBar, commands, contextMenus } from '../../../../registries';
@@ -77,7 +78,7 @@ export function installMyHand(host: InkHost, surface: () => InkSurface | null): 
     }),
   );
   if (import.meta.env.MODE === 'test' && typeof window !== 'undefined' && isEnabled('ink.myHandwriting')) {
-    void import('./testHooks').then((module) => stops.push(module.installMyHandTestHooks()));
+    void startUp(import('./testHooks')).then((module) => stops.push(module.installMyHandTestHooks()));
   }
   return () => {
     mode?.stop();

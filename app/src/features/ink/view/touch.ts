@@ -2,6 +2,7 @@
 // pipeline's public API), which decides whether it draws, navigates, or is a palm to ignore. Pen hover and contact
 // feed the same filter, so a touch under the writing hand never draws. Navigation goes through the viewport's
 // public API: scrolling the scroller and setting the zoom.
+import { startUp } from '../../../boot/startUp';
 import { isEnabled } from '../../../app/flags';
 import { newId } from '../../../editor/ids';
 import { getSettings } from '../../../state/settings';
@@ -153,7 +154,7 @@ export class TouchTool {
     private readonly host: InkHost,
     private readonly surfaceOf: () => InkSurface | null,
   ) {
-    void import('./palm').then((loaded) => (this.palm = loaded));
+    void startUp(import('./palm')).then((loaded) => (this.palm = loaded));
     this.tool = {
       id: 'ink.palm',
       priority: 100,
