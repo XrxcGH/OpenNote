@@ -212,6 +212,8 @@ export interface PrivacyState {
   reportEndpoint: string;
   /** When a crash report was last sent, in seconds since 1970, or null. */
   reportSentUnix: number | null;
+  /** The privacy file was damaged at start, so the host reset the choices with Work offline on (T1-E01-2). */
+  reset?: boolean;
 }
 
 /** What only the interface knows about itself, for the feedback file's system summary. */

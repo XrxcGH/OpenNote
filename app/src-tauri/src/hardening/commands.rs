@@ -415,6 +415,9 @@ pub struct PrivacyState {
     /// Where saved crash reports may be sent. Empty means nowhere.
     pub report_endpoint: String,
     pub report_sent_unix: Option<u64>,
+    /// The privacy file was damaged at start, so the choices were reset with Work offline on.
+    #[serde(default)]
+    pub reset: bool,
 }
 
 #[tauri::command]
@@ -424,6 +427,7 @@ pub fn privacy_get(hardening: State<'_, Hardening>) -> IpcResult<PrivacyState> {
         work_offline: privacy.work_offline,
         report_endpoint: privacy.crash_reports.endpoint,
         report_sent_unix: privacy.report_sent_unix,
+        reset: hardening.privacy_reset(),
     })
 }
 

@@ -59,14 +59,38 @@ fn digest_of(hardening: &Hardening, id: &str) -> String {
 }
 
 #[test]
-fn a_missing_or_damaged_choices_file_reads_as_no_consent_and_online() {
+fn a_missing_choices_file_reads_as_no_consent_and_online() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(PRIVACY_FILE);
     assert_eq!(PrivacyFile::read(&path), PrivacyFile::default());
-    std::fs::write(&path, "{ not json").unwrap();
-    let read = PrivacyFile::read(&path);
-    assert!(!read.crash_reports.saving_allowed());
-    assert!(!read.work_offline);
+}
+
+/// A damaged privacy.json fails closed: Work offline turns on, never off, there is no consent, the damaged file
+/// is kept beside it, and the panel can tell the person (walk 12, T1-E01-2).
+#[test]
+fn a_damaged_choices_file_starts_offline_keeps_a_copy_and_says_so() {
+    let _turn = turn();
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let paths = Paths::under_profile(dir.path());
+    std::fs::create_dir_all(&paths.local).expect("the local folder");
+    let file = paths.local.join(PRIVACY_FILE);
+    // A file cut short in the middle of a write, as the walk made it.
+    std::fs::write(&file, "{\"crashReports\":{\"enabled\":true},\"workOff").unwrap();
+    super::set_offline(false);
+
+    let hardening = Hardening::open(&paths);
+    assert!(offline(), "Work offline is on");
+    assert!(hardening.privacy().work_offline);
+    assert!(!hardening.privacy().crash_reports.saving_allowed());
+    assert!(hardening.privacy_reset(), "the person is told");
+    let kept = std::fs::read_to_string(paths.local.join(format!("{PRIVACY_FILE}.damaged"))).unwrap();
+    assert!(kept.ends_with("\"workOff"), "the damaged file is kept");
+    // The file now holds the safe choices, so the next start stays offline without a second notice.
+    assert!(PrivacyFile::read(&file).work_offline);
+    super::set_offline(false);
+    let again = Hardening::open(&paths);
+    assert!(offline() && !again.privacy_reset());
+    super::set_offline(false);
 }
 
 #[test]
