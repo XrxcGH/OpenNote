@@ -283,3 +283,18 @@ describe('the Draw tab’s tooltips', () => {
     stop();
   });
 });
+
+describe('the pen swatches in forced colors', () => {
+  it('keep their own colors, so the pens stay apart in a contrast theme (walk 12, T3-E07-3)', () => {
+    renderUi(
+      <main>
+        <div role="toolbar" aria-label="Draw">
+          <DrawPens toolProps={toolProps} />
+        </div>
+      </main>,
+    );
+    const swatches = [...document.querySelectorAll<HTMLElement>('[data-ink-slot] > span')];
+    expect(swatches.length).toBeGreaterThan(1);
+    for (const swatch of swatches) expect(getComputedStyle(swatch).forcedColorAdjust).toBe('none');
+  });
+});
