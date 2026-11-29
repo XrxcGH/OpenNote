@@ -133,7 +133,9 @@
     line-height: var(--type-title2-line);
   }
 
+  /* The margin is room inside the scroller for the ring, which the scroller's edge would clip (walk 13, VA-6). */
   .listHeading {
+    margin: calc(var(--space-2) + var(--size-focus-ring-width)) calc(var(--space-2) + var(--size-focus-ring-width)) 0;
     padding: 0 var(--space-4) var(--space-3);
   }
 
