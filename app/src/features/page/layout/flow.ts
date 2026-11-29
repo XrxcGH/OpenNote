@@ -34,14 +34,21 @@ export interface Flow {
 
 /**
  * The right and bottom edges of everything in the world, in page units. An ink block's slot is an empty box the ink
- * view draws over, not content, so a page of text with handwriting on it still never scrolls sideways.
+ * view draws over, not content, so a page of text with handwriting on it still never scrolls sideways. The strokes
+ * themselves count, though: their right edge is on the slot as `data-ink-right`. Zoomed in, the text reflows to the
+ * window while the strokes stay where they were drawn, and the page must still reach them (walk 12, T1-E03-2).
  */
 function contentExtent(world: HTMLElement, flow: HTMLElement): { w: number; h: number; floating: boolean } {
   let w = flow.offsetLeft + flow.offsetWidth;
   let h = flow.offsetTop + flow.offsetHeight;
   let floating = false;
   for (const child of flow.children) {
-    if (!(child instanceof HTMLElement) || child.dataset.ink !== undefined) continue;
+    if (!(child instanceof HTMLElement)) continue;
+    if (child.dataset.ink !== undefined) {
+      const right = Number(child.dataset.inkRight);
+      if (right > 0) w = Math.max(w, child.offsetLeft + right);
+      continue;
+    }
     w = Math.max(w, child.offsetLeft + child.offsetWidth);
     h = Math.max(h, child.offsetTop + child.offsetHeight);
     // Room to the right is only for a block that leaves the flow column; one inside it adds nothing to scroll into.
@@ -79,6 +86,9 @@ export function createFlow(viewport: PageViewport): Flow {
   const stopFlow = observeResize(flow, grow);
   const mutations = typeof MutationObserver === 'undefined' ? null : new MutationObserver(grow);
   mutations?.observe(flow, { childList: true, attributes: true, attributeFilter: ['style'], subtree: false });
+  // A stroke drawn past the others moves the ink's right edge without resizing the flow.
+  const reach = typeof MutationObserver === 'undefined' ? null : new MutationObserver(grow);
+  reach?.observe(flow, { attributes: true, attributeFilter: ['data-ink-right'], subtree: true });
   const ruled = createRuleAligner(viewport, flow);
   return {
     element: flow,
@@ -110,6 +120,7 @@ export function createFlow(viewport: PageViewport): Flow {
       ruled.stop();
       stopFlow();
       mutations?.disconnect();
+      reach?.disconnect();
       cancelAnimationFrame(frame);
     },
   };
