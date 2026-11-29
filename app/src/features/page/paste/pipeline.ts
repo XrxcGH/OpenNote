@@ -251,7 +251,9 @@ function placementAfter(mounted: MountedPage, block: BlockId | null, point?: Pas
   }
   if (isFlow(mounted.page)) return { kind: 'after', block };
   const below = block ? mounted.layer.view(block)?.measure() : null;
-  return below ? { kind: 'point', x: below.x, y: below.y + below.h + KEEP_BELOW } : defaultPlacement(mounted);
+  if (!below) return defaultPlacement(mounted);
+  // Below the caret's block, and clear of a block already under it, such as a recording (walk 12 T2-E02-11).
+  return { kind: 'point', x: below.x, y: below.y + below.h + KEEP_BELOW, free: true };
 }
 
 /** The pieces as one paste result, from the request. */
