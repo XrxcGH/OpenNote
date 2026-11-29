@@ -7,6 +7,13 @@ const dates = new Intl.DateTimeFormat(LOCALE, { month: 'short', day: 'numeric', 
 const times = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' });
 const numbers = new Intl.NumberFormat(LOCALE);
 
+let active = LOCALE;
+
+/** Sets the style dates and times are written in: the app language (state/language keeps it current). */
+export function setFormatLocale(locale: string): void {
+  active = locale;
+}
+
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 const timeFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -27,15 +34,15 @@ function cached(
   return format;
 }
 
-/** "Sep 30, 2026", in the local time zone. Pass a locale to write the date as that language does. */
-export function formatDate(iso: string, locale?: string): string {
-  if (!locale || locale === LOCALE) return dates.format(new Date(iso));
+/** "Sep 30, 2026", in the local time zone. The app language decides the style unless a locale is passed. */
+export function formatDate(iso: string, locale: string = active): string {
+  if (locale === LOCALE) return dates.format(new Date(iso));
   return cached(dateFormats, locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 }
 
-/** "2:05 PM", in the local time zone. Pass a locale to write the time as that language does. */
-export function formatTime(iso: string, locale?: string): string {
-  if (!locale || locale === LOCALE) return times.format(new Date(iso));
+/** "2:05 PM", in the local time zone. The app language decides the style unless a locale is passed. */
+export function formatTime(iso: string, locale: string = active): string {
+  if (locale === LOCALE) return times.format(new Date(iso));
   return cached(timeFormats, locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
 

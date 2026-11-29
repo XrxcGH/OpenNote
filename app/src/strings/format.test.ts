@@ -1,7 +1,9 @@
+import '../state/language';
 import { afterEach, describe, expect, it } from 'vitest';
-import { settingsStore } from '../../state/settings';
-import { resetStores } from '../../state/store';
-import { dateTimeText } from './insertDate';
+import { setFormatLocale } from './format';
+import { settingsStore } from '../state/settings';
+import { resetStores } from '../state/store';
+import { dateTimeText } from '../editor/commands/insertDate';
 
 const NOON = new Date(2026, 10, 29, 14, 5);
 
@@ -12,7 +14,10 @@ function useLocale(locale: string): void {
   }));
 }
 
-afterEach(() => resetStores());
+afterEach(() => {
+  resetStores();
+  setFormatLocale('en-US');
+});
 
 describe('Insert date follows the app language (T2-E02-3)', () => {
   it('keeps the American style by default', () => {

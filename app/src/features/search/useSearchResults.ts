@@ -110,7 +110,11 @@ export function useSearchResults(text: string, panel: PanelFilters): SearchState
   const [limit, setLimit] = useState(PAGE_SIZE);
   const latest = useRef(0);
   // A new search starts from the first page again.
-  useEffect(() => setLimit(PAGE_SIZE), [text, panel]);
+  const [seen, setSeen] = useState({ text, panel });
+  if (seen.text !== text || seen.panel !== panel) {
+    setSeen({ text, panel });
+    setLimit(PAGE_SIZE);
+  }
   useEffect(() => {
     const client = maybeSearchClient();
     if (!client) return;
