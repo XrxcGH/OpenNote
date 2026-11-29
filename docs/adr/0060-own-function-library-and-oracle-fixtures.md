@@ -41,4 +41,12 @@ We will write the function library in the repository, one file per family under 
 
 - `engine/formula/fn/types.ts` defines `FnSpec2`; `fn/index.ts` builds the registry from one file per family and refuses two functions with one name. `functions.ts` adapts `FnSpec2` to the current compiler until arrays land: a first parameter of kind `range` makes an aggregate, and a `lazy` parameter makes a special form.
 - The numeric kits live in `app/src/core/num/`; `features/tools/kits/num/` re-exports them.
-- `tools/sheet-oracle/oracle.ts` writes cases into a `.fods` file with one sheet per case. The formulas are in Excel's file syntax: the `msoxl:` formula namespace, declared in the document, and the `_xlfn.` prefix of newer functions. The document sets Excel's comparison rules. LibreOffice converts it to CSV, and the oracle reads the raw values. `--write` fills the `calc-oracle` cases and records the LibreOffice version. `--check` sends only those cases to LibreOffice and fails on a changed value. The `nightly-sheet-oracle` workflow runs both.
+- `tools/sheet-oracle/oracle.ts` writes cases into a `.fods` file with one sheet per case:
+  - The formulas are in Excel's file syntax: the `msoxl:` formula namespace, declared in the document, and the `_xlfn.` prefix of newer functions. The document sets Excel's comparison rules.
+  - Each case is laid out as its fixture's tests lay it out. The formula goes in the fixture's `home` cell or the case's `at` cell, over the shared `data` rows. Inputs are typed as a user types them.
+  - The formula is a one-cell array formula, since Excel evaluates every formula as an array.
+  - LibreOffice saves the document as `.fods`. The oracle reads each result with its kind: error, truth value, number, or text. So text that looks like a number stays text.
+  - A number has 15 significant digits there, so a value that needs more is not owned by the oracle.
+  - Cases go to LibreOffice 25 at a time. A run that takes over 30 s is retried one case at a time. A case that still takes too long reads `#TIMEOUT`.
+  - `--write` fills the `calc-oracle` cases and records the LibreOffice version. `--check` sends only those cases to LibreOffice and fails on a changed value. `--survey` prints every case against LibreOffice. The `nightly-sheet-oracle` workflow runs the check.
+  - A case where LibreOffice differs from Excel's documented value keeps Excel's value. It carries `oracle-differs` with the documented reason.

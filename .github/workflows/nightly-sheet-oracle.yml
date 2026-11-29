@@ -40,13 +40,6 @@ jobs:
         env:
           SHEET_ORACLE_REQUIRED: '1'
         run: node --test tools/sheet-oracle/oracle.test.ts
-      - name: TEMPORARY survey of every fixture case (diagnostic, removed before merge)
-        run: |
-          for fixture in app/src/features/tables/fixtures/fn/*.json; do
-            start=$(date +%s)
-            node tools/sheet-oracle/oracle.ts "$fixture" --survey || echo "SURVEY-FAILED $fixture"
-            echo "SURVEY-TIME $fixture $(($(date +%s) - start)) s"
-          done
       - name: Recompute the calc-oracle values of every function fixture
         run: |
           shopt -s nullglob

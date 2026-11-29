@@ -1,21 +1,24 @@
-// The LibreOffice oracle (ADR 0060, DESIGN.md section 8.3). A development tool, never shipped: it reads a fixture file
-// of formula cases, writes them into a flat OpenDocument spreadsheet (.fods, plain XML), lets LibreOffice Calc compute
-// them headless, and reads the values back from the document LibreOffice saves. LibreOffice (MPL 2.0) is run as a
-// separate program and never bundled.
+// The LibreOffice oracle (ADR 0060, DESIGN.md section 8.3). It is a development tool and never ships. It reads a
+// fixture file of formula cases and writes them into a flat OpenDocument spreadsheet (.fods, plain XML). LibreOffice
+// Calc computes them headless and saves the document, and the oracle reads the values back. LibreOffice (MPL 2.0) is
+// run as a separate program and never bundled.
 //
-//   node tools/sheet-oracle/oracle.ts <fixture.json>           prints each case's value
-//   node tools/sheet-oracle/oracle.ts <fixture.json> --write   stores them as `expected` of the calc-oracle cases
-//   node tools/sheet-oracle/oracle.ts <fixture.json> --check   fails when a calc-oracle case's value changed
-//   node tools/sheet-oracle/oracle.ts <fixture.json> --survey  prints every case against LibreOffice as JSON lines
+//   `node tools/sheet-oracle/oracle.ts <fixture.json>`            Prints each case's value.
+//   `node tools/sheet-oracle/oracle.ts <fixture.json> --write`    Stores them as `expected` of the calc-oracle cases.
+//   `node tools/sheet-oracle/oracle.ts <fixture.json> --check`    Fails when a calc-oracle case's value changed.
+//   `node tools/sheet-oracle/oracle.ts <fixture.json> --survey`   Prints every case against LibreOffice as JSON lines.
 //
-// A fixture is { "home": "F1", "data": [...], "cases": [ { formula, cells, at, expected, tolerance, source, note } ] }.
-// `formula` is in Excel's form with its "=". `home` is the cell the fixture's tests type a formula in, and `at` moves
-// one case elsewhere. `data` holds rows typed from A1 for every case, and `cells` puts a case's own inputs in cells by
-// A1 name. A text input is typed as a user types it, as the tests do: "1" is a number and "=1/0" a formula.
-// `source` "calc-oracle" marks the cases whose `expected` this tool owns. A case marked "oracle-differs", with the
-// documented reason, keeps Excel's value and is not checked. A fixture with `columns` may give its cases as rows, such
-// as [formula, result, source, oracle-differs]. logicInfo.json names its value `expect`; both names are read. `basis`
-// keeps the source a case had before the oracle took it over.
+// A fixture is { "home": "F1", "data": [rows], "cases": [cases] }. A case has formula, cells, at, expected, tolerance,
+// source, basis, and note.
+//
+// - `formula` is in Excel's form with its "=".
+// - `home` is the cell the fixture's tests type a formula in, and `at` moves one case elsewhere.
+// - `data` holds rows typed from A1 for every case. `cells` puts a case's own inputs in cells by A1 name.
+// - A text input is typed as a user types it, as the tests do: "1" is a number and "=1/0" a formula.
+// - `source` "calc-oracle" marks the cases whose `expected` this tool owns. `basis` keeps the source a case had before.
+// - A case marked "oracle-differs" keeps Excel's value and is not checked. The mark's text is the documented reason.
+// - A fixture with `columns` may give its cases as rows, such as [formula, result, source, oracle-differs].
+// - logicInfo.json names its value `expect`. Both names are read.
 
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -352,8 +355,8 @@ function cellText(inner: string): string {
 
 /**
  * The results sheet of a document LibreOffice saved as .fods: for each row, the first cell's value and the second
- * cell's text, the result's kind. LibreOffice saves a number with 15 significant digits, as its CSV export does,
- * so a value that needs more digits cannot be checked at the oracle's tolerance and is not owned by the oracle.
+ * cell's text, the result's kind. LibreOffice saves a number with 15 significant digits, as its CSV export does.
+ * So a value that needs more digits cannot pass the oracle's tolerance, and the oracle does not own it.
  */
 export function resultsOf(xml: string): [string, string][] {
   const table = /<table:table table:name="results"[^>]*>(.*?)<\/table:table>/s.exec(xml)?.[1] ?? '';
@@ -448,6 +451,19 @@ export function inRuns(
   return out;
 }
 
+/**
+ * Stops what a timed-out run left running. soffice starts soffice.bin as a child, which outlives the killed parent;
+ * its command line names the profile.
+ */
+function stopLeftovers(profile: string): void {
+  if (process.platform === 'win32') return;
+  try {
+    execFileSync('pkill', ['-KILL', '-f', profile], { stdio: 'ignore' });
+  } catch {
+    // Nothing was left running.
+  }
+}
+
 /** One LibreOffice run over a few cases, with the profile in `profile`. */
 function runOnce(cases: readonly OracleCase[], layout: Layout, profile: string): Expected[] {
   const dir = mkdtempSync(join(tmpdir(), 'sheet-oracle-'));
@@ -472,14 +488,7 @@ function runOnce(cases: readonly OracleCase[], layout: Layout, profile: string):
     } catch (error) {
       const e = error as { code?: string; signal?: string };
       if (e.code !== 'ETIMEDOUT' && e.signal !== 'SIGTERM') throw error;
-      // soffice starts soffice.bin as a child, which outlives the killed parent; its command line names the profile.
-      if (process.platform !== 'win32') {
-        try {
-          execFileSync('pkill', ['-KILL', '-f', profile], { stdio: 'ignore' });
-        } catch {
-          // Nothing was left running.
-        }
-      }
+      stopLeftovers(profile);
       throw new OracleTimeout(`LibreOffice took over ${CHUNK_TIMEOUT_MS / 1000} s on ${cases.length} cases.`);
     }
     const out = join(dir, 'out');
@@ -537,7 +546,7 @@ export function changes(fixture: Fixture, values: readonly Expected[]): string[]
   return out;
 }
 
-/** Whether a value is an error token, the engine's or LibreOffice's own (Err:502). */
+/** Whether a value is an error token. LibreOffice has tokens of its own, such as Err:502. */
 function isError(v: Expected | null): boolean {
   return typeof v === 'string' && (/^#[A-Z0-9/]+[!?]?$|^#N\/A$/.test(v) || /^Err:\d+$/.test(v));
 }
