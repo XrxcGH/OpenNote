@@ -91,6 +91,12 @@
     font-size: var(--type-caption-size);
   }
 
+  /* The file the page lists is gone from this PC (walk 12 T2-E02-9). */
+  .missing {
+    color: var(--color-status-danger);
+    font-size: var(--type-caption-size);
+  }
+
   .open {
     flex: none;
     margin-inline-start: var(--space-2);

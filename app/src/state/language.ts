@@ -4,7 +4,8 @@
 // Settings, even when Windows itself uses another language. Every subsystem asks this file instead of reading
 // navigator.language or the Windows profile, so they all follow one choice.
 
-import { getSettings, updateSettings, useSettings } from './settings';
+import { setFormatLocale } from '../strings/format';
+import { getSettings, settingsStore, updateSettings, useSettings } from './settings';
 
 export const DEFAULT_LOCALE = 'en-US';
 
@@ -42,6 +43,9 @@ export function normalizeLocale(tag: unknown): string {
 export function currentLocale(): string {
   return normalizeLocale(getSettings().language.locale);
 }
+
+// Dates and times follow the chosen language, so Insert date writes "29 Nov 2026" in English (United Kingdom).
+settingsStore.subscribe(() => setFormatLocale(currentLocale()));
 
 export function useLocale(): string {
   return normalizeLocale(useSettings((settings) => settings.language.locale));

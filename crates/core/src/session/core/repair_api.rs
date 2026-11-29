@@ -28,7 +28,8 @@ impl Core {
             return Ok(RepairUndo { path, previous });
         }
         open.close()?;
-        let result = repair::apply_closed(ctx.fs.as_ref(), ctx.codec.as_ref(), &ctx.limits, notebook, repair);
+        let now = ctx.clock.now();
+        let result = repair::apply_closed(ctx.fs.as_ref(), ctx.codec.as_ref(), &ctx.limits, notebook, repair, now);
         self.open_notebook(notebook)?;
         result
     }

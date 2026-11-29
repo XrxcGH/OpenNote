@@ -48,7 +48,12 @@ export function isMetafile(file: Pick<File, 'type' | 'name'>): boolean {
 export const CONVERTIBLE_TYPES = ['image/heic', 'image/heif', 'image/tiff'] as const;
 const PROGRESS_DELAY = 300;
 
-export type Placement = { kind: 'point'; x: number; y: number } | { kind: 'after'; block: BlockId | null };
+/**
+ * Where new blocks go. A point the app chose (not one the person dropped on) is `free`: each image then moves below
+ * any block its own size would cover (walk 12 T2-E02-11).
+ */
+export type Placement =
+  { kind: 'point'; x: number; y: number; free?: boolean } | { kind: 'after'; block: BlockId | null };
 
 const queues = new WeakMap<OpenPage, ImportQueue>();
 
@@ -130,11 +135,14 @@ export function defaultPlacement(mounted: MountedPage): Placement {
   if (isFlow(mounted.page)) return { kind: 'after', block: current };
   const below = current ? mounted.layer.view(current)?.measure() : null;
   // Below the caret's block, and below any block already there, such as a table under the text (walk 9 T1-D01-2).
-  if (below) return { kind: 'point', x: below.x, y: clearOfBlocks(mounted, below.x, below.y + below.h + KEEP_BELOW) };
+  if (below) {
+    const y = clearOfBlocks(mounted, below.x, below.y + below.h + KEEP_BELOW);
+    return { kind: 'point', x: below.x, y, free: true };
+  }
   const box = mounted.viewport.viewport.getBoundingClientRect();
   const corner = mounted.viewport.toWorld(box.left + 48, box.top + 48);
   const x = Math.max(0, corner.x);
-  return { kind: 'point', x, y: clearOfBlocks(mounted, x, Math.max(0, corner.y, belowTitle(mounted))) };
+  return { kind: 'point', x, y: clearOfBlocks(mounted, x, Math.max(0, corner.y, belowTitle(mounted))), free: true };
 }
 
 export function isFlow(page: OpenPage): boolean {
@@ -149,7 +157,7 @@ function flowWidth(mounted: Pick<MountedPage, 'viewport' | 'page'>): number {
 
 /** The image blocks for imported assets, and where each goes. */
 export function imageEdits(
-  mounted: Pick<MountedPage, 'viewport' | 'page'>,
+  mounted: Pick<MountedPage, 'viewport' | 'page' | 'layer'>,
   imported: readonly { asset: ImportedAsset; alt?: string }[],
   place: Placement,
   sizing: Sizing = 'fit',
@@ -167,6 +175,7 @@ export function imageEdits(
       { dpr, maxWidth, sizing },
     );
     const id = newId();
+    if (floating && place.free) y = clearOfBlocks(mounted, place.x, y, size);
     const frame: Frame = floating ? { x: place.x, y, w: size.w, h: size.h } : { w: size.w };
     const block: NewBlock = { id, type: 'image', frame, data: { asset: asset.id, ...(alt ? { alt } : {}) } };
     edits.push({ edit: 'addAsset', asset: asset.id });

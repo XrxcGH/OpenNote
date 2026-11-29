@@ -8,7 +8,7 @@ import { userEvent } from 'vitest/browser';
 import { initFlags } from '../../../app/flags';
 import { createMemoryPageService } from '../../../services/pages/memory';
 import type { PageFixture } from '../../../services/pages/memory';
-import type { BlockJson } from '../../../services/pages/types';
+import type { BlockId, BlockJson } from '../../../services/pages/types';
 import { mountPage } from '../mount';
 import type { MountedPage, MountOptions } from '../mount';
 import { readingLock } from '../qol/stores';
@@ -208,5 +208,41 @@ describe('the title band', () => {
     const first = mounted.layer.blocks()[0]!.id;
     expect(document.activeElement).toBe(mounted.layer.view(first)!.editRoot);
     expect(title.textbox.textContent).toBe('Leaves and roots');
+  });
+});
+
+describe('the page’s width at a zoom', () => {
+  it('lets a zoomed page pan sideways to handwriting past the reflowed text (walk 12, T1-E03-2)', async () => {
+    const fixture = textPageFixture('Chromosomes line up at the equator of the cell.');
+    const id = '01k6f00000000000000000k001';
+    const layer: BlockJson = {
+      id,
+      type: 'ink',
+      order: 'zz',
+      created: fixture.page.created,
+      modified: fixture.page.created,
+      frame: { x: 0, y: 0 },
+      data: { role: 'layer' },
+    };
+    // A page of its own: a page's zoom and place are remembered, and the other tests open the fixture's page at 100%.
+    const own = { ...fixture.page, id: '01k6f0000000000000000p0e32', blocks: [...fixture.page.blocks, layer] };
+    const { mounted } = await open({ page: own }, 800);
+    const { viewport } = mounted.viewport;
+    await expect.poll(() => viewport.clientWidth).toBeGreaterThan(0);
+    const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // What the ink view does when strokes reach 700 units in: its slot takes their size (surface.ts growWorld).
+    const slot = mounted.layer.view(id as BlockId)?.element as HTMLElement;
+    Object.assign(slot.style, { minWidth: '748px', minHeight: '348px' });
+    slot.dataset.inkRight = '700';
+    await frames();
+    // At 100% the handwriting fits the window: no sideways scroll bar.
+    expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
+    mounted.viewport.setZoom(4, { x: 0, y: 0 });
+    await frames();
+    await frames();
+    // At 400% the text reflows to the window, and the handwriting stays where it was drawn: the page reaches it.
+    expect(viewport.scrollWidth).toBeGreaterThanOrEqual(700 * 4);
+    await userEvent.wheel(viewport, { delta: { x: 120 } });
+    await expect.poll(() => viewport.scrollLeft).toBeGreaterThan(0);
   });
 });

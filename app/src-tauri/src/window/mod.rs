@@ -102,6 +102,24 @@ pub const NO_WINDOW_EXIT: i32 = 1;
 pub const NO_WINDOW_MESSAGE: &str =
     "OpenNote couldn't open its window, so it closed. Wait a moment and start it again. If this keeps happening, restart the computer.";
 
+/// A browser data folder whose path is longer than this may be too long for WebView2. It adds its own folders
+/// below it and stays within the classic 260-character limit, so it fails with 0x80080005 (walk 12, T2-E02-8).
+const LONG_WEBVIEW_PATH: usize = 160;
+
+/// What the person reads when the browser data folder's path is probably too long.
+const LONG_PATH_MESSAGE: &str = "OpenNote couldn't open its window, so it closed. The path of its data folder is \
+    too long for the browser part (WebView2). Use a profile folder with a shorter path, then start OpenNote again.";
+
+/// The text of the message when the main window can't be made: the likely cause, then the error itself.
+fn no_window_text(reason: &str, webview: &std::path::Path) -> String {
+    let folder = webview.display().to_string();
+    if folder.chars().count() > LONG_WEBVIEW_PATH {
+        format!("{LONG_PATH_MESSAGE}\n\n{folder}\n\n{reason}")
+    } else {
+        format!("{NO_WINDOW_MESSAGE}\n\n{reason}")
+    }
+}
+
 /// Makes the main window at start-up. Returns `false` when it can't be made: the person is told why, and the app
 /// is asked to close with [`NO_WINDOW_EXIT`].
 ///
@@ -111,7 +129,11 @@ pub fn create_at_start(app: &AppHandle) -> bool {
     open_or_close(
         || create(app),
         |reason| {
-            webview::show_no_window_message(&reason);
+            let webview = app
+                .try_state::<Paths>()
+                .map(|paths| paths.webview.clone())
+                .unwrap_or_default();
+            webview::show_no_window_message(&no_window_text(&reason, &webview));
             app.exit(NO_WINDOW_EXIT);
         },
     )
@@ -336,7 +358,26 @@ pub fn window_set_frame_theme(window: WebviewWindow, theme: ThemeName) -> IpcRes
 
 #[cfg(test)]
 mod start_tests {
-    use super::open_or_close;
+    use std::path::PathBuf;
+
+    use super::{no_window_text, open_or_close, NO_WINDOW_MESSAGE};
+
+    /// A profile folder of about 221 characters made WebView2 fail with 0x80080005 and the app close (walk 12,
+    /// T2-E02-8). The message names the long path and the folder, not "wait a moment".
+    #[test]
+    fn a_data_folder_with_a_long_path_is_named_as_the_cause() {
+        let reason = "failed to create webview: WebView2 error 0x80080005";
+        let long = PathBuf::from(format!("C:\\{}\\local\\webview", "p".repeat(221)));
+        let text = no_window_text(reason, &long);
+        assert!(text.contains("too long"), "{text}");
+        assert!(text.contains(&long.display().to_string()), "{text}");
+        assert!(text.ends_with(reason));
+        assert!(!text.contains(NO_WINDOW_MESSAGE));
+
+        let short = PathBuf::from("C:\\Users\\sam\\AppData\\Local\\OpenNote\\webview");
+        let text = no_window_text(reason, &short);
+        assert_eq!(text, format!("{NO_WINDOW_MESSAGE}\n\n{reason}"));
+    }
 
     #[test]
     fn a_window_that_cannot_be_made_closes_the_app_instead_of_failing_setup() {

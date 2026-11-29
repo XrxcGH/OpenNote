@@ -17,6 +17,9 @@
     font-family: var(--font-reading);
     font-size: var(--type-title1-size);
     line-height: var(--type-title1-line);
+    /* A word longer than the column breaks inside it, not past the page's edge (walk 12 T2-E02-4). */
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   .title::after {
@@ -32,6 +35,7 @@
   .text {
     display: inline-block;
     min-inline-size: 8ch;
+    max-inline-size: 100%;
   }
 
   .text:empty::before {

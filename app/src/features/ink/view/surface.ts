@@ -528,6 +528,9 @@ export class InkSurface {
     element.style.pointerEvents = 'none';
     element.style.minWidth = `${Math.max(0, this.extent.maxX + INK_MARGIN)}px`;
     element.style.minHeight = `${Math.max(0, this.extent.maxY + INK_MARGIN)}px`;
+    // The strokes' right edge, without the margin: the page's width counts it (page/layout/flow.ts), so a zoomed page
+    // pans sideways to ink past the reflowed text, and ink near the window's edge adds no scroll bar at 100%.
+    element.dataset.inkRight = String(Math.ceil(Math.max(0, this.extent.maxX)));
   }
 }
 

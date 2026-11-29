@@ -117,6 +117,8 @@ export const audio = {
     cancel: 'Cancel',
     recovered: 'Recovered after the app stopped unexpectedly. {time} of audio was saved.',
     missing: 'The audio for this recording can’t be found on this PC.',
+    fileMissing: 'File missing: {name}. The audio for this recording can’t be found on this PC.',
+    missingLabel: '{label}, file missing',
     failed: 'This recording can’t play: {message}',
     live: 'Recording…',
     recovering: 'Recovering this recording…',

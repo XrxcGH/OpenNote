@@ -161,6 +161,9 @@ describe('the geometry tools', () => {
     geometryTool.set('measure');
     const cursor = chrome.querySelector<HTMLElement>('[data-ink-measure-cursor]')!;
     expect(cursor.style.display).toBe('');
+    // The crosshair is a focusable button: at least the 24 px minimum target (walk 12, VB-7).
+    expect(parseFloat(cursor.style.width)).toBeGreaterThanOrEqual(24);
+    expect(parseFloat(cursor.style.height)).toBeGreaterThanOrEqual(24);
     const start = measureCursor.get()!;
     expect(start).toEqual({ x: 400, y: 300 });
     key(cursor, 'Enter');

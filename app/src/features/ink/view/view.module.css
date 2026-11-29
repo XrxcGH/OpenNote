@@ -77,6 +77,15 @@
     border: 1.5px solid var(--color-text-secondary);
     border-radius: 50%;
     box-sizing: border-box;
+    /* The color is the pen: a contrast theme must not paint every swatch the same (walk 12, T3-E07-3). */
+    forced-color-adjust: none;
+  }
+
+  /* In a contrast theme the ring takes the text color, so each swatch shows against the bar. */
+  @media (forced-colors: active) {
+    .swatch {
+      border-color: CanvasText;
+    }
   }
 
   /* A pen slot's button is as wide as a touch target, so a finger lands on one swatch. */

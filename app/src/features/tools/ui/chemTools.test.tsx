@@ -19,6 +19,21 @@ describe('the chemistry calculators', () => {
     });
   }
 
+  it('show every tab in a narrow window without cutting any (T4-E06-3)', () => {
+    const { container } = renderUi(
+      <div style={{ inlineSize: '16rem', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }} data-narrow>
+        <ChemCalcTool />
+      </div>,
+    );
+    const strip = screen.getByRole('tablist');
+    const edge = container.querySelector('[data-narrow]')!.getBoundingClientRect().right;
+    expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth);
+    for (const tab of within(strip).getAllByRole('tab')) {
+      expect(tab.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 1);
+    }
+    expect(container.ownerDocument.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  });
+
   it('balance an equation and say the answer in a status region', () => {
     renderUi(<ChemCalcTool />);
     const status = document.querySelector('[data-chem-answer]')!;

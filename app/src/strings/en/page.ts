@@ -119,6 +119,10 @@ export const page = {
     'A newer version of OpenNote wrote this page, so this version can’t open it. ' +
     'The file is left unchanged. Update OpenNote to open the page.',
   recoverDamaged: 'Put back the last saved version',
+  openFolderMissing:
+    'The notes folder is gone, so this page couldn’t be opened. It may have been moved or deleted, ' +
+    'or its drive may be unplugged. Put it back, or choose the folder where your notes are now.',
+  pickFolder: 'Choose a notes folder',
   saveBlocked: {
     readOnlyFile:
       'This page isn’t saving: its file (page.json) is marked read-only. ' +

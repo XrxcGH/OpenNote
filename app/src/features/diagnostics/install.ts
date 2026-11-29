@@ -5,9 +5,11 @@
 import { isEnabled } from '../../app/flags';
 import { getLocation, onNavigate } from '../../app/location';
 import type { Platform } from '../../platform/types';
+import { t } from '../../strings/t';
+import { showToast } from '../../ui';
 import { prompt } from './consent';
 import { openSafeStart } from './safeStart';
-import { consentStore, refreshPrivacy, safeModeStore } from './runtime';
+import { consentStore, privacyStore, refreshPrivacy, safeModeStore } from './runtime';
 import type { Startup } from './types';
 
 /** What start-up assumes when the host can't say: a normal start after a clean session. */
@@ -47,6 +49,23 @@ export async function offerSafeStart(platform: Platform, { offer = true }: { off
 }
 
 /**
+ * Tells the person once when the host found the privacy file damaged and reset it with Work offline on, so the
+ * reset is never silent (walk 12, T1-E01-2). Returns whether it told them.
+ */
+export function noticePrivacyReset(): boolean {
+  if (!privacyStore.get().reset) return false;
+  showToast({
+    message: t('diagnostics.privacy.resetNotice'),
+    tone: 'danger',
+    action: {
+      label: t('diagnostics.privacy.chipSettings'),
+      run: () => void import('./openers').then(({ openPrivacy }) => openPrivacy()),
+    },
+  });
+  return true;
+}
+
+/**
  * Fills the stores, and asks for consent once on the beta channel when the person has not been asked. Only the
  * main window asks (`askConsent`), so a window opened beside it never shows the consent screen a second time.
  */
@@ -67,7 +86,9 @@ export function installDiagnostics(
     stopNavigation();
   };
   void refreshPrivacy(platform.diagnostics).then(() => {
-    if (stopped || !askConsent || platform.boot.channel !== 'beta') return;
+    if (stopped || !askConsent) return;
+    noticePrivacyReset();
+    if (platform.boot.channel !== 'beta') return;
     // Setup may be showing; the screen waits until it is gone.
     stopNavigation = onNavigate(() => {
       clearTimeout(timer);

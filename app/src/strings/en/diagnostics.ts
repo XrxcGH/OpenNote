@@ -45,6 +45,9 @@ export const diagnostics = {
     chipBody: 'It makes no network requests, so update checks and web images are paused. Your notes are not affected.',
     chipTurnOff: 'Go online',
     chipSettings: 'Open privacy settings',
+    resetNotice:
+      'Your privacy settings file was damaged, so OpenNote reset it and turned on Work offline. ' +
+      'Check your privacy settings.',
     usesHeading: 'Network use',
     usesIntro: 'Each of these runs only for the reason given, and never while you work offline.',
     blocked: 'Blocked while you work offline.',

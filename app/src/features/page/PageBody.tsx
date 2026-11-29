@@ -6,11 +6,13 @@ import { useFlag } from '../../app/flags';
 import { useNotes } from '../../services/notes';
 import type { NodeId } from '../../services/notes';
 import { getSizeClass } from '../../state/layout';
+import { getSettings } from '../../state/settings';
 import { useStore } from '../../state/store';
+import { settingsHost } from '../settings';
 import { t } from '../../strings/t';
 import { mountPage } from './mount';
 import { OpenFailedNotice } from './openFailedNotice';
-import { openFailureOf } from './openFailure';
+import { explainOpenFailure, notesFolderGone } from './openFailure';
 import type { OpenFailure } from './openFailure';
 import type { MountedPage } from './mount';
 import extrasStyles from './qol/qol.module.css';
@@ -51,6 +53,18 @@ export interface PageBodyProps {
   band: HTMLElement | null;
 }
 
+/** Why the page didn't open. A failure with no own message checks whether the notes folder is gone (T2-E02-10). */
+function whyNotOpen(error: unknown): Promise<OpenFailure> {
+  const chosen = getSettings().storage.notesFolder ?? null;
+  return explainOpenFailure(error, () => notesFolderGone(settingsHost().install, chosen));
+}
+
+/** Picks the folder where the notes are now. Nothing can move from a folder that is gone, so there is no current one. */
+async function chooseNotesFolder(): Promise<boolean> {
+  const protect = await import('../protect');
+  return protect.changeNotesFolder(null, () => {});
+}
+
 export default function PageBody({ pageId, title, treeTitle, changed, band }: PageBodyProps) {
   const notes = useNotes();
   const host = useRef<HTMLDivElement>(null);
@@ -88,7 +102,7 @@ export default function PageBody({ pageId, title, treeTitle, changed, band }: Pa
         destroy = mounted.destroy;
         setMounted(mounted);
       })
-      .catch((error: unknown) => !cancelled && setFailed(openFailureOf(error)));
+      .catch((error: unknown) => void whyNotOpen(error).then((failure) => !cancelled && setFailed(failure)));
     return () => {
       cancelled = true;
       // The band goes back beside the page at once, before the page's slower teardown.
@@ -100,13 +114,19 @@ export default function PageBody({ pageId, title, treeTitle, changed, band }: Pa
   }, [pageId, attempt]);
   // A damaged page.json: put back the newest saved version, then open the page again.
   const recover = pagesClient().admin?.recoverDamaged;
+  const reopen = (done: boolean) => {
+    if (!done) return;
+    setFailed(null);
+    setAttempt((n) => n + 1);
+  };
   const putBack = () =>
     void recover?.(pageId)
-      .then((done) => {
-        if (!done) return setRecoverNote(t('page.recoverNone'));
-        setFailed(null);
-        setAttempt((n) => n + 1);
-      })
+      .then((done) => (done ? reopen(true) : setRecoverNote(t('page.recoverNone'))))
+      .catch(() => setRecoverNote(t('page.openFailed')));
+  // The notes folder is gone: choose where the notes are now, then open the page again.
+  const pickFolder = () =>
+    void chooseNotesFolder()
+      .then(reopen)
       .catch(() => setRecoverNote(t('page.openFailed')));
   // A rename in the tree shows in the heading, unless the person is typing in it.
   useEffect(() => {
@@ -115,7 +135,14 @@ export default function PageBody({ pageId, title, treeTitle, changed, band }: Pa
   }, [mounted, treeTitle]);
   return (
     <>
-      {failed && <OpenFailedNotice failure={failed} onRecover={recover && putBack} note={recoverNote} />}
+      {failed && (
+        <OpenFailedNotice
+          failure={failed}
+          onRecover={recover && putBack}
+          onPickFolder={pickFolder}
+          note={recoverNote}
+        />
+      )}
       {mounted && <StillClosingNotice readOnly={mounted.page.readOnly} />}
       {mounted && <SaveBlockedNotice page={mounted.page} />}
       <div className={paneStyles.row} data-page-row="">

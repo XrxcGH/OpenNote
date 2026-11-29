@@ -68,15 +68,18 @@ export async function startModel(id: string): Promise<boolean> {
   return true;
 }
 
+/** The one server every model file comes from (the catalog in the Rust core lists no other). */
+export const MODEL_HOST = 'huggingface.co';
+
 /**
- * Asks, with the size, and starts the download if the person agrees. A model that is partly downloaded resumes
+ * Asks, with the size and the server, and starts the download if the person agrees. A model that is partly downloaded resumes
  * without asking again, because the person already agreed to it.
  */
 export async function downloadModel(model: ModelInfo): Promise<boolean> {
   if (model.state !== 'partial') {
     const yes = await confirm({
       title: t('intelPlus.models.confirmTitle', { name: model.name }),
-      body: t('intelPlus.models.confirmBody', { size: formatSize(model.sizeBytes) }),
+      body: t('intelPlus.models.confirmBody', { size: formatSize(model.sizeBytes), host: MODEL_HOST }),
       confirmLabel: t('intelPlus.models.confirmYes'),
       cancelLabel: t('intelPlus.models.confirmNo'),
     });

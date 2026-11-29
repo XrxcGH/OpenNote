@@ -112,3 +112,37 @@ describe('the search panel', () => {
     }
   });
 });
+
+describe('the search results list (T2-E04-4, VA-2)', () => {
+  it('lays rows out one after another and keeps the list inside the window', async () => {
+    await setViewport(1280, 800);
+    await renderApp({ fixture: 'large' });
+    await openPanel();
+    await userEvent.keyboard('*');
+    const list = await screen.findByRole('listbox', { name: 'Results' });
+    await expect.poll(() => list.querySelectorAll('[role="option"]').length).toBeGreaterThan(20);
+    const rows = [...list.querySelectorAll<HTMLElement>('[role="option"]')];
+    // Real results carry a wrapped snippet. The memory index has none, so each title is made long to wrap.
+    for (const row of rows) row.firstElementChild!.textContent = 'plover '.repeat(60);
+    for (const row of rows) expect(row.scrollHeight).toBeLessThanOrEqual(row.clientHeight + 1);
+    for (let at = 1; at < rows.length; at += 1) {
+      expect(rows[at].getBoundingClientRect().top).toBeGreaterThanOrEqual(rows[at - 1].getBoundingClientRect().bottom);
+    }
+    const dialog = screen.getByRole('dialog', { name: 'Search' });
+    expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(dialog.getBoundingClientRect().bottom + 1);
+  });
+});
+
+describe('a cut result list (T2-E04-5)', () => {
+  it('says the list is cut and loads more on request', async () => {
+    await renderApp({ fixture: 'large' });
+    await openPanel();
+    await userEvent.keyboard('*');
+    const list = await screen.findByRole('listbox', { name: 'Results' });
+    await expect.poll(() => list.querySelectorAll('[role="option"]').length).toBe(50);
+    expect(await screen.findByText('Showing the first 50 results. More pages may match.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Show more results' }));
+    await expect.poll(() => list.querySelectorAll('[role="option"]').length).toBe(100);
+  });
+});

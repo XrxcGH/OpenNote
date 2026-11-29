@@ -3,9 +3,10 @@
 // Each target is at least 44 px and stands 8 px from the next (WCAG 2.5.8, ARCHITECTURE.md section 9.8).
 
 import { screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeOverlay } from './commandbar/overlays';
 import { pressChord, renderApp, setViewport } from '../test';
+import { setCompactScreen } from './layout/paneActions';
 
 afterEach(() => {
   closeOverlay();
@@ -94,6 +95,26 @@ describe('touch density targets', () => {
       for (const button of buttons) {
         expect(button.scrollWidth, button.textContent ?? '').toBeLessThanOrEqual(button.clientWidth + 1);
       }
+    } finally {
+      await setViewport(1280, 800);
+    }
+  });
+
+  it('keeps the compact Back button 44 px wide and names its full label in a tooltip (walk 12, VA-7)', async () => {
+    await setViewport(300, 900);
+    try {
+      await renderApp({ density: 'touch' });
+      document.documentElement.dataset.density = 'touch';
+      await screen.findAllByRole('button');
+      await setCompactScreen('pages');
+      const back = await vi.waitFor(() => {
+        const found = document.querySelector<HTMLElement>('button[class*="_back_"]');
+        if (!found) throw new Error('no compact Back button');
+        return found;
+      });
+      expect(box(back).width).toBeGreaterThanOrEqual(44);
+      expect(box(back).height).toBeGreaterThanOrEqual(44);
+      expect(back.getAttribute('title')).toBe(back.getAttribute('aria-label'));
     } finally {
       await setViewport(1280, 800);
     }

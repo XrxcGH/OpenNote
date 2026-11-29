@@ -47,6 +47,13 @@
     scroll-padding-block: var(--space-3);
   }
 
+  /* On a compact screen the list is the whole screen, so the body is its one scroller (walk 12, VA-6). */
+  .page[data-stacked] .nav {
+    position: static;
+    max-block-size: none;
+    overflow-y: visible;
+  }
+
   /* The list's block padding is room inside the scroller for the first link's focus ring. The header and the
      main column give up and take back the same 4 px, so nothing moves. */
   .nav ul {
@@ -102,6 +109,11 @@
   .main :is(select, input, textarea) {
     max-inline-size: 100%;
     min-inline-size: 0;
+  }
+
+  /* A text box is never shorter than a pointer target, so a pen or a finger can hit it (walk 12, T1-E03-4). */
+  .main :is(select, input:not([type='checkbox'], [type='radio'], [type='range']), textarea) {
+    min-block-size: var(--target-size);
   }
 
   .main > * + * {

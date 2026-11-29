@@ -1,5 +1,6 @@
 // Small DOM helpers for the normalizers. Pasted HTML is parsed into an inert document (no scripts run and no image
 // loads), and every change here is a plain function from that document to that document (Phase 4 design, 15.4).
+import { dropEventHandlers } from '../../../editor/clipboard/eventHandlers';
 
 /**
  * The HTML text of a paste without the CF_HTML header that Windows puts in front of it. Browsers usually strip it
@@ -11,9 +12,9 @@ export function stripClipboardHeader(html: string): string {
   return start === -1 ? '' : html.slice(start);
 }
 
-/** Parses HTML into an inert document. */
+/** Parses HTML into an inert document, without its event handler attributes. */
 export function parseHtml(html: string): Document {
-  return new DOMParser().parseFromString(stripClipboardHeader(html), 'text/html');
+  return new DOMParser().parseFromString(dropEventHandlers(stripClipboardHeader(html)), 'text/html');
 }
 
 export function removeAll(root: ParentNode, selector: string): void {

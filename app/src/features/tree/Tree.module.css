@@ -228,8 +228,7 @@
     font-style: italic;
   }
 
-  /* The kebab takes no room while it is hidden, so a name uses the whole row and ends at its edge. When it shows
-     it lies over the end of the row, on the row's own fill, and only then hides the last of the name. */
+  /* The kebab takes no room while it is hidden, so a name uses the whole row and ends at its edge. */
   /* It stays inside the row's focus ring, which it would otherwise paint over. */
   .more {
     position: absolute;
@@ -249,10 +248,25 @@
     opacity: 1;
   }
 
-  /* With touch density the kebab always shows, so it takes its own room and the name ends before it. */
+  /* When the kebab shows, it takes its own room and the name ends before it, so no text lies under it (walk 12,
+     VB-1). With touch density it always shows. */
+  .row:hover .more,
+  .row:focus-within .more,
   :global(:root[data-density='touch']) .more {
     position: static;
     flex: none;
+    align-self: stretch;
+    margin-block: var(--size-focus-ring-width);
+  }
+
+  /* The button fills the kebab's slot inside the row, and is never taller than the row (walk 12, VB-4). */
+  .more button {
+    min-block-size: 0;
+    block-size: 100%;
+  }
+
+  :global(:root[data-density='touch']) .more {
+    margin-block: 0;
   }
 
   .rename {
@@ -269,6 +283,12 @@
     display: none;
   }
 
+  /* While a name is edited the disclosure triangle gives its room to the field, so a default name such as "New
+     section group" fits the field in a narrow pane (walk 12, VB-8). */
+  .row:has(.rename) > .twisty {
+    display: none;
+  }
+
   .renameInput {
     inline-size: 100%;
     min-inline-size: 0;
@@ -276,7 +296,7 @@
     flex: 1;
     min-block-size: var(--target-size);
     box-sizing: border-box;
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-sm);
     background: var(--color-surface-raised);

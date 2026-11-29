@@ -6,6 +6,8 @@ import { t } from '../../../strings/t';
 import { placeBlock } from '../blocks/textBlock';
 import blockStyles from '../blocks/blocks.module.css';
 import type { BlockRenderContext } from '../blocks/types';
+import { assetTable } from '../images/assets';
+import { assetFileMissing } from '../images/missingAsset';
 import type { InnerView } from '../tables/lazyView';
 import { activeNs, dataOf } from './blocks';
 import { nameOf } from './entry';
@@ -29,11 +31,37 @@ export function createInner(wrapper: HTMLElement, block: BlockJson, ctx: BlockRe
   host.className = styles.card;
   const root = createRoot(host);
   let current = block;
+  // The name of a track file that is gone from this PC, found when the card shows (walk 12 T2-E02-9).
+  let missing: string | null = null;
+  let probed = '';
   adoptPage(ctx.page);
   const draw = () => {
-    wrapper.setAttribute('aria-label', labelOf(current));
+    wrapper.setAttribute(
+      'aria-label',
+      missing ? t('audio.block.missingLabel', { label: labelOf(current) }) : labelOf(current),
+    );
+    wrapper.toggleAttribute('data-missing', missing !== null);
     placeBlock(wrapper, current);
-    root.render(<RecordingBlockView block={current} pageId={ctx.page.id} />);
+    root.render(<RecordingBlockView block={current} pageId={ctx.page.id} missing={missing} />);
+    void probe();
+  };
+  const probe = async () => {
+    const entry = dataOf(current)?.entry;
+    if (!entry || entry.state === 'recording') return;
+    const key = entry.tracks.map((track) => track.asset).join(' ');
+    if (key === probed) return;
+    probed = key;
+    for (const track of entry.tracks) {
+      if (!(await assetFileMissing(ctx.page, track.asset))) continue;
+      if (probed !== key) return;
+      const asset = assetTable(ctx.page).get(track.asset);
+      missing = asset?.name || asset?.file || track.asset;
+      return draw();
+    }
+    if (probed === key && missing !== null) {
+      missing = null;
+      draw();
+    }
   };
   draw();
   // The entry changes as the recording runs, and with undo, so the card and its name follow the store.

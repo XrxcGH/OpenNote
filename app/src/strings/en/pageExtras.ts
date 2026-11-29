@@ -217,6 +217,8 @@ export const pageExtras = {
     adding: '{count, plural, one {Attaching # file} other {Attaching # files}}',
     label: 'Attachment: {name}, {size}',
     missing: 'Attachment, file missing',
+    missingNamed: 'Attachment: {name}, file missing',
+    fileMissing: 'File missing',
     opened: 'Opened {name}. Changes you save there come back into this page.',
     shownInFolder:
       // checks-disable-next-line length: one message with its placeholders, kept whole so the key types read it

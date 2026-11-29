@@ -332,26 +332,14 @@
     gap: var(--space-2);
   }
 
-  /* One row that scrolls sideways when the tabs do not fit, with a soft fade at each end to say there is more. A tab
-     never wraps, so every underline sits on the same line. */
+  /* The tabs wrap onto more rows when they do not fit, so every one stays whole and readable (T4-E06-3). Each tab
+     keeps its own underline. */
   .tabs {
     display: flex;
     flex: none;
+    flex-wrap: wrap;
     gap: var(--space-2);
-    overflow-x: auto;
-    scrollbar-width: none;
     border-block-end: 1px solid var(--color-border-subtle);
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      var(--color-text-primary) var(--space-3),
-      var(--color-text-primary) calc(100% - var(--space-3)),
-      transparent
-    );
-  }
-
-  .tabs::-webkit-scrollbar {
-    display: none;
   }
 
   .tab {

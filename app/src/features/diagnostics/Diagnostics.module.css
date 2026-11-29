@@ -258,4 +258,26 @@
       forced-color-adjust: none;
     }
   }
+
+  /* The caption of a window that has no shell yet (StartupBar.tsx): above the dialog's backdrop. */
+  .startupBar {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: var(--layer-toast);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    block-size: var(--size-title-bar);
+    padding-inline: var(--space-4) var(--space-2);
+    overflow: hidden;
+    background: var(--color-surface-app);
+    color: var(--color-text-primary);
+    white-space: nowrap;
+  }
+
+  .startupName {
+    flex: none;
+    font-weight: var(--font-weight-semibold);
+  }
 }

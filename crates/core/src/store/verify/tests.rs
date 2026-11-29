@@ -69,8 +69,18 @@ fn damaged_and_missing_files_are_problems() {
     );
     h.fs.put(&NotebookLayout::page_json(&h.dir), b"nonsense");
     let report = verify(&h);
+    // One problem for one damaged page: its folder is still there, so the page list matches it (T2-E02-7).
     assert!(codes(&report).contains(&"page.invalid"));
-    assert!(codes(&report).contains(&"tree.entryWithoutFolder"));
+    assert!(
+        !codes(&report).contains(&"tree.entryWithoutFolder"),
+        "{:?}",
+        codes(&report)
+    );
+    h.fs.remove_dir_all(&h.dir).unwrap();
+    assert!(
+        codes(&verify(&h)).contains(&"tree.entryWithoutFolder"),
+        "a folder that is gone still is one"
+    );
 }
 
 #[test]

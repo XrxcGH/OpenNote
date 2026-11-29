@@ -1,6 +1,7 @@
 // Phase 5's ink (the ink lane): the pens, the erasers, the lasso, shapes, palm rejection, and the Draw tab. The ink
 // view lives in features/ink and can't import the page view, so this file hands it the page view's seams. The ink
 // chunk and the seams it needs load with the first page shown, so only these few lines count against start-up.
+import { startUp } from '../../../boot/startUp';
 import { settingsSections } from '../../../registries';
 import { loadInkView, loadMyHandSection, loadPenSettings } from '../../ink/flags';
 import { shownMedia } from '../images/shown';
@@ -41,7 +42,7 @@ function start(): void {
   started = true;
   const seams = Promise.all([loadInkView(), import('../viewport/router'), import('../seams/selectionStore')]);
   // A load that fails, as when a test ends before the chunk arrives, leaves the page without ink tools, not broken.
-  void seams
+  const installed = seams
     .then(([{ installInk, shownStrokeReader }, router, selection]) => {
       setInkStrokeReader(shownStrokeReader);
       void import('./inkSeams').then((seams) => seams.trackTextSelection());
@@ -85,6 +86,7 @@ function start(): void {
       });
     })
     .catch(() => undefined);
+  void startUp(installed);
 }
 
 shownMedia.subscribe(start);

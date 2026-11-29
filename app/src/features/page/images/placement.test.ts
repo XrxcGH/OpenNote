@@ -31,24 +31,34 @@ function freeformPage(
 describe('defaultPlacement', () => {
   it('puts a new block under the page title, not on it', () => {
     const place = defaultPlacement(freeformPage(152));
-    expect(place).toEqual({ kind: 'point', x: 48, y: 176 });
+    expect(place).toEqual({ kind: 'point', x: 48, y: 176, free: true });
   });
 
   it('uses the top corner of the view on a page without a title band', () => {
-    expect(defaultPlacement(freeformPage(null))).toEqual({ kind: 'point', x: 48, y: 48 });
+    expect(defaultPlacement(freeformPage(null))).toEqual({ kind: 'point', x: 48, y: 48, free: true });
   });
 
   it('goes below a block that is where the corner would put it', () => {
     const player = { id: 'a', x: 35, y: 100, w: 500, h: 120 };
-    expect(defaultPlacement(freeformPage(null, [player]))).toEqual({ kind: 'point', x: 48, y: 244 });
-    expect(defaultPlacement(freeformPage(null, [{ ...player, y: 600 }]))).toEqual({ kind: 'point', x: 48, y: 48 });
+    expect(defaultPlacement(freeformPage(null, [player]))).toEqual({ kind: 'point', x: 48, y: 244, free: true });
+    expect(defaultPlacement(freeformPage(null, [{ ...player, y: 600 }]))).toEqual({
+      kind: 'point',
+      x: 48,
+      y: 48,
+      free: true,
+    });
   });
 
   // Under the caret's block is a table: the picture goes below the table, never over its cells (walk 9 T1-D01-2).
   it('goes below the caret block and below a block that is right under it', () => {
     const text = { id: 'text', x: 48, y: 100, w: 600, h: 80 };
     const table = { id: 'table', x: 48, y: 204, w: 480, h: 120 };
-    expect(defaultPlacement(freeformPage(null, [text, table], 'text'))).toEqual({ kind: 'point', x: 48, y: 348 });
-    expect(defaultPlacement(freeformPage(null, [text], 'text'))).toEqual({ kind: 'point', x: 48, y: 204 });
+    expect(defaultPlacement(freeformPage(null, [text, table], 'text'))).toEqual({
+      kind: 'point',
+      x: 48,
+      y: 348,
+      free: true,
+    });
+    expect(defaultPlacement(freeformPage(null, [text], 'text'))).toEqual({ kind: 'point', x: 48, y: 204, free: true });
   });
 });

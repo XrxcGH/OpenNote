@@ -235,8 +235,13 @@ test.describe('text boxes', () => {
     await page.getByRole('tab', { name: 'View' }).click();
     // The free canvas has no paper, so the background menu is off until the page is in the document flow.
     const flow = page.getByRole('toolbar').getByRole('button', { name: 'Document flow', exact: true });
-    if (await flow.isVisible()) await flow.click();
-    else {
+    if (await flow.isVisible()) {
+      // The button is off until the page's view has registered its commands.
+      await expect(async () => {
+        await expect(flow).toBeEnabled({ timeout: 1_000 });
+        await flow.click({ timeout: 2_000 });
+      }).toPass({ timeout: 20_000 });
+    } else {
       // The menu reads each command's state as it opens, and the page's view registers its commands a moment after
       // the page shows, so a menu opened too early lists them off. Open it again until the item is on.
       const item = page

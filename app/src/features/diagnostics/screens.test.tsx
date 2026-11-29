@@ -397,3 +397,22 @@ describe('Safe start', () => {
     await waitFor(() => expect(fake.state.restarts).toBe(1));
   });
 });
+
+describe('the start-up dialogs before the shell has mounted (walk 12, VA-5)', () => {
+  it('give a custom-frame window its name and its caption buttons', async () => {
+    await renderApp({ boot: { flagOverrides: { 'shell.customFrame': true } } });
+    // The offer shows before the shell, so there is no shell title bar yet.
+    document.querySelector('[data-title-bar]')?.remove();
+    const { mountSafeStart } = await import('./dialogs');
+    const flow = openSafeStart({ offerSafeMode: true, previousWasSafe: false, crashesInARow: 2 } as never)!;
+    void mountSafeStart(flow);
+    const bar = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-startup-bar]');
+      if (!found) throw new Error('no start-up bar');
+      return found;
+    });
+    expect(within(bar).getByText('OpenNote')).toBeTruthy();
+    for (const name of ['Minimize', 'Maximize', 'Close'])
+      expect(within(bar).getByRole('button', { name })).toBeTruthy();
+  });
+});

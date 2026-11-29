@@ -72,6 +72,14 @@
     line-height: var(--type-caption-line);
     text-align: center;
     overflow: hidden;
+    overflow-wrap: anywhere;
+    align-content: center;
+    gap: var(--space-1);
+  }
+
+  .placeholderName {
+    color: var(--color-text-secondary);
+    font-weight: 600;
   }
 
   .selected .frame {
