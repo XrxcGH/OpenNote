@@ -112,9 +112,10 @@ function makeCursor(surface: InkSurface): HTMLButtonElement {
     position: 'absolute',
     left: '0',
     top: '0',
-    width: '20px',
-    height: '20px',
-    margin: '-10px 0 0 -10px',
+    // The 24 px minimum target: the crosshair is a button that takes focus (walk 12, VB-7).
+    width: '24px',
+    height: '24px',
+    margin: '-12px 0 0 -12px',
     borderRadius: '50%',
     border: '2px solid var(--color-accent-primary)',
     background: 'transparent',
