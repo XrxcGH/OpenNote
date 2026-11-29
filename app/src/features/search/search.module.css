@@ -106,18 +106,21 @@
     }
   }
 
+  /* A flex column, not a grid: a grid squeezes its rows to the list's height, and the wrapped text of one row then
+     draws over the next (T2-E04-4). Rows keep their own height here and the list scrolls. */
   .results {
-    display: grid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-2);
     /* The list gives up height in a short window or at large text, so the panel fits the window and one scroll
        bar is enough. The floor keeps a few rows in view (W9-VA-9). */
-    max-block-size: max(12rem, min(50vh, calc(100vh - 28rem)));
+    max-block-size: max(12rem, min(50vh, calc(100vh - 34rem)));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
   .option {
+    flex: none;
     display: grid;
     gap: var(--space-1);
     align-content: center;
@@ -143,6 +146,11 @@
     font-size: var(--type-small-size);
     line-height: var(--type-small-line);
     overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
   }
 
   .match {
