@@ -61,13 +61,23 @@ let armed: ChangeSet | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let listening = false;
 
+const watchers = new Set<() => void>();
+
+/** Tells the title bar's Undo when a change set becomes the thing Undo means, or stops being. */
+export function onArmedChange(listener: () => void): () => void {
+  watchers.add(listener);
+  return () => void watchers.delete(listener);
+}
+
 export function armedChange(): ChangeSet | null {
   return armed;
 }
 
 export function disarmChange(): void {
+  const was = armed;
   armed = null;
   clearTimeout(timer);
+  if (was) watchers.forEach((listener) => listener());
 }
 
 /** Undoes one change, once. Resolves true when it ran. */
@@ -117,6 +127,7 @@ export function recordChange(change: ChangeSet, message: string): void {
     armed = change;
     timer = setTimeout(disarmChange, ARMED_MS);
     startListening();
+    watchers.forEach((listener) => listener());
   }
   announce(message);
   showToast({
