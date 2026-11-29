@@ -58,7 +58,7 @@ export const intelPlus = {
     },
     confirmTitle: 'Download {name}?',
     confirmBody:
-      'It is {size}. It is saved on this device, and you can remove it later. The download uses your internet connection.',
+      'It is {size}. It is downloaded from {host} and saved on this device, and you can remove it later. The download uses your internet connection.',
     confirmYes: 'Download',
     confirmNo: 'Not now',
     removeTitle: 'Remove {name}?',

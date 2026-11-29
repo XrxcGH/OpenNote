@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirm } from '../../../ui';
 import { resetStores } from '../../../state/store';
 import { installTestHost } from '../testing';
 import type { TestHost } from '../testing';
@@ -6,6 +7,7 @@ import {
   anyDownloading,
   cancelModel,
   chooseSpeechModel,
+  downloadModel,
   formatSize,
   modelById,
   modelsState,
@@ -13,6 +15,11 @@ import {
   selectedSpeechModel,
   startModel,
 } from './store';
+
+vi.mock('../../../ui', async (original) => ({
+  ...(await original<typeof import('../../../ui')>()),
+  confirm: vi.fn(async () => false),
+}));
 
 let host: TestHost;
 beforeEach(() => {
@@ -74,5 +81,15 @@ describe('the chosen speech model', () => {
     expect(await selectedSpeechModel()).toBeNull();
     await chooseSpeechModel('speech-tiny-en');
     expect(await selectedSpeechModel()).toBe('speech-tiny-en');
+  });
+});
+
+describe('the download consent (T2-E04-3)', () => {
+  it('names the server the model comes from', async () => {
+    const list = await refreshModels();
+    await downloadModel(list!.models[0]);
+    const body = vi.mocked(confirm).mock.calls[0][0].body;
+    expect(body).toContain('huggingface.co');
+    expect(body).toContain('internet connection');
   });
 });
