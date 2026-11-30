@@ -9,7 +9,7 @@ import { announce, showToast } from '../../../ui';
 import type { MountedPage } from '../mount';
 import { pageSelection, selectOnPage } from '../seams/selectionStore';
 import { assetTable } from './assets';
-import { belowTitle, clearOfBlocks, KEEP_BELOW } from '../layout/freeSpot';
+import { belowTitle, clearOfBlocks, FreeStack, KEEP_BELOW } from '../layout/freeSpot';
 import { offerActualSize, sizeFor, sizingFor } from '../qol/pasteSize';
 import type { Sizing } from '../qol/pasteSize';
 import { FREEFORM_MAX_WIDTH } from './geometry';
@@ -161,6 +161,7 @@ export function imageEdits(
   imported: readonly { asset: ImportedAsset; alt?: string }[],
   place: Placement,
   sizing: Sizing = 'fit',
+  stack: FreeStack = new FreeStack(mounted),
 ): { edits: Edit[]; blocks: BlockId[] } {
   const edits: Edit[] = [];
   const blocks: BlockId[] = [];
@@ -175,7 +176,7 @@ export function imageEdits(
       { dpr, maxWidth, sizing },
     );
     const id = newId();
-    if (floating && place.free) y = clearOfBlocks(mounted, place.x, y, size);
+    if (floating && place.free) y = stack.place(place.x, y, size);
     const frame: Frame = floating ? { x: place.x, y, w: size.w, h: size.h } : { w: size.w };
     const block: NewBlock = { id, type: 'image', frame, data: { asset: asset.id, ...(alt ? { alt } : {}) } };
     edits.push({ edit: 'addAsset', asset: asset.id });

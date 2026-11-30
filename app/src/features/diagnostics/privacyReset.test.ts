@@ -18,6 +18,7 @@ describe('the notice of a privacy file that was reset', () => {
     expect(noticePrivacyReset()).toBe(true);
     const [shown] = toast.mock.calls[0] as [{ message: string; action?: { label: string } }];
     expect(shown.message).toMatch(/damaged/);
+    expect(shown.message).toMatch(/privacy.json/);
     expect(shown.message).toMatch(/Work offline/);
     expect(shown.action?.label).toBe('Open privacy settings');
   });

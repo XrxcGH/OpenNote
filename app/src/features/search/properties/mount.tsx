@@ -54,7 +54,10 @@ export function mountProperties(mounted: MountedPage): () => void {
     setChanged(host, '--host-top', `${top}px`);
     // The part that has scrolled above the page area is not painted over the bar above it.
     host.style.clipPath = narrow && top < areaTop ? `inset(${areaTop - top}px 0 0 0)` : '';
-    host.style.visibility = narrow && top + host.offsetHeight <= areaTop ? 'hidden' : '';
+    // A page that is not on screen (a list over it on a compact screen) shows no pill: its area has no box, so the
+    // pill would otherwise sit at the window's top edge over the title bar (walk 13, VB-4).
+    const offScreen = rect.width === 0 || rect.height === 0 || viewport.checkVisibility?.() === false;
+    host.style.visibility = offScreen || (narrow && top + host.offsetHeight <= areaTop) ? 'hidden' : '';
     const inset = window.innerWidth - right + CHIP_INSET;
     host.style.insetInlineEnd = `${inset}px`;
     // Never wider than the page area, so the chip and its panel stay inside it however narrow the page gets.

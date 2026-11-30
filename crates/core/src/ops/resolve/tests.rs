@@ -200,3 +200,22 @@ fn ink_layers_and_links_live_in_the_view_and_undo_exactly() {
     let assign = moved.view.extra.get("inkLayers").and_then(|l| l.get("assign"));
     assert!(assign.is_none_or(|a| a.as_object().is_some_and(|o| o.is_empty())));
 }
+
+#[test]
+fn removing_an_asset_the_table_does_not_list_does_nothing() {
+    let page = sample_page();
+    let (clock, limits) = ctx_parts();
+    let ctx = ResolveCtx {
+        clock: &clock,
+        limits: &limits,
+        imported: &|_| None,
+    };
+    let c = EditCtx {
+        page: &page,
+        ctx: &ctx,
+        at: clock.now(),
+    };
+    let absent = AssetId(Id::from_parts(1, 7));
+    assert!(!page.assets.contains_key(&absent));
+    assert_eq!(page::remove_asset(&c, absent).unwrap(), Vec::<Op>::new());
+}
