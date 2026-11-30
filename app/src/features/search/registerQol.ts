@@ -11,6 +11,7 @@ import { formatLink } from './deeplink/url';
 import { runElementAction } from './elements/events';
 import { editorHasFocus } from './links/events';
 import { KNOWN_TAGS, tagForSlot } from './lineTags/defs';
+import { reserveChipBand } from './properties/placement';
 
 function shownPageId(): string | null {
   const here = getLocation();
@@ -143,7 +144,10 @@ mountedPageHooks.register({
   id: 'search.properties',
   attach(mounted) {
     if (!isEnabled('search.properties')) return () => undefined;
-    let stop: () => void = () => undefined;
+    // Keep the chip's room now, so the title does not move when the chip's code arrives.
+    const viewport = mounted.viewport.viewport;
+    reserveChipBand(viewport);
+    let stop = (): void => void viewport.style.removeProperty('--page-chip-drop');
     let gone = false;
     void import('./properties/mount').then((module) => {
       if (!gone) stop = module.mountProperties(mounted);
