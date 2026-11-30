@@ -28,7 +28,17 @@ opennote-intel = { path = "../intel", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 whisper-rs = { version = "0.16.0", optional = true }
-ort = { version = "=2.0.0-rc.12", optional = true }
+# The default features without `copy-dylibs`. That feature copies DirectML.dll next to the build folder, and with
+# cargo's newer build folder layout its build script panics (bug N-RELBUILD). The released app is one exe that loads
+# DirectML.dll from Windows, so no copy is needed. tests/ort_features.rs checks this.
+ort = { version = "=2.0.0-rc.12", optional = true, default-features = false, features = [
+  "std",
+  "ndarray",
+  "tracing",
+  "download-binaries",
+  "tls-native",
+  "api-24",
+] }
 tokenizers = { version = "0.22", optional = true, default-features = false, features = ["fancy-regex"] }
 ndarray = { version = "0.16", optional = true }
 
