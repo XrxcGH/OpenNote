@@ -70,6 +70,12 @@ async function pageWithRecording(): Promise<PageHarness> {
   vi.spyOn(commandContext('menu').platform.pageExtras, 'attachBytes').mockImplementation((_page, bytes, name, mime) =>
     page.page.importImage({ kind: 'bytes', bytes, name, mime }),
   );
+  // The shell answers a step after a round trip, not in the same tick, so a later paste places before it shows.
+  const send = page.mounted.sync.send.bind(page.mounted.sync);
+  vi.spyOn(page.mounted.sync, 'send').mockImplementation(async (...args) => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    return send(...args);
+  });
   return page;
 }
 
@@ -157,6 +163,35 @@ describe('a new block on a page with a recording', () => {
   it('Insert > File goes clear of the recording', async () => {
     const { page, before } = await ready();
     await attachFiles(page.mounted, [textFile(), textFile('second.txt')]);
+    await expectNoOverlap(page, before, 2);
+  });
+  it('three files pasted back to back in the same tick do not land on each other', async () => {
+    const { page, before } = await ready();
+    paste(page, [textFile('same.txt')]);
+    paste(page, [textFile('same.txt')]);
+    paste(page, [textFile('same.txt')]);
+    await expectNoOverlap(page, before, 3);
+  });
+
+  it('files and a picture pasted a few milliseconds apart do not overlap', async () => {
+    const { page, before } = await ready();
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
+    paste(page, [textFile('same.txt')]);
+    await wait();
+    paste(page, [await png(400, 300)]);
+    await wait();
+    paste(page, [textFile('same.txt')]);
+    await wait();
+    paste(page, [textFile('same.txt')]);
+    await expectNoOverlap(page, before, 4);
+  });
+
+  it('two Insert > File runs started together do not overlap', async () => {
+    const { page, before } = await ready();
+    await Promise.all([
+      attachFiles(page.mounted, [textFile('one.txt')]),
+      attachFiles(page.mounted, [textFile('one.txt')]),
+    ]);
     await expectNoOverlap(page, before, 2);
   });
 });
