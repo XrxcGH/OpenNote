@@ -29,3 +29,14 @@ export function chipLimit(area: ChipArea): number {
   const least = start + Math.min(area.chip + 2 * CHIP_INSET, Math.max(0, area.windowWidth - start));
   return Math.min(area.windowWidth, Math.max(right, least));
 }
+
+/**
+ * Keeps the chip's band above the title on a narrow page area from the moment the page mounts. The band is the chip's
+ * least height and the 16 px under it. The chip's code loads later. Before this, the title and every block dropped
+ * when it came (N-SAMPLER). Placing the chip then writes the measured height, the same at normal text size.
+ */
+export function reserveChipBand(viewport: HTMLElement): void {
+  const width = viewport.clientWidth;
+  if (width > 0 && width < NARROW_AREA)
+    viewport.style.setProperty('--page-chip-drop', 'calc(var(--target-size) + 16px)');
+}

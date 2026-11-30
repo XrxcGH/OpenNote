@@ -1,5 +1,6 @@
 // Puts the properties header on the page that is shown. It floats at the top end of the page area, outside the page's
 // own layout, so a page's text never moves for it. The page view calls this once for each page it mounts.
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { MountedPage } from '../../page';
 import { PropertiesBar } from './PropertiesBar';
@@ -75,6 +76,9 @@ export function mountProperties(mounted: MountedPage): () => void {
     setChanged(viewport, '--page-chip-room', `${chipWidth && !crowded ? Math.ceil(chipWidth) + 24 : 0}px`);
     setChanged(viewport, '--page-chip-drop', `${box && crowded ? Math.ceil(box.height) + 16 : 0}px`);
   };
+  // Draw the chip now, so the first placing measures it and keeps the band the page mount reserved (N-SAMPLER).
+  const root = createRoot(host);
+  flushSync(() => root.render(<PropertiesBar page={mounted.page} sync={mounted.sync} />));
   place();
   // Placing the chip resizes the host and the title room, which the observer watches: placing from inside its callback
   // makes the browser report a "ResizeObserver loop" error. The next animation frame is still before paint.
@@ -100,8 +104,6 @@ export function mountProperties(mounted: MountedPage): () => void {
   // The page's ancestors gain or lose a child (never watching their subtrees, so typing does not wake it).
   let up: Element | null = viewport.parentElement;
   for (let level = 0; up && level < 8; level += 1, up = up.parentElement) panes?.observe(up, { childList: true });
-  const root = createRoot(host);
-  root.render(<PropertiesBar page={mounted.page} sync={mounted.sync} />);
   return () => {
     window.removeEventListener('resize', placeLater);
     viewport.removeEventListener('scroll', placeLater);
