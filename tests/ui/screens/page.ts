@@ -29,13 +29,13 @@ export default defineScreens([
     sizes: ['compact', 'wide'],
     prepare: async (page) => {
       const text = page.getByRole('textbox', { name: 'Page text' });
+      const at = await text.boundingBox();
       await text.click({ position: { x: 4, y: 4 } });
-      const editable = page.locator('[role="textbox"][aria-label="Page text"][contenteditable="true"]');
-      await editable.waitFor();
+      await page.locator('[role="textbox"][aria-label="Page text"][contenteditable="true"]').waitFor();
       // The editor's mount can replace the block's grip under the pointer, and a replaced element is not hovered
-      // until the pointer moves. So move it, and the grip shows the same state however slow the runner is.
-      const box = await editable.boundingBox();
-      if (box) await page.mouse.move(box.x + 4, box.y + 4);
+      // until the pointer moves. So put the pointer at the click's point again, and the grip shows the same state
+      // however slow the runner is.
+      if (at) await page.mouse.move(at.x + 4, at.y + 4);
     },
   },
 ]);
