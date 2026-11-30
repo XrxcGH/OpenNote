@@ -106,9 +106,14 @@ export async function attachFiles(
   if (imported.length === 0) return [];
   const table = assetTable(mounted.page);
   imported.forEach((asset) => table.add(asset.id, asset.asset));
-  const { edits, blocks } = attachmentEdits(imported, place, 'icon', new FreeStack(mounted));
-  const ack = await mounted.sync.send({ edits });
-  showInserted(mounted, edits, ack.orderKeys);
+  const stack = new FreeStack(mounted);
+  const { edits, blocks } = attachmentEdits(imported, place, 'icon', stack);
+  try {
+    const ack = await mounted.sync.send({ edits });
+    showInserted(mounted, edits, ack.orderKeys);
+  } finally {
+    stack.release();
+  }
   selectOnPage({ blocks: blocks.slice(0, 1), strokes: [] });
   mounted.layer.view(blocks[0])?.element.focus({ preventScroll: false });
   announce(t('pageExtras.attach.added', { count: blocks.length }));

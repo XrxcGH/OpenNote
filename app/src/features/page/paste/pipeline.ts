@@ -335,9 +335,13 @@ async function addImages(
   const images = imageEdits(mounted, imported, place, sizingFor(choice), stack);
   const links = linked.length > 0 ? blockEdits(mounted, [imageLinks(linked)], place, stack) : { edits: [], blocks: [] };
   const edits = [...images.edits, ...links.edits.map((edit) => afterLast(edit, images.blocks))];
-  if (edits.length === 0) return;
-  const ack = await mounted.sync.send({ edits });
-  showInserted(mounted, edits, ack.orderKeys);
+  try {
+    if (edits.length === 0) return;
+    const ack = await mounted.sync.send({ edits });
+    showInserted(mounted, edits, ack.orderKeys);
+  } finally {
+    stack.release();
+  }
   if (choice === 'ask') offerActualSize(mounted, images.blocks);
 }
 
@@ -478,9 +482,14 @@ async function pasteContent(
   const place = placementAfter(mounted, editor ? blockId : null, request.point);
 
   if (textAndTables.length > 0) {
-    const { edits, blocks } = blockEdits(mounted, textAndTables, place);
-    const ack = await mounted.sync.send({ edits });
-    showInserted(mounted, edits, ack.orderKeys);
+    const stack = new FreeStack(mounted);
+    const { edits, blocks } = blockEdits(mounted, textAndTables, place, stack);
+    try {
+      const ack = await mounted.sync.send({ edits });
+      showInserted(mounted, edits, ack.orderKeys);
+    } finally {
+      stack.release();
+    }
     if (place.kind === 'after') place.block = blocks[blocks.length - 1];
   } else await mounted.sync.flushAll('command');
   announce(t('paste.pasted'));

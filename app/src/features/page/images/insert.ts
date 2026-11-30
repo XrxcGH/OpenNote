@@ -213,9 +213,14 @@ export async function insertImages(
   if (imported.length === 0) return [];
   const table = assetTable(mounted.page);
   imported.forEach(({ asset }) => table.add(asset.id, asset.asset));
-  const { edits, blocks } = imageEdits(mounted, imported, place, sizingFor(choice));
-  const ack = await mounted.sync.send({ edits });
-  showInserted(mounted, edits, ack.orderKeys);
+  const stack = new FreeStack(mounted);
+  const { edits, blocks } = imageEdits(mounted, imported, place, sizingFor(choice), stack);
+  try {
+    const ack = await mounted.sync.send({ edits });
+    showInserted(mounted, edits, ack.orderKeys);
+  } finally {
+    stack.release();
+  }
   if (choice === 'ask') offerActualSize(mounted, blocks);
   selectOnPage({ blocks: blocks.slice(0, 1), strokes: [] });
   mounted.layer.view(blocks[0])?.element.focus({ preventScroll: false });

@@ -16,6 +16,24 @@ export interface Box {
   h: number;
 }
 
+type Layer = Pick<MountedPage, 'layer'>['layer'];
+
+/**
+ * The stacks of inserts still waiting for the shell's answer, per page layer. Another paste that places in that
+ * time must keep clear of their boxes too, or pastes in quick succession land on each other (walk 15 N-ATTACH).
+ */
+const pending = new WeakMap<Layer, Set<FreeStack>>();
+
+function live(layer: Layer): Set<FreeStack> {
+  let set = pending.get(layer);
+  if (!set) pending.set(layer, (set = new Set()));
+  return set;
+}
+
+function reservedBoxes(layer: Layer): Box[] {
+  return [...(pending.get(layer) ?? [])].flatMap((stack) => [...stack.boxes()]);
+}
+
 /**
  * `y`, or the first y below the blocks that a block at `x`, `y` would cover. So a new block never hides one. `also`
  * holds boxes the page doesn't show yet, such as the blocks placed before this one in the same insert.
@@ -31,7 +49,7 @@ export function clearOfBlocks(
     .blocks()
     .map((block) => mounted.layer.view(block.id)?.measure())
     .filter((box): box is NonNullable<typeof box> => !!box && box.w > 0 && box.h > 0);
-  const boxes = [...shown, ...also].sort((a, b) => a.y - b.y);
+  const boxes = [...shown, ...reservedBoxes(mounted.layer), ...also].sort((a, b) => a.y - b.y);
   let top = y;
   for (const box of boxes) {
     const covers = box.x < x + footprint.w && box.x + box.w > x && box.y < top + footprint.h && box.y + box.h > top;
@@ -48,7 +66,19 @@ export function clearOfBlocks(
 export class FreeStack {
   private readonly placed: Box[] = [];
 
-  constructor(private readonly mounted: Pick<MountedPage, 'layer'>) {}
+  constructor(private readonly mounted: Pick<MountedPage, 'layer'>) {
+    live(mounted.layer).add(this);
+  }
+
+  /** The boxes this stack has placed and the page may not show yet. */
+  boxes(): readonly Box[] {
+    return this.placed;
+  }
+
+  /** Ends the hold: the blocks now show on the page (or the insert failed). Safe to call again. */
+  release(): void {
+    live(this.mounted.layer).delete(this);
+  }
 
   /** The y for a block of `footprint` at `x`, `y` or below; the block then counts as placed. */
   place(x: number, y: number, footprint: { w: number; h: number } = FOOTPRINT): number {
