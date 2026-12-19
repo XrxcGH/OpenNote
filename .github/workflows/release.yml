@@ -35,14 +35,16 @@ defaults:
 jobs:
   version:
     # Works out the tag, and fails in seconds when it doesn't match the version files, before CI and the build run.
-    # A dry run uses the version in the files. The release checklist is enforced for a pushed tag, except a tag
-    # for a test build, such as v0.3.0-test.1, which only reports it.
+    # A dry run uses the version in the files. enforce marks a real release: a pushed tag that is not a test build,
+    # such as v0.3.0-test.1. Only a real beta updates the beta channel. strict marks a pushed stable tag. A stable
+    # release needs the release checklist and an Authenticode signature. A beta only reports them and may ship unsigned.
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       enforce: ${{ steps.tag.outputs.enforce }}
+      strict: ${{ steps.tag.outputs.strict }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -79,15 +81,17 @@ jobs:
           else { $tag = 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version }
           $enforce = ($env:GITHUB_EVENT_NAME -eq 'push') -and ($tag -notmatch '-test(\.|$)')
           "tag=$tag" >> $env:GITHUB_OUTPUT
+          $strict = $enforce -and ($tag -notmatch '-')
           "enforce=$($enforce.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "strict=$($strict.ToString().ToLower())" >> $env:GITHUB_OUTPUT
       - name: Check that the tag matches the version files
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: node app/scripts/check-version.ts $env:TAG
 
   checklist:
-    # The release checklist in docs/DEVELOPMENT.md section 10. For a release it must be complete, so a missing
-    # sign-off stops the release before any build. For a dry run or a test build it reports what is left.
+    # The release checklist in docs/DEVELOPMENT.md section 10. For a stable release it must be complete, so a missing
+    # sign-off stops the release before any build. For a beta, a test build or a dry run it reports what is left.
     needs: version
     runs-on: ubuntu-latest
     permissions:
@@ -108,7 +112,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
-          ENFORCE: ${{ needs.version.outputs.enforce }}
+          ENFORCE: ${{ needs.version.outputs.strict }}
         run: |
           [string[]]$extra = if ($env:ENFORCE -eq 'true') { @() } else { @('--report') }
           $version = $env:TAG -replace '^v', ''
@@ -409,9 +413,9 @@ jobs:
       - name: Check the release the way the app will
         if: github.event_name == 'push'
         env:
-          ENFORCE: ${{ needs.version.outputs.enforce }}
-        # Uses the update keys committed in app/src-tauri/keys, which are the keys built into the exe. A release
-        # also needs an Authenticode signature, unless it is a test build.
+          ENFORCE: ${{ needs.version.outputs.strict }}
+        # Uses the update keys committed in app/src-tauri/keys, which are the keys built into the exe. A stable
+        # release also needs an Authenticode signature; a beta or a test build may ship unsigned.
         run: |
           [string[]]$extra = if ($env:ENFORCE -eq 'true') { @('--require-authenticode') } else { @() }
           node app/scripts/release/verify.ts dist-release $env:TAG @extra

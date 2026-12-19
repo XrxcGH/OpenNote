@@ -25,7 +25,7 @@ Do these steps once per repository, before the first release that people will up
 | 2. [Add the release environment](#add-the-release-environment-and-its-secrets), with required reviewers and a `v*` tag rule | GitHub, Settings, then Environments | The package and publish jobs can't run for a tag |
 | 3. Add the two signing secrets to that environment | The same page | "Sign the updates" stops the release |
 | 4. [Add the tag ruleset](#limit-who-can-push-version-tags) for `v*` | GitHub, Settings, then Rules | Anyone who can push could start a release run |
-| 5. [Get an Authenticode certificate and add its signing step](#add-code-signing-later) | Your certificate provider, then a pull request | A beta or stable release stops at its Authenticode check; a test build and a dry run don't need it |
+| 5. [Get an Authenticode certificate and add its signing step](#add-code-signing-later) | Your certificate provider, then a pull request | A stable release stops at its Authenticode check; a beta, a test build and a dry run ship without it, and SmartScreen warns on first run |
 | 6. [Create the beta channel](#create-the-beta-channel) prerelease | `gh release create` | A beta's run stops before it publishes |
 | 7. For the share target, sign the sparse package in `packaging/msix` with the same certificate | `packaging/msix/README.md` | "Share to OpenNote" stays hidden; everything else works |
 | 8. [Sign the Mac and Linux files](#sign-the-mac-and-linux-files): an Apple Developer ID certificate, an App Store Connect API key for notarization, and a GPG key for the AppImage | Apple Developer, App Store Connect, and your PC, then a pull request | The dmg and the AppImage ship unsigned: macOS asks the person to allow the app once in Privacy & Security |
@@ -94,7 +94,7 @@ It must stay a prerelease, so GitHub never shows it as the latest release, and s
 
 Code signing isn't configured yet. An Authenticode certificate, such as one from Azure Trusted Signing, names the publisher to Windows. Without it, SmartScreen warns people about an unknown app when they first run it.
 
-A release needs it. The package job checks for an Authenticode signature on every exe, and stops a release without one. A test build, such as the tag `v0.3.0-test.1`, skips that check, and so does a dry run.
+A stable release needs it. The package job checks for an Authenticode signature on every exe, and stops a stable release without one. A beta, such as `v0.5.0-beta.1`, ships unsigned until the certificate exists: people see the SmartScreen warning and choose More info, then Run anyway. A test build and a dry run skip the check too.
 
 This is separate from the update key. The update key convinces the app, and the certificate convinces Windows. The release checklist requires both before the first beta or stable release.
 
@@ -164,7 +164,7 @@ The release workflow prevents this with [check-version.ts](../app/scripts/check-
 
 ## Cutting a release
 
-1. Work through the [release checklist](DEVELOPMENT.md#10-release-checklist). Every item must pass for a beta or stable release. Run `npm run release:check` to see which items pass, which need your sign-off, and which can't be checked yet.
+1. Work through the [release checklist](DEVELOPMENT.md#10-release-checklist). Every item must pass for a stable release. For a beta the run only reports the checklist, so a missing sign-off doesn't stop it. Run `npm run release:check` to see which items pass, which need your sign-off, and which can't be checked yet.
 2. Record the items that need a person in `docs/releases/<version>.signoff.json`. Run `npm run release:check -- --init` to create a blank file, then fill in who checked each item and when. Pen testing also lists the devices, at least two, from the [device test matrix](DEVELOPMENT.md#7-device-test-matrix).
 3. Add an entry for the version to [CHANGELOG.md](../CHANGELOG.md), such as `## [0.5.0] - 2026-10-14`. Write it for the people who use the app. It becomes the top of the release notes, and the update notice in the app shows its bullet points.
 4. Bump the version on your branch, such as `phase-2`. Open a pull request to `main`. Merge it with a merge commit once CI passes and a reviewer approves.
@@ -245,13 +245,13 @@ The scripts that the jobs run are described in [their README](../app/scripts/rel
 
 This job runs on `ubuntu-latest` and takes a few seconds. Like most jobs, it has read-only access and no secrets. For a pushed tag, it first checks that the tagged commit is on `main`, and stops the release if not.
 
-It works out the tag, which is the pushed tag, or the version in the version files for a dry run. It checks that the tag, without its `v`, matches the version in all three version files, using [check-version.ts](../app/scripts/check-version.ts). If not, the release stops before CI runs. It also decides whether the checklist is enforced: it is for a pushed tag, unless the tag is a [test build](#test-builds).
+It works out the tag, which is the pushed tag, or the version in the version files for a dry run. It checks that the tag, without its `v`, matches the version in all three version files, using [check-version.ts](../app/scripts/check-version.ts). If not, the release stops before CI runs. It also decides whether the checklist and the Authenticode signature are enforced: they are for a pushed stable tag only. A beta or a [test build](#test-builds) only reports them.
 
 ### The checklist job
 
 This job runs [checklist.ts](../app/scripts/release/checklist.ts) on the tagged commit. It answers each item of the [release checklist](DEVELOPMENT.md#10-release-checklist). It runs CHECKS. It asks GitHub whether CI and the nightly run passed, and whether any `data-loss`, `crash`, or `security` issue is open. It reads the sign-off file for the items that need a person.
 
-It reads the list of items from the development plan, so a new item fails the job until the script has a check for it. For a release, any item that fails or has no sign-off stops the run, before the build starts. For a dry run or a test build, the job only reports. It writes the table to the run summary either way.
+It reads the list of items from the development plan, so a new item fails the job until the script has a check for it. A stable release needs every item to pass with its sign-off. Otherwise the run stops before the build starts. For a beta, a dry run or a test build, the job only reports. It writes the table to the run summary either way.
 
 The item about code signing can't be answered yet at this point, because the exes don't exist. The package job answers it later.
 
@@ -295,7 +295,7 @@ This job runs on `windows-latest`. It builds nothing and runs no install scripts
 5. Sign each exe with [sign.ts](../app/scripts/release/sign.ts), which runs `tauri signer sign --app-version` with the version of the tag. This writes a signature next to each exe, such as `OpenNote_Windows64.exe.sig`. The version goes into each signature's trusted comment, which the signature covers, so nobody can change it without the private key. If `TAURI_SIGNING_PRIVATE_KEY` isn't set, the step fails. A dry run makes a throwaway key here instead.
 6. Write the update manifest with [write-manifest.ts](../app/scripts/write-manifest.ts), using the short notes. It stops when an exe or its `.sig` file is missing or empty. It stops when a signed version differs from the tag. It also stops when a signature names another file than its exe.
 7. Write `SHA256SUMS.txt`, with the hash of every release file.
-8. Check the release with [verify.ts](../app/scripts/release/verify.ts), the way a running copy of the app will. It checks the manifest, then each exe's size, hash, download address, and signature against the update keys committed in `app/src-tauri/keys`. Those are the keys built into the exe, so a wrong secret fails here, before anything is published. For a release, it also requires an Authenticode signature on each exe, and asks Windows whether it is valid.
+8. Check the release with [verify.ts](../app/scripts/release/verify.ts), the way a running copy of the app will. It checks the manifest, then each exe's size, hash, download address, and signature against the update keys committed in `app/src-tauri/keys`. Those are the keys built into the exe, so a wrong secret fails here, before anything is published. For a stable release, it also requires an Authenticode signature on each exe, and asks Windows whether it is valid.
 9. For a stable release, write the winget files with [winget.ts](../app/scripts/release/winget.ts).
 10. Keep the release files as a workflow artifact.
 
