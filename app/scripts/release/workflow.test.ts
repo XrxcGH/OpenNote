@@ -281,9 +281,10 @@ describe('the package job', () => {
     expect(stepNamed('package', 'Write the update manifest')).toContain('RELEASE_NOTES_FILE: release-notes.txt');
   });
 
-  it('requires an Authenticode signature for a release, and not for a test build', () => {
+  it('requires an Authenticode signature for a stable release, and not for a beta or a test build', () => {
     const step = stepNamed('package', 'Check the release the way the app will');
     expect(step).toContain("if: github.event_name == 'push'");
+    expect(step).toContain('ENFORCE: ${{ needs.version.outputs.strict }}');
     expect(step).toContain("@('--require-authenticode')");
   });
 
@@ -309,10 +310,13 @@ describe('scripts', () => {
     expect(jobs.version).toContain('tag: ${{ steps.tag.outputs.tag }}');
     expect(jobs.version).toContain('enforce: ${{ steps.tag.outputs.enforce }}');
     expect(jobs.version).toContain("-notmatch '-test(\\.|$)'");
+    expect(jobs.version).toContain('strict: ${{ steps.tag.outputs.strict }}');
+    expect(jobs.version).toContain("$strict = $enforce -and ($tag -notmatch '-')");
   });
 
-  it('enforce the checklist only for a pushed tag that is not a test build', () => {
+  it('enforce the checklist only for a pushed stable tag', () => {
     const step = stepNamed('checklist', 'Check the release checklist');
+    expect(step).toContain('ENFORCE: ${{ needs.version.outputs.strict }}');
     expect(step).toContain("$extra = if ($env:ENFORCE -eq 'true') { @() } else { @('--report') }");
   });
 
