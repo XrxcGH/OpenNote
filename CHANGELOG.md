@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Contents
 
 - [Unreleased](#unreleased)
+- [0.1.0-beta.13](#010-beta13---2026-12-19)
 - [0.1.0-beta.12](#010-beta12---2026-11-26)
 - [0.1.0-beta.4](#010-beta4---2026-10-03)
 - [0.1.0-beta.3](#010-beta3---2026-10-03)
@@ -16,6 +17,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 Nothing yet.
+
+## 0.1.0-beta.13 - 2026-12-19
+
+This is the first beta published on GitHub Releases, with installers for Windows (x64, ARM64, and 32-bit), macOS and Linux.
+
+### Added
+
+- Automatic updates from GitHub Releases. Every update is signed, and the app refuses one whose signature doesn't verify.
+
+### Changed
+
+- Betas are not yet code-signed. On first run, Windows SmartScreen may warn about an unknown app: choose More info, then Run anyway. On macOS, allow the app once in System Settings, then Privacy & Security.
+
+### Fixed
+
+- Fixes from the beta 12 test walks, including back-to-back attachments and images that overlapped, and the Windows x64 release build.
 
 ## 0.1.0-beta.12 - 2026-11-26
 
