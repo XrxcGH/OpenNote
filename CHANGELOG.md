@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Contents
 
 - [Unreleased](#unreleased)
+- [0.1.0-beta.14](#010-beta14---2026-12-19)
 - [0.1.0-beta.13](#010-beta13---2026-12-19)
 - [0.1.0-beta.12](#010-beta12---2026-11-26)
 - [0.1.0-beta.4](#010-beta4---2026-10-03)
@@ -17,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 Nothing yet.
+
+## 0.1.0-beta.14 - 2026-12-19
+
+### Changed
+
+- This beta checks that automatic updates reach copies of beta 13. It has no other changes.
 
 ## 0.1.0-beta.13 - 2026-12-19
 
