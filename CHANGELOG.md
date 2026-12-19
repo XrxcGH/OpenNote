@@ -20,7 +20,7 @@ Nothing yet.
 
 ## 0.1.0-beta.13 - 2026-12-19
 
-This is the first beta published on GitHub Releases, with installers for Windows (x64, ARM64 and 32-bit), macOS and Linux.
+This is the first beta published on GitHub Releases, with installers for Windows (x64, ARM64, and 32-bit), macOS and Linux.
 
 ### Added
 
