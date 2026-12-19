@@ -251,7 +251,7 @@ It works out the tag, which is the pushed tag, or the version in the version fil
 
 This job runs [checklist.ts](../app/scripts/release/checklist.ts) on the tagged commit. It answers each item of the [release checklist](DEVELOPMENT.md#10-release-checklist). It runs CHECKS. It asks GitHub whether CI and the nightly run passed, and whether any `data-loss`, `crash`, or `security` issue is open. It reads the sign-off file for the items that need a person.
 
-It reads the list of items from the development plan, so a new item fails the job until the script has a check for it. For a stable release, any item that fails or has no sign-off stops the run, before the build starts. For a beta, a dry run or a test build, the job only reports. It writes the table to the run summary either way.
+It reads the list of items from the development plan, so a new item fails the job until the script has a check for it. For a stable release, a failed item or a missing sign-off stops the run, before the build starts. For a beta, a dry run or a test build, the job only reports. It writes the table to the run summary either way.
 
 The item about code signing can't be answered yet at this point, because the exes don't exist. The package job answers it later.
 
