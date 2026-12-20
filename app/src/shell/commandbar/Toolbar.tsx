@@ -213,18 +213,27 @@ function MoreButton({
   measuring: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // A second press while the menu is on its way (its icons still loading on a slow machine) would open a second menu
+  // over the first. A press outside an open menu closes it before the click lands, so a press then opens it again.
+  const busy = useRef(false);
   const onClick = async (event: MouseEvent<HTMLButtonElement>) => {
+    if (busy.current) return;
+    busy.current = true;
     const anchor = event.currentTarget;
     setOpen(true);
-    // The menu's items carry icons from the tab's table, which loads with the tab.
-    if (LAZY_TABS.has(tab)) await loadLazyIcons();
-    await openMenu({
-      label: t('commands.bar.moreLabel'),
-      items: moreEntries(tab, shown, entries).flatMap(overflowItems),
-      anchor,
-      returnFocus: anchor,
-    });
-    setOpen(false);
+    try {
+      // The menu's items carry icons from the tab's table, which loads with the tab.
+      if (LAZY_TABS.has(tab)) await loadLazyIcons();
+      await openMenu({
+        label: t('commands.bar.moreLabel'),
+        items: moreEntries(tab, shown, entries).flatMap(overflowItems),
+        anchor,
+        returnFocus: anchor,
+      });
+    } finally {
+      busy.current = false;
+      setOpen(false);
+    }
   };
   return (
     <span className={measuring ? styles.measure : styles.slot} data-more="" data-measure={measuring || undefined}>
