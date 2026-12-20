@@ -168,8 +168,9 @@ describe('the release page', () => {
     const page = markdownNotes({ tag: 'v1.0.0', changelog: CHANGELOG, changes, previous: 'v0.9.0' });
     expect(page).toContain("## What's new");
     expect(page).toContain('### Notes');
-    expect(page).toContain('| 64-bit Windows, on most PCs | `OpenNote_Windows64.exe` |');
-    expect(page).toContain('| Windows on Arm, such as Snapdragon laptops | `OpenNote_WindowsARM64.exe` |');
+    const link = (file: string) => `[\`${file}\`](https://github.com/XrxcGH/OpenNote/releases/download/v1.0.0/${file})`;
+    expect(page).toContain(`| 64-bit Windows, on most PCs | ${link('OpenNote_Windows64.exe')} |`);
+    expect(page).toContain(`| Windows on Arm, such as Snapdragon laptops | ${link('OpenNote_WindowsARM64.exe')} |`);
     expect(page).toContain('<summary>All changes (2)</summary>');
     expect(page).toContain('- Add storage ([#12](https://github.com/XrxcGH/OpenNote/pull/12))');
     expect(page).toContain('compare/v0.9.0...v1.0.0');
