@@ -264,11 +264,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C $source checkout --quiet FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The Visual Studio generator for the installed version, such as "Visual Studio 17 2022".
+          # The Visual Studio generator for the installed version, such as "Visual Studio 17 2022". build.py accepts
+          # only these two.
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $vs = @('-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64')
           $major = (& $vswhere @vs -property installationVersion).Split('.')[0]
-          $year = & $vswhere @vs -property catalog_productLineVersion
+          $year = @{ '17' = '2022'; '18' = '2026' }[$major]
+          if (-not $year) { throw "ONNX Runtime can't be built with Visual Studio version $major." }
           $build = @(
             '--build_dir', $output, '--config', 'Release', '--update', '--build', '--parallel', '--skip_tests',
             '--skip_submodule_sync', '--enable_msvc_static_runtime', '--compile_no_warning_as_error',
@@ -283,7 +285,7 @@ jobs:
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
           OPENNOTE_LLM_HOST_BIN: ${{ github.workspace }}\target\${{ matrix.target }}\release\opennote-llm.exe
-          # whisper.cpp gets /MT from +crt-static. This keeps it if its CMake files start to read the variable.
+          # whisper.cpp uses the static C++ runtime (/MT) too. whisper-rs-sys passes this variable on to CMake.
           CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
         run: |
           $env:OPENNOTE_CLI_EXE = (Resolve-Path "target/$env:RELEASE_TARGET/release/opennote-cli.exe").Path

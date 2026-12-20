@@ -279,11 +279,13 @@ On macOS and Linux, step 3 is `npx tauri build --target <target> --bundles dmg` 
 7. Report the exe's SHA-256 as an output of the job, such as `sha256-x86_64-pc-windows-msvc`.
 8. Keep the exe as a workflow artifact for one day.
 
+If one file fails to build, the others still finish, so one run shows every failure. The package job starts only when all five succeed.
+
+#### The C and C++ runtimes on Windows
+
 A clean Windows PC has no Visual C++ Redistributable, so every Windows program links the C and C++ runtimes into itself. The job sets `+crt-static` for the three Windows targets, and builds llama.cpp and whisper.cpp with the static runtime (`/MT`). The ONNX Runtime that the `ort` crate downloads uses the runtime DLLs (`/MD`), and one program can't mix the two. So the x64 leg builds ONNX Runtime from a pinned commit with `--enable_msvc_static_runtime`, and points `ORT_LIB_LOCATION` at it.
 
 That build makes the x64 leg much slower. Local and CI builds still use the downloaded ONNX Runtime.
-
-If one file fails to build, the others still finish, so one run shows every failure. The package job starts only when all five succeed.
 
 ### The sbom job
 

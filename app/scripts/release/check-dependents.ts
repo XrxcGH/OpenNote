@@ -98,7 +98,7 @@ export function parseDependents(output: string): string[] {
   for (const line of output.split(/\r?\n/)) {
     if (LIST_HEADING.test(line)) inList = true;
     else if (/^\s*Summary\s*$/.test(line)) inList = false;
-    else if (inList && /^\s+\S+\.(dll|drv)\s*$/i.test(line)) {
+    else if (inList && /^\s+\S+\.\w+\s*$/.test(line)) {
       const name = line.trim();
       if (!found.has(name.toLowerCase())) found.set(name.toLowerCase(), name);
     }

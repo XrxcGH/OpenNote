@@ -67,6 +67,11 @@ describe('parseDependents', () => {
     expect(parseDependents(DELAY_LOADED)).toEqual(['KERNEL32.dll', 'VCRUNTIME140.dll', 'WINSPOOL.DRV', 'vcomp140.dll']);
   });
 
+  it('lists a library with another file extension, so the check cannot skip it', () => {
+    const output = ['  Image has the following dependencies:', '', '    KERNEL32.dll', '    tool.ocx', ''].join('\n');
+    expect(parseDependents(output)).toEqual(['KERNEL32.dll', 'tool.ocx']);
+  });
+
   it('finds nothing in output that has no list, such as an error', () => {
     expect(parseDependents('')).toEqual([]);
     expect(parseDependents('LINK : fatal error LNK1181: cannot open input file "missing.exe"')).toEqual([]);
