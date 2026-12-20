@@ -32,7 +32,26 @@ export interface MeasureOptions {
   scope: string | null;
 }
 
-export function measureLayout(options: MeasureOptions): RawFinding[] {
+export async function measureLayout(options: MeasureOptions): Promise<RawFinding[]> {
+  // Measure the page as it was painted. A task can change the DOM just before this runs, and that state may never
+  // reach the screen: a CodeMirror editor built in that task has its gutter rows at a 14 px guess until its first
+  // frame measures them. So wait for a frame with no DOM change since the frame before, and measure in it, before
+  // anything else can run. A page that never stops changing is measured after 30 frames, as before.
+  const changes = new MutationObserver(() => undefined);
+  changes.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  const frame = () =>
+    new Promise<void>((done) => {
+      requestAnimationFrame(() => done());
+      setTimeout(done, 500);
+    });
+  await frame();
+  changes.takeRecords();
+  for (let tries = 0; tries < 30; tries += 1) {
+    await frame();
+    if (changes.takeRecords().length === 0) break;
+  }
+  changes.disconnect();
+
   const found: RawFinding[] = [];
   const seen = new Set<string>();
   const round = (n: number) => Math.round(n * 10) / 10;
