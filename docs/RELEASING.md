@@ -289,10 +289,17 @@ On macOS and Linux, step 3 is `npx tauri build --target <target> --bundles dmg` 
 3. Build with `npx tauri build --no-bundle --target`, followed by the Rust target, such as `aarch64-pc-windows-msvc`. This runs `npm run app:build` for the design tokens and the interface. It then compiles the Rust app in release mode into one exe, with no installer.
 4. Copy `target/<rust-target>/release/opennote.exe` to `dist-release`, under its release name, such as `OpenNote_WindowsARM64.exe`.
 5. Run [check-release-exe.ts](../app/scripts/check-release-exe.ts). It fails for an exe built with the test-endpoints feature, or one that holds an update key that isn't committed in `app/src-tauri/keys`.
-6. Report the exe's SHA-256 as an output of the job, such as `sha256-x86_64-pc-windows-msvc`.
-7. Keep the exe as a workflow artifact for one day.
+6. On Windows, run [check-dependents.ts](../app/scripts/release/check-dependents.ts) on the exe and on the programs it carries. It fails when one imports `MSVCP140.dll`, `VCRUNTIME140.dll`, or another dynamic-link library (DLL) that a clean Windows 10 or 11 PC lacks.
+7. Report the exe's SHA-256 as an output of the job, such as `sha256-x86_64-pc-windows-msvc`.
+8. Keep the exe as a workflow artifact for one day.
 
 If one file fails to build, the others still finish, so one run shows every failure. The package job starts only when all five succeed.
+
+#### The C and C++ runtimes on Windows
+
+A clean Windows PC has no Visual C++ Redistributable, so every Windows program links the C and C++ runtimes into itself. The job sets `+crt-static` for the three Windows targets, and builds llama.cpp and whisper.cpp with the static runtime (`/MT`). The ONNX Runtime that the `ort` crate downloads uses the runtime DLLs (`/MD`), and one program can't mix the two. So the x64 leg builds ONNX Runtime from a pinned commit with `--enable_msvc_static_runtime`, and points `ORT_LIB_LOCATION` at it.
+
+That build makes the x64 leg much slower. Local and CI builds still use the downloaded ONNX Runtime.
 
 ### The sbom job
 

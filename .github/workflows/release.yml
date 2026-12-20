@@ -188,6 +188,12 @@ jobs:
       # one, because nothing it builds is published.
       OPENNOTE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
       RELEASE_FEATURES: ${{ matrix.features }}
+      # A clean Windows PC has no Visual C++ Redistributable. So each Windows program links the C and C++ runtimes
+      # into itself (+crt-static), and loads only the Universal C runtime from Windows (Tauri's build script). This is
+      # set here, not in .cargo/config.toml, because CI and local builds link the prebuilt ONNX Runtime, which uses /MD.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -238,12 +244,49 @@ jobs:
         if: matrix.features != ''
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
+          # llama.cpp uses the static C++ runtime (/MT) too. Its CMake files pick the runtime from this variable.
+          CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
+          LLAMA_STATIC_CRT: '1'
         run: cargo build --release --locked -p opennote-llm --features llama --target $env:RELEASE_TARGET
+      - name: Build ONNX Runtime with the static C++ runtime
+        # The ONNX Runtime that the ort crate downloads uses the C++ runtime DLL (/MD), so an exe linked with it needs
+        # MSVCP140.dll. One exe can't mix the two runtimes. So the 64-bit exe links ONNX Runtime built here with /MT,
+        # from the commit of the version the ort crate expects (api-24). The ort build script reads ORT_LIB_LOCATION.
+        if: matrix.features != ''
+        env:
+          # ONNX Runtime v1.24.2.
+          ORT_COMMIT: 058787ceead760166e3c50a0a4cba8a833a6f53f
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP 'onnxruntime'
+          $output = Join-Path $env:RUNNER_TEMP 'onnxruntime-build'
+          git init --quiet $source
+          git -C $source fetch --quiet --depth 1 https://github.com/microsoft/onnxruntime.git $env:ORT_COMMIT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $source checkout --quiet FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The Visual Studio generator for the installed version, such as "Visual Studio 17 2022". build.py accepts
+          # only these two.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = @('-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64')
+          $major = (& $vswhere @vs -property installationVersion).Split('.')[0]
+          $year = @{ '17' = '2022'; '18' = '2026' }[$major]
+          if (-not $year) { throw "ONNX Runtime can't be built with Visual Studio version $major." }
+          $build = @(
+            '--build_dir', $output, '--config', 'Release', '--update', '--build', '--parallel', '--skip_tests',
+            '--skip_submodule_sync', '--enable_msvc_static_runtime', '--compile_no_warning_as_error',
+            '--cmake_generator', "Visual Studio $major $year",
+            '--cmake_extra_defines', 'onnxruntime_BUILD_UNIT_TESTS=OFF'
+          )
+          python (Join-Path $source 'tools/ci_build/build.py') @build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ORT_LIB_LOCATION=$(Join-Path $output 'Release')" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build ${{ matrix.file }}
         if: runner.os == 'Windows'
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
           OPENNOTE_LLM_HOST_BIN: ${{ github.workspace }}\target\${{ matrix.target }}\release\opennote-llm.exe
+          # whisper.cpp uses the static C++ runtime (/MT) too. whisper-rs-sys passes this variable on to CMake.
+          CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
         run: |
           $env:OPENNOTE_CLI_EXE = (Resolve-Path "target/$env:RELEASE_TARGET/release/opennote-cli.exe").Path
           $build = @('tauri', 'build', '--no-bundle', '--target', $env:RELEASE_TARGET)
@@ -295,6 +338,14 @@ jobs:
           $program = "dist-release/$env:RELEASE_FILE"
           if ($env:RUNNER_OS -ne 'Windows') { $program = "target/$env:RELEASE_TARGET/release/opennote" }
           node app/scripts/check-release-exe.ts $program
+      - name: Check that the exes load only Windows DLLs
+        # Fails when the exe, or a program it carries inside it, imports MSVCP140.dll, VCRUNTIME140.dll, or any other
+        # DLL that a clean Windows 10 or 11 PC lacks. Such a program would not start there.
+        if: runner.os == 'Windows'
+        run: |
+          $programs = @("dist-release/$env:RELEASE_FILE", "target/$env:RELEASE_TARGET/release/opennote-cli.exe")
+          if ($env:RELEASE_FEATURES) { $programs += "target/$env:RELEASE_TARGET/release/opennote-llm.exe" }
+          node app/scripts/release/check-dependents.ts @programs
       - id: hash
         name: Report the hash of the exe
         run: |
