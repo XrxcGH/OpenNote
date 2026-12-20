@@ -101,9 +101,11 @@ test('keeps an empty line below a last equation', async ({ page }) => {
 test('a fit adds its two tables in one step, and one Undo takes both away', async ({ page }) => {
   await openPage(page);
   await paste(page, { 'text/plain': 'x\ty\n1\t3\n2\t5\n3\t7' });
+  // A table of numbers gets spreadsheet keys, so it is a grid and its cells are grid cells. A plain cell matched only
+  // before the grid role landed.
   const cell = page
     .getByRole('group', { name: /^Table(:|$)/ })
-    .getByRole('cell')
+    .getByRole('gridcell')
     .first();
   await cell.click();
   const tables = () => held(page).then((blocks) => blocks.filter((block) => block.type === 'table').length);
