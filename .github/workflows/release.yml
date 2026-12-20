@@ -272,8 +272,10 @@ jobs:
         shell: bash
         run: |
           mount="$RUNNER_TEMP/opennote-dmg"
+          mkdir -p "$mount"
           hdiutil attach "dist-release/$RELEASE_FILE" -nobrowse -readonly -mountpoint "$mount"
-          trap 'hdiutil detach "$mount"' EXIT
+          # A busy image can refuse to detach. That must not fail a build whose app passed the checks.
+          trap 'hdiutil detach "$mount" -quiet || hdiutil detach "$mount" -force -quiet || true' EXIT
           apps=("$mount"/*.app)
           if [ "${#apps[@]}" -ne 1 ] || [ ! -d "${apps[0]}" ]; then
             echo "::error::Expected one app in $RELEASE_FILE."

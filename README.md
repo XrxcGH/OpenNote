@@ -181,7 +181,7 @@ There is no release yet. When one ships, it will appear on the [GitHub Releases 
 | `OpenNote_macOS.dmg`        | macOS 11 or later, on Apple silicon and Intel  |
 | `OpenNote_Linux.AppImage`   | 64-bit Linux, such as Ubuntu 22.04 or later    |
 
-The Mac and Linux builds are new and unsigned. They save PDFs, print, read aloud, check spelling, and read text in pictures with the system's own tools. [OpenNote on macOS and Linux](docs/help/install-macos-linux.md) says how to open them and what still needs Windows ([ADR 0055](docs/adr/0055-macos-and-linux.md)).
+The Mac and Linux builds are new. Apple hasn't signed the Mac app yet, so macOS asks you to allow it once, and the AppImage is unsigned. They save PDFs, print, read aloud, check spelling, and read text in pictures with the system's own tools. [OpenNote on macOS and Linux](docs/help/install-macos-linux.md) says how to open them and what still needs Windows ([ADR 0055](docs/adr/0055-macos-and-linux.md)).
 
 ## Quick start for contributors
 
