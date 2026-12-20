@@ -89,6 +89,12 @@ impl Scheduler {
         self.next = Some(backoff_until.map_or(first, |until| until.max(first)));
     }
 
+    /// Checks 30 s from now with no back-off, for a new channel: the old channel's failures say nothing about it.
+    pub fn check_soon(&mut self, now: SystemTime) {
+        self.failures = 0;
+        self.next = Some(now + FIRST_CHECK_DELAY);
+    }
+
     /// Stops automatic checks, for "Only check when I ask".
     pub fn stop(&mut self) {
         self.next = None;
@@ -143,6 +149,19 @@ mod tests {
         scheduler.succeeded(at(30), Duration::from_secs(90));
         assert_eq!(scheduler.next(), Some(at(30 + 6 * 3600 + 90)));
         assert!(!scheduler.is_due(at(6 * 3600)));
+    }
+
+    #[test]
+    fn a_check_soon_replaces_a_back_off_and_forgets_the_failures() {
+        let mut scheduler = Scheduler::new();
+        scheduler.start(at(0), None);
+        scheduler.failed(at(30));
+        scheduler.failed(at(3630));
+        scheduler.failed(at(10_830));
+        assert_eq!(scheduler.next(), Some(at(10_830 + 6 * 3600)));
+        scheduler.check_soon(at(11_000));
+        assert_eq!(scheduler.next(), Some(at(11_030)));
+        assert_eq!(scheduler.failed(at(11_030)), Some(at(11_030 + 3600)));
     }
 
     #[test]
