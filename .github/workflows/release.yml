@@ -279,6 +279,10 @@ jobs:
           )
           python (Join-Path $source 'tools/ci_build/build.py') @build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The ort build script always links re2. This ONNX Runtime fetches re2 but links nothing to it, so the build
+          # above skips it. Build it in the same tree, with the same static runtime.
+          cmake --build (Join-Path $output 'Release') --config Release --target re2 --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "ORT_LIB_LOCATION=$(Join-Path $output 'Release')" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build ${{ matrix.file }}
         if: runner.os == 'Windows'
