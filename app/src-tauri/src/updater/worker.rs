@@ -18,7 +18,7 @@ use super::{
     service::{Message, Service},
     system, ErrorCode, PreviousInfo, UpdaterPhase,
 };
-use crate::settings::schema::{InstallPolicy, Settings};
+use crate::settings::schema::{InstallPolicy, Settings, UpdateChannel};
 
 /// How often a download reports its progress to the interface.
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
@@ -41,6 +41,7 @@ pub fn run(service: &Service, receiver: &Receiver<Message>) {
     restore(service);
     let mut scheduler = Scheduler::new();
     let mut started = false;
+    let mut channel = service.settings().updates.channel;
     loop {
         let wait = scheduler.sleep_for(SystemTime::now());
         match receiver.recv_timeout(wait) {
@@ -50,7 +51,7 @@ pub fn run(service: &Service, receiver: &Receiver<Message>) {
             }
             Ok(Message::Check) => check(service, &mut scheduler, Trigger::Person),
             Ok(Message::Download) => download_offer(service),
-            Ok(Message::SettingsChanged) => settings_changed(service, &mut scheduler, started),
+            Ok(Message::SettingsChanged) => settings_changed(service, &mut scheduler, started, &mut channel),
             Err(RecvTimeoutError::Timeout) if scheduler.is_due(SystemTime::now()) => {
                 check(service, &mut scheduler, Trigger::Schedule);
             }
@@ -271,13 +272,15 @@ fn download(service: &Service, offer: Offer) {
     }
 }
 
-/// Follows a change of the install choice or the skipped version.
-fn settings_changed(service: &Service, scheduler: &mut Scheduler, started: bool) {
+/// Follows a change of the install choice, the channel, or the skipped version. `channel` is the last one seen.
+fn settings_changed(service: &Service, scheduler: &mut Scheduler, started: bool, channel: &mut UpdateChannel) {
     let settings = service.settings();
     let manual = settings.updates.install == InstallPolicy::Manual;
-    if started && manual {
-        scheduler.stop();
-    } else if started && scheduler.next().is_none() {
+    let switched = std::mem::replace(channel, settings.updates.channel) != settings.updates.channel;
+    if switched {
+        forget_backoff(service);
+    }
+    if started && reschedule(scheduler, SystemTime::now(), manual, switched) {
         plan(service, scheduler);
     }
     let mut shared = service.shared();
@@ -298,5 +301,50 @@ fn settings_changed(service: &Service, scheduler: &mut Scheduler, started: bool)
     match offer {
         Some(offer) => download(service, offer),
         None => service.publish(),
+    }
+}
+
+/// Drops the saved back-off, which belongs to the old channel, so a restart doesn't wait it out.
+fn forget_backoff(service: &Service) {
+    let Some(updater) = service.updater() else {
+        return;
+    };
+    if let Err(error) = updater.change_state(|state| state.backoff_until = None) {
+        log::warn!("Couldn't clear the update back-off: {error}");
+    }
+}
+
+/// "Only check when I ask" stops automatic checks, and a new channel checks soon rather than after the old
+/// channel's back-off. Returns true when automatic checks still need a plan.
+fn reschedule(scheduler: &mut Scheduler, now: SystemTime, manual: bool, switched: bool) -> bool {
+    if manual {
+        scheduler.stop();
+    } else if switched {
+        scheduler.check_soon(now);
+    }
+    !manual && scheduler.next().is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use opennote_updater::schedule::FIRST_CHECK_DELAY;
+
+    use super::*;
+
+    #[test]
+    fn a_new_channel_checks_soon_even_when_the_old_one_backed_off() {
+        let now = UNIX_EPOCH + Duration::from_secs(1_792_000_000);
+        let backed_off = now + Duration::from_secs(6 * 60 * 60);
+        let mut scheduler = Scheduler::new();
+        scheduler.start(now, Some(backed_off));
+        assert!(!reschedule(&mut scheduler, now, false, false));
+        assert_eq!(scheduler.next(), Some(backed_off));
+        assert!(!reschedule(&mut scheduler, now, false, true));
+        assert_eq!(scheduler.next(), Some(now + FIRST_CHECK_DELAY));
+        assert!(!reschedule(&mut scheduler, now, true, true));
+        assert_eq!(scheduler.next(), None);
+        assert!(reschedule(&mut scheduler, now, false, false));
     }
 }

@@ -6,7 +6,7 @@ OpenNote runs on a Mac and on Linux as well as on Windows. Your notebooks are th
 
 1. Download `OpenNote_macOS.dmg` from the [releases page](https://github.com/XrxcGH/OpenNote/releases). It runs on macOS 11 or later, on Apple silicon and Intel Macs.
 2. Open the dmg, then drag OpenNote to the Applications folder.
-3. Open OpenNote from Applications. While the beta is unsigned, macOS says it can't check the app. Open System Settings, then **Privacy & Security**, scroll to the message about OpenNote, and choose **Open Anyway**. You only do this once.
+3. Open OpenNote from Applications. Until the beta is signed by Apple, macOS says it can't check the app, so close that message. Open System Settings, then **Privacy & Security**, scroll to the message about OpenNote, and choose **Open Anyway**. Confirm, and OpenNote opens. You only do this once.
 4. The first time you record, macOS asks whether OpenNote may use the microphone. It asks again for the Documents folder if your notes folder is there.
 
 Your settings live in `~/Library/Application Support/OpenNote`, and this Mac's caches, logs, and models in its `Device` folder.

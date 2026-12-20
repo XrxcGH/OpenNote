@@ -28,7 +28,7 @@ Do these steps once per repository, before the first release that people will up
 | 5. [Get an Authenticode certificate and add its signing step](#add-code-signing-later) | Your certificate provider, then a pull request | A stable release stops at its Authenticode check; a beta, a test build and a dry run ship without it, and SmartScreen warns on first run |
 | 6. [Create the beta channel](#create-the-beta-channel) prerelease | `gh release create` | A beta's run stops before it publishes |
 | 7. For the share target, sign the sparse package in `packaging/msix` with the same certificate | `packaging/msix/README.md` | "Share to OpenNote" stays hidden; everything else works |
-| 8. [Sign the Mac and Linux files](#sign-the-mac-and-linux-files): an Apple Developer ID certificate, an App Store Connect API key for notarization, and a GPG key for the AppImage | Apple Developer, App Store Connect, and your PC, then a pull request | The dmg and the AppImage ship unsigned: macOS asks the person to allow the app once in Privacy & Security |
+| 8. [Sign the Mac and Linux files](#sign-the-mac-and-linux-files): an Apple Developer ID certificate, an App Store Connect API key for notarization, and a GPG key for the AppImage | Apple Developer, App Store Connect, and your PC, then a pull request | The Mac app is signed ad hoc, and the AppImage is unsigned. On a Mac, the person opens the app, then chooses Open Anyway once in System Settings, Privacy & Security |
 
 ### Create the update signing key
 
@@ -108,7 +108,7 @@ Keep every existing hardening property of release.yml: least permissions, `persi
 
 ### Sign the Mac and Linux files
 
-The dmg and the AppImage are built unsigned by default ([ADR 0055](adr/0055-macos-and-linux.md)). The update signature already covers them, so the app's own updater trusts them. What's missing is the operating system's trust. Without an Apple signature and notarization, macOS refuses to open the app until the person allows it in System Settings, then Privacy & Security. An unsigned AppImage runs, but nobody can check who made it.
+The dmg and the AppImage have no signature that the operating system trusts yet ([ADR 0055](adr/0055-macos-and-linux.md)). The update signature already covers them, so the app's own updater trusts them. What's missing is the operating system's trust. Until the owner adds the secrets below, the Mac app is [signed ad hoc](#the-ad-hoc-mac-signature). An unsigned AppImage runs, but nobody can check who made it.
 
 Nobody but the owner creates or holds these credentials. Add them as secrets of the `release` environment, never as repository secrets, and never in a file.
 
@@ -125,10 +125,24 @@ Nobody but the owner creates or holds these credentials. Add them as secrets of 
 
 Then change the build job, in one pull request:
 
-1. In the macOS leg, add a step before the build that imports `APPLE_CERTIFICATE` into a temporary keychain, and writes `APPLE_API_KEY_P8` to a file in `$RUNNER_TEMP`. Pass `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, and `APPLE_API_KEY_PATH` (that file) to the build step. Tauri then signs the app with the hardened runtime and the entitlements in `app/src-tauri/macos`, sends it to Apple's notary service, and staples the ticket to the dmg. Give both steps the condition `github.event_name == 'push'`, so a dry run stays unsigned.
+1. In the macOS leg, add a step before the build that imports `APPLE_CERTIFICATE` into a temporary keychain, and writes `APPLE_API_KEY_P8` to a file in `$RUNNER_TEMP`. Pass `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, and `APPLE_API_KEY_PATH` (that file) to the build step. Tauri then signs the app with the hardened runtime and the entitlements in `app/src-tauri/macos`, sends it to Apple's notary service, and staples the ticket to the dmg. Give both steps the condition `github.event_name == 'push'`, so a dry run stays signed ad hoc.
 2. In the Linux leg, import `LINUX_SIGNING_KEY` with `gpg --batch --import`, and pass `SIGN=1`, `SIGN_KEY` (the key's ID), and `APPIMAGETOOL_SIGN_PASSPHRASE` to the build step, under the same condition. Publish the public half next to the release as `OpenNote_Linux.AppImage.pub.asc`, and add its name to the release files check.
 3. Secrets now reach the build job, so move the macOS and Linux legs into a job of their own that uses the `release` environment, and update the `secrets` tests in `app/scripts/release/workflow.test.ts`, which allow secrets only in the package job's signing step.
 4. Check a signed dmg on a Mac with `spctl --assess --type open --context context:primary-signature -v OpenNote_macOS.dmg` and `xcrun stapler validate OpenNote_macOS.dmg`, and an AppImage with `./OpenNote_Linux.AppImage --appimage-signature`.
+
+#### The ad hoc Mac signature
+
+`signingIdentity` is `"-"` in `app/src-tauri/tauri.macos.conf.json`, so Tauri signs the Mac app ad hoc. An ad hoc signature names nobody, so macOS blocks the app the first time. The person opens it, then opens System Settings, Privacy & Security, and chooses Open Anyway. Apple silicon calls an app with no signature at all damaged, and offers no Open Anyway. So the build job runs `codesign --verify --deep --strict` on the app in the dmg, and stops if it isn't signed.
+
+`APPLE_SIGNING_IDENTITY` replaces the `"-"` when it is set. Always pass it with `APPLE_CERTIFICATE`, because Tauri stops when the certificate doesn't match the identity it was given.
+
+The ad hoc app keeps the hardened runtime and the entitlements in `app/src-tauri/macos`. So it runs under the rules of the Developer ID build, and a problem shows now:
+
+- Library validation loads only libraries signed by Apple or by the app's own team. The Mac app loads only Apple's system frameworks: the Rust code is linked in, and Tesseract is opened only on Linux.
+- The web view runs JavaScript in Apple's own WebKit process, so the app needs no entitlement for it.
+- The microphone entitlement isn't a restricted one, so an ad hoc app may carry it.
+
+If a dry run's app is killed at launch on a Mac, set `hardenedRuntime` to `false` while the app is signed ad hoc. Set it back to `true` with the Developer ID, because notarization needs it.
 
 ## Versioning
 
@@ -268,17 +282,24 @@ The job can only read the repository, and it gets no secrets.
 
 This job runs five times, once for each row of the [release files](#release-files) table: three times on `windows-latest`, once on `macos-latest`, and once on `ubuntu-22.04`, the oldest Ubuntu the AppImage supports. It can only read the repository, and it gets no secrets. The x64 runner also builds the 32-bit and ARM64 exes, with the Microsoft Visual C++ tools it has for them.
 
-On macOS and Linux, step 3 is `npx tauri build --target <target> --bundles dmg` or `--bundles appimage`, and step 4 is [collect-bundle.ts](../app/scripts/release/collect-bundle.ts), which copies the one bundle Tauri made to its release name. A dmg and an AppImage are compressed, so step 5 checks the program inside them, `target/<target>/release/opennote`. Linux first installs WebKitGTK and the other libraries in [packaging/linux/install-build-deps.sh](../packaging/linux/install-build-deps.sh). The Windows exe carries the `opennote` command-line tool and the native speech engines; the Mac and Linux files don't yet.
+On macOS and Linux, step 3 is `npx tauri build --target <target> --bundles dmg` or `--bundles appimage`, and step 4 is [collect-bundle.ts](../app/scripts/release/collect-bundle.ts), which copies the one bundle Tauri made to its release name. On macOS, a step then checks the [signature](#the-ad-hoc-mac-signature) of the app in the dmg. A dmg and an AppImage are compressed, so step 5 checks the program inside them, `target/<target>/release/opennote`. Linux first installs WebKitGTK and the other libraries in [packaging/linux/install-build-deps.sh](../packaging/linux/install-build-deps.sh). The Windows exe carries the `opennote` command-line tool and the native speech engines; the Mac and Linux files don't yet.
 
 1. Check out the full history, and set up Node.js 22. The job uses no npm or Rust cache, because the CI jobs of the same ref can write to those caches.
 2. Set up stable Rust with the Rust target for this exe, and install the project tools with `npm ci`. There is no Rust build cache, so every release builds from a clean start.
 3. Build with `npx tauri build --no-bundle --target`, followed by the Rust target, such as `aarch64-pc-windows-msvc`. This runs `npm run app:build` for the design tokens and the interface. It then compiles the Rust app in release mode into one exe, with no installer.
 4. Copy `target/<rust-target>/release/opennote.exe` to `dist-release`, under its release name, such as `OpenNote_WindowsARM64.exe`.
 5. Run [check-release-exe.ts](../app/scripts/check-release-exe.ts). It fails for an exe built with the test-endpoints feature, or one that holds an update key that isn't committed in `app/src-tauri/keys`.
-6. Report the exe's SHA-256 as an output of the job, such as `sha256-x86_64-pc-windows-msvc`.
-7. Keep the exe as a workflow artifact for one day.
+6. On Windows, run [check-dependents.ts](../app/scripts/release/check-dependents.ts) on the exe and on the programs it carries. It fails when one imports `MSVCP140.dll`, `VCRUNTIME140.dll`, or another dynamic-link library (DLL) that a clean Windows 10 or 11 PC lacks.
+7. Report the exe's SHA-256 as an output of the job, such as `sha256-x86_64-pc-windows-msvc`.
+8. Keep the exe as a workflow artifact for one day.
 
 If one file fails to build, the others still finish, so one run shows every failure. The package job starts only when all five succeed.
+
+#### The C and C++ runtimes on Windows
+
+A clean Windows PC has no Visual C++ Redistributable, so every Windows program links the C and C++ runtimes into itself. The job sets `+crt-static` for the three Windows targets, and builds llama.cpp and whisper.cpp with the static runtime (`/MT`). The ONNX Runtime that the `ort` crate downloads uses the runtime DLLs (`/MD`), and one program can't mix the two. So the x64 leg builds ONNX Runtime from a pinned commit with `--enable_msvc_static_runtime`, and points `ORT_LIB_LOCATION` at it.
+
+That build makes the x64 leg much slower. Local and CI builds still use the downloaded ONNX Runtime.
 
 ### The sbom job
 

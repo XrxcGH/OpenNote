@@ -325,6 +325,46 @@ describe('scripts', () => {
   });
 });
 
+describe('the Windows programs', () => {
+  const order = stepsOf(jobs.build).map((step) => /name: (.+)/.exec(step)?.[1] ?? '');
+  const at = (title: string) => order.indexOf(title);
+
+  it('link the C and C++ runtimes into themselves, so they need no Visual C++ Redistributable', () => {
+    for (const target of ['X86_64', 'I686', 'AARCH64']) {
+      expect(jobs.build).toContain(
+        `      CARGO_TARGET_${target}_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static\n`,
+      );
+    }
+    const llama = stepNamed('build', 'Build the language model program');
+    expect(llama).toContain("LLAMA_STATIC_CRT: '1'");
+    expect(llama).toContain('CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded');
+    expect(stepNamed('build', 'Build ${{ matrix.file }}')).toContain('CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded');
+  });
+
+  it('link an ONNX Runtime built from a pinned commit with the static C++ runtime', () => {
+    const step = stepNamed('build', 'Build ONNX Runtime with the static C++ runtime');
+    expect(step).toContain("if: matrix.features != ''");
+    expect(step).toMatch(/ORT_COMMIT: [0-9a-f]{40}\n/);
+    expect(step).toContain("'--enable_msvc_static_runtime'");
+    // The ort build script links re2, which the ONNX Runtime build itself skips.
+    expect(step).toContain("'re2.vcxproj'");
+    expect(step).toContain('"ORT_LIB_LOCATION=');
+    expect(at('Build ONNX Runtime with the static C++ runtime')).toBeLessThan(at('Build ${{ matrix.file }}'));
+  });
+
+  it('are checked for DLLs that a clean Windows PC lacks, before the hash is reported', () => {
+    const step = stepNamed('build', 'Check that the exes load only Windows DLLs');
+    expect(step).toContain("if: runner.os == 'Windows'");
+    expect(step).toContain('node app/scripts/release/check-dependents.ts @programs');
+    // The exe, and the programs it carries inside it.
+    expect(step).toContain('"dist-release/$env:RELEASE_FILE"');
+    expect(step).toContain('release/opennote-cli.exe');
+    expect(step).toContain('release/opennote-llm.exe');
+    expect(at('Check that the exes load only Windows DLLs')).toBeGreaterThan(at('Collect the exe'));
+    expect(at('Check that the exes load only Windows DLLs')).toBeLessThan(at('Report the hash of the exe'));
+  });
+});
+
 describe('the files that get signed', () => {
   const order = stepsOf(jobs.package).map((step) => /name: (.+)/.exec(step)?.[1] ?? '');
   const check = 'Check the downloads before signing';

@@ -10,9 +10,12 @@ use serde_json::Value;
 use super::{
     file,
     migrate::{self, MigrateError, Migration},
-    schema::{Settings, SCHEMA_VERSION},
+    schema::{Settings, UpdateChannel, SCHEMA_VERSION},
 };
-use crate::{boot::Notice, paths::Paths};
+use crate::{
+    boot::{build_channel, Channel, Notice},
+    paths::Paths,
+};
 
 /// How many settings backups the backups folder keeps.
 pub const BACKUPS_KEPT: usize = 3;
@@ -41,8 +44,16 @@ impl Read {
     }
 }
 
+/// The defaults for a new file or a reset section. A beta build checks the Beta channel.
 pub fn defaults() -> Value {
-    serde_json::to_value(Settings::default()).unwrap_or_else(|_| Value::Object(serde_json::Map::new()))
+    defaults_for(build_channel())
+}
+
+/// The defaults for a build of the `build` channel.
+pub fn defaults_for(build: Channel) -> Value {
+    let mut settings = Settings::default();
+    settings.updates.channel = UpdateChannel::for_build(build);
+    serde_json::to_value(settings).unwrap_or_else(|_| Value::Object(serde_json::Map::new()))
 }
 
 /// Reads the settings file under `paths`.

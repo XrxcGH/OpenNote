@@ -3,9 +3,9 @@ use serde_json::json;
 use super::*;
 
 #[test]
-fn defaults_match_schema_version_2() {
+fn defaults_match_schema_version_3() {
     let mut expected = json!({
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "minWriterSchema": 1,
         "appearance": {
             "theme": "system", "pageColor": "matchTheme", "textSize": 100, "uiScale": 100, "motion": "system",

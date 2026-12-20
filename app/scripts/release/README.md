@@ -17,7 +17,7 @@ A release goes through these steps, in this order:
 
 1. `check-version.ts` stops the release when the tag and the version files differ.
 2. `checklist.ts` checks section 10 of the development plan.
-3. The build job makes the three exes. `check-release-exe.ts` checks each one.
+3. The build job makes the three exes. `check-release-exe.ts` checks each one, and `check-dependents.ts` checks that each Windows program loads only the dynamic-link libraries (DLLs) that ship with Windows.
 4. `sbom.ts` lists what is built into the exes.
 5. `check-downloads.ts` checks that the package job got exactly the files the build and sbom jobs made.
 6. `notes.ts` writes the release notes.
@@ -35,6 +35,7 @@ The workflow publishes only after step 10 passes. A dry run does steps 1 to 11 w
 | Script | What it does |
 |---|---|
 | `minisign.ts` | Verifies minisign signatures with Node's crypto, using the same rules as the updater in `crates/updater` |
+| `check-dependents.ts` | Fails when a Windows exe imports a DLL that a clean Windows PC lacks, such as `MSVCP140.dll` |
 | `pe.ts` | Tells whether an exe has an Authenticode signature, and asks Windows whether it is valid |
 | `sign.ts` | Signs the exes with the Tauri command-line tool, with the real key or a throwaway one |
 | `verify.ts` | Checks a release folder: manifest, sizes, hashes, signatures, and the version each signature names |
@@ -70,6 +71,7 @@ node app/scripts/release/verify.ts dist-release v1.0.0 --pubkey dry-run/update.p
 Every function is pure unless its description says it reads files or runs a program.
 
 - `minisign.ts`: `parsePublicKey(text)`, `parseSignature(text)`, `verify(data, signature, key)`, `verifyWithAny(data, signature, keys)`, `trustedFields(comment)`, `onlyField(comment, name)`. Both parsers take the base64 form that `tauri signer` writes or the plain minisign text.
+- `check-dependents.ts`: `parseDependents(output)` reads the DLL names from `dumpbin /dependents`, and `dependentProblems(dlls)` returns a list of problems. `findDumpbin(env)` runs vswhere, and `dependentsOf(exe, dumpbin)` runs dumpbin.
 - `pe.ts`: `hasAuthenticode(exe)` and `windowsSignatureStatus(path)`, which runs PowerShell on Windows.
 - `sign.ts`: `signRelease({ dir, tag, env, dryRun, pubkeyOut, tauri })`. The `tauri` option replaces the command-line tool in tests.
 - `verify.ts`: `verifyRelease({ dir, tag, keys, requireAuthenticode })` returns a list of problems, and nothing when all is well. `keysIn(dir)` reads the committed update keys, and `manifestName(version)` picks `latest.json` or `beta.json`.
