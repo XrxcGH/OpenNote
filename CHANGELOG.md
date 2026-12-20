@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Contents
 
 - [Unreleased](#unreleased)
+- [0.1.0-beta.15](#010-beta15---2026-12-20)
 - [0.1.0-beta.14](#010-beta14---2026-12-19)
 - [0.1.0-beta.13](#010-beta13---2026-12-19)
 - [0.1.0-beta.12](#010-beta12---2026-11-26)
@@ -18,6 +19,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 Nothing yet.
+
+## 0.1.0-beta.15 - 2026-12-20
+
+Copies of beta 13 and beta 14 check the Stable channel, which has no release, so they don't find this beta on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. After that, they update to beta 15 and to later betas.
+
+### Changed
+
+- Betas check the Beta update channel. A beta that saved the Stable channel moves to Beta once, and a new beta profile starts on Beta.
+- Changing the update channel checks for an update again soon, without waiting for the next scheduled check.
+- The download docs point to the [GitHub Releases page](https://github.com/XrxcGH/OpenNote/releases) and say that betas update themselves.
+
+### Fixed
+
+- The 64-bit Windows exe no longer needs the Visual C++ Redistributable, so it starts on a clean PC. The release now fails if an exe loads any DLL that doesn't ship with Windows.
+- The macOS app is signed ad hoc, so Apple silicon Macs no longer call it damaged. Allow it once with Open Anyway in System Settings, then Privacy & Security.
 
 ## 0.1.0-beta.14 - 2026-12-19
 
