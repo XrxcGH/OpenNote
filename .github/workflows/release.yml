@@ -280,9 +280,13 @@ jobs:
           python (Join-Path $source 'tools/ci_build/build.py') @build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The ort build script always links re2. This ONNX Runtime fetches re2 but links nothing to it, so the build
-          # above skips it. Build it in the same tree, with the same static runtime.
-          cmake --build (Join-Path $output 'Release') --config Release --target re2 --parallel
+          # above skips it. Build it in the same tree, with the same static runtime. MSBuild gets the project's full path,
+          # because cmake --build --target can't find a project in the solution of Visual Studio 2026.
+          $msbuild = & $vswhere @vs -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          $re2 = Join-Path $output 'Release/_deps/re2-build'
+          & $msbuild (Join-Path $re2 're2.vcxproj') -p:Configuration=Release -p:BuildProjectReferences=false -m -nologo -verbosity:minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path (Join-Path $re2 'Release/re2.lib'))) { throw "re2.lib wasn't built in $re2." }
           "ORT_LIB_LOCATION=$(Join-Path $output 'Release')" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build ${{ matrix.file }}
         if: runner.os == 'Windows'

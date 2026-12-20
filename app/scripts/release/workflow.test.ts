@@ -347,7 +347,7 @@ describe('the Windows programs', () => {
     expect(step).toMatch(/ORT_COMMIT: [0-9a-f]{40}\n/);
     expect(step).toContain("'--enable_msvc_static_runtime'");
     // The ort build script links re2, which the ONNX Runtime build itself skips.
-    expect(step).toContain('--target re2');
+    expect(step).toContain("'re2.vcxproj'");
     expect(step).toContain('"ORT_LIB_LOCATION=');
     expect(at('Build ONNX Runtime with the static C++ runtime')).toBeLessThan(at('Build ${{ matrix.file }}'));
   });
