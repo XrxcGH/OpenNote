@@ -277,6 +277,9 @@ fn settings_changed(service: &Service, scheduler: &mut Scheduler, started: bool,
     let settings = service.settings();
     let manual = settings.updates.install == InstallPolicy::Manual;
     let switched = std::mem::replace(channel, settings.updates.channel) != settings.updates.channel;
+    if switched {
+        forget_backoff(service);
+    }
     if started && reschedule(scheduler, SystemTime::now(), manual, switched) {
         plan(service, scheduler);
     }
@@ -298,6 +301,16 @@ fn settings_changed(service: &Service, scheduler: &mut Scheduler, started: bool,
     match offer {
         Some(offer) => download(service, offer),
         None => service.publish(),
+    }
+}
+
+/// Drops the saved back-off, which belongs to the old channel, so a restart doesn't wait it out.
+fn forget_backoff(service: &Service) {
+    let Some(updater) = service.updater() else {
+        return;
+    };
+    if let Err(error) = updater.change_state(|state| state.backoff_until = None) {
+        log::warn!("Couldn't clear the update back-off: {error}");
     }
 }
 
