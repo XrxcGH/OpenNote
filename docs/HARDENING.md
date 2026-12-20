@@ -29,7 +29,7 @@ The [nightly workflow](../.github/workflows/nightly.yml) runs every night on the
 | `soak` | A scripted person edits one long note at random in the web build (`tests/soak`) and the job holds memory, nodes, and typing time flat | 120 minutes |
 | `e2e-full` | Builds the app with the test endpoints and runs every end-to-end spec on Windows | Every spec |
 | `palm-sweep` | The palm label oracle's full sweep, in four shards ([the sweep](testing/palm-sweep.md)) | 200,000 cases |
-| `bundles` | Builds the macOS dmg and the Linux AppImage unsigned, so a packaging problem shows the day it lands | Both bundles |
+| `bundles` | Builds the macOS dmg, signed ad hoc, and the unsigned Linux AppImage, so a packaging problem shows the day it lands | Both bundles |
 | `nvda` | NVDA, driven by Guidepup, walks through the checklist for the keyboard and the screen reader in `tests/nvda` on Windows and records what it said | 6 checks |
 
 The `plan` job lists the fuzz targets, so a new target is never forgotten. The `report` job opens an issue when any job fails on the main branch, or adds a comment to the issue that is already open.
