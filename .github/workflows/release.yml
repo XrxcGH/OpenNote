@@ -250,8 +250,9 @@ jobs:
           if ($env:RELEASE_FEATURES) { $build += @('--features', $env:RELEASE_FEATURES) }
           npx @build
       - name: Build ${{ matrix.file }} (macOS and Linux)
-        # Unsigned until the owner adds the signing secrets, so a Mac asks the person to allow it once
-        # (docs/help/install-macos-linux.md). The bundle step makes the dmg or the AppImage.
+        # The Mac app is signed ad hoc (tauri.macos.conf.json) until the owner adds the Developer ID secrets. A Mac then
+        # asks the person to allow it once (docs/help/install-macos-linux.md). The AppImage is unsigned. The bundle step
+        # makes the dmg or the AppImage.
         if: runner.os != 'Windows'
         run: |
           $bundle = if ($env:RUNNER_OS -eq 'macOS') { 'dmg' } else { 'appimage' }
@@ -264,6 +265,27 @@ jobs:
       - name: Collect the dmg or the AppImage
         if: runner.os != 'Windows'
         run: node app/scripts/release/collect-bundle.ts $env:RELEASE_TARGET $env:RELEASE_FILE dist-release
+      - name: Check that the Mac app is signed
+        # Apple silicon calls an unsigned app damaged, and offers no Open Anyway. The linker signs each program on its
+        # own, but only a bundle signature seals the app's resources, so the app in the dmg must have one.
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mount="$RUNNER_TEMP/opennote-dmg"
+          hdiutil attach "dist-release/$RELEASE_FILE" -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          apps=("$mount"/*.app)
+          if [ "${#apps[@]}" -ne 1 ] || [ ! -d "${apps[0]}" ]; then
+            echo "::error::Expected one app in $RELEASE_FILE."
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "${apps[0]}"
+          details=$(codesign --display --verbose=2 "${apps[0]}" 2>&1)
+          echo "$details"
+          if ! grep -q '^Sealed Resources version=' <<<"$details"; then
+            echo "::error::The app in $RELEASE_FILE has no bundle signature."
+            exit 1
+          fi
       - name: Check that the exe may ship
         # Fails for a program built with the test-endpoints feature, or with an update key that is not committed. A
         # dmg and an AppImage are compressed, so the program inside them is checked instead.
