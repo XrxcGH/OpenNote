@@ -224,6 +224,29 @@ describe('the command bar overflow', () => {
   });
 });
 
+describe('the More button', () => {
+  it('opens one menu for a second press that comes before the menu shows', async () => {
+    command('plum', 'commands.colors.plum');
+    tool('plum', { priority: 100 });
+    tool('wide', {
+      command: 'test.plum',
+      priority: 1,
+      presentation: 'component',
+      Component: () => <div style={{ inlineSize: 2000 }}>too wide for the bar</div>,
+    });
+    await setViewport(640, 800);
+    await renderApp({ sizeClass: 'medium' });
+    const bar = screen.getByRole('toolbar', { name: 'Home' });
+    const more = await within(bar).findByRole('button', { name: 'More commands' });
+    // Two presses before the menu shows, as on a slow machine while a tab's icons load.
+    more.click();
+    more.click();
+    await screen.findAllByRole('menu', { name: 'More commands' });
+    await new Promise((done) => requestAnimationFrame(() => done(undefined)));
+    expect(screen.getAllByRole('menu', { name: 'More commands' })).toHaveLength(1);
+  });
+});
+
 describe('the bottom bar', () => {
   it('shows in compact with the actions whose commands exist, and More holds the rest', async () => {
     stops.push(

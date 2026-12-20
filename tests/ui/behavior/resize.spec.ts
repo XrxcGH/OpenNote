@@ -234,26 +234,22 @@ test.describe('text boxes', () => {
     await openPage(page, 'freeform8');
     await page.getByRole('tab', { name: 'View' }).click();
     // The free canvas has no paper, so the background menu is off until the page is in the document flow.
-    const flow = page.getByRole('toolbar').getByRole('button', { name: 'Document flow', exact: true });
-    if (await flow.isVisible()) {
-      // The button is off until the page's view has registered its commands.
-      await expect(async () => {
-        await expect(flow).toBeEnabled({ timeout: 1_000 });
+    // Document flow is off until the page's view has registered its commands. Where it sits moves too: the Draw tab
+    // arrives with the ink chunk a moment after the page shows, the bar narrows, and the button can go into More.
+    // So each try looks again, on the bar or else under More, until the page itself is in the flow.
+    const bar = page.getByRole('toolbar');
+    const flow = bar.getByRole('button', { name: 'Document flow', exact: true });
+    const item = page.getByRole('menuitemcheckbox', { name: 'Document flow' });
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      if (await flow.isVisible()) {
         await flow.click({ timeout: 2_000 });
-      }).toPass({ timeout: 20_000 });
-    } else {
-      // The menu reads each command's state as it opens, and the page's view registers its commands a moment after
-      // the page shows, so a menu opened too early lists them off. Open it again until the item is on.
-      const item = page
-        .getByRole('menuitemcheckbox', { name: 'Document flow' })
-        .or(page.getByRole('menuitem', { name: 'Document flow' }));
-      await expect(async () => {
-        await page.keyboard.press('Escape');
-        await page.getByRole('toolbar').getByRole('button', { name: 'More' }).click();
-        await expect(item).toBeEnabled({ timeout: 1_000 });
-      }).toPass({ timeout: 20_000 });
-      await item.click();
-    }
+      } else {
+        await bar.getByRole('button', { name: 'More' }).click({ timeout: 2_000 });
+        await item.click({ timeout: 2_000 });
+      }
+      await expect(page.locator('main [data-layout="flow"]')).toHaveCount(1, { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
     await page.getByRole('toolbar').getByRole('button', { name: 'Background' }).click();
     await page.getByRole('menuitemradio', { name: 'Lined, college' }).click();
     const box = await select(page, 'q3c1');
