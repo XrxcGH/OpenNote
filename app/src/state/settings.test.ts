@@ -53,10 +53,10 @@ describe('the settings slice', () => {
   });
 });
 
-describe('schema version 2', () => {
+describe('schema version 3', () => {
   it('starts every new key at its default', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       minWriterSchema: 1,
       text: {
         paste: { word: 'keepSource', docs: 'keepSource', onenote: 'keepSource', web: 'mergeFormatting' },

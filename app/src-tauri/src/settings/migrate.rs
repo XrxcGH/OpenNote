@@ -5,10 +5,15 @@
 //!
 //! Version 2 (Beta 9) only adds groups with defaults, so its step changes nothing and isn't breaking: Beta 8 still
 //! writes the file, and keeps the keys it doesn't know.
+//!
+//! Version 3 (Beta 15) gives beta builds the Beta update channel. Betas up to Beta 14 saved the Stable default, so
+//! they never read the beta manifest. Only a beta build moves a saved `stable` to `beta`, and only once. The step
+//! isn't breaking: older versions know both channels.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use super::schema::SCHEMA_VERSION;
+use super::schema::{UpdateChannel, SCHEMA_VERSION};
+use crate::boot::{build_channel, Channel};
 
 /// One step from schema version `from` to `from + 1`.
 pub struct Migration {
@@ -19,14 +24,42 @@ pub struct Migration {
 }
 
 /// Every migration, in order.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    from: 1,
-    breaking: false,
-    run: add_text_tables_and_code,
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        from: 1,
+        breaking: false,
+        run: add_text_tables_and_code,
+    },
+    Migration {
+        from: 2,
+        breaking: false,
+        run: beta_builds_check_beta,
+    },
+];
 
 /// Version 1 to 2: the `text`, `tables`, and `code` groups take their defaults when the file is read.
 fn add_text_tables_and_code(raw: Value) -> Value {
+    raw
+}
+
+/// Version 2 to 3: this build's channel decides the update channel's default.
+fn beta_builds_check_beta(raw: Value) -> Value {
+    update_channel_for(raw, build_channel())
+}
+
+/// On a beta build, a saved `stable` channel, or none, becomes `beta`. Other builds keep the saved channel.
+pub fn update_channel_for(mut raw: Value, build: Channel) -> Value {
+    if UpdateChannel::for_build(build) != UpdateChannel::Beta {
+        return raw;
+    }
+    let updates = raw
+        .as_object_mut()
+        .map(|fields| fields.entry("updates").or_insert_with(|| Value::Object(Map::new())));
+    if let Some(updates) = updates.and_then(Value::as_object_mut) {
+        if updates.get("channel").is_none_or(|channel| channel == "stable") {
+            updates.insert("channel".into(), "beta".into());
+        }
+    }
     raw
 }
 
@@ -132,6 +165,33 @@ mod tests {
         let newer = json!({ "schemaVersion": 5, "minWriterSchema": 2 });
         assert_eq!(migrate(newer.clone()), Ok(newer));
         assert_eq!(migrate_with(json!({}), 3, &STEPS[1..]), Err(MigrateError::Missing(1)));
+    }
+
+    #[test]
+    fn a_beta_build_moves_the_saved_stable_channel_to_beta_once() {
+        let beta14: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/settings-beta14.json")).expect("JSON");
+        assert_eq!(beta14["updates"]["channel"], json!("stable"));
+        let moved = update_channel_for(beta14.clone(), Channel::Beta);
+        assert_eq!(moved["updates"]["channel"], json!("beta"));
+        assert_eq!(moved["updates"]["install"], beta14["updates"]["install"]);
+        for build in [Channel::Stable, Channel::Nightly, Channel::Dev] {
+            assert_eq!(update_channel_for(beta14.clone(), build), beta14);
+        }
+        let missing = json!({ "updates": { "install": "ask" } });
+        assert_eq!(
+            update_channel_for(missing, Channel::Beta)["updates"]["channel"],
+            json!("beta")
+        );
+        assert_eq!(
+            update_channel_for(json!({}), Channel::Beta),
+            json!({ "updates": { "channel": "beta" } })
+        );
+        // Only the step from version 2 moves it, so a later choice of Stable stays.
+        let migrated = migrate(beta14).expect("migrates");
+        assert_eq!((version_of(&migrated), min_writer_of(&migrated)), (3, 1));
+        let current = json!({ "schemaVersion": 3, "updates": { "channel": "stable" } });
+        assert_eq!(migrate(current.clone()), Ok(current));
     }
 
     #[test]

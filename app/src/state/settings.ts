@@ -6,9 +6,9 @@ import type { BootData, IpcError, Platform, Settings, SettingsPatch } from '../p
 import { RUST_SETTINGS_DEFAULTS } from '../boot/rustDefaults';
 import { createStore, useStore } from './store';
 
-/** Settings schema version 2 (ARCHITECTURE.md section 16.3). A test compares it with Rust's defaults. */
+/** Settings schema version 3 (ARCHITECTURE.md section 16.3). A test compares it with Rust's defaults. */
 export const DEFAULT_SETTINGS: Settings = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   minWriterSchema: 1,
   appearance: {
     theme: 'system',

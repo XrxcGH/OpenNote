@@ -137,6 +137,14 @@ pub fn channel_for(version: &str, debug: bool) -> Channel {
     }
 }
 
+/// The release channel of this exe. CI's end-to-end build has `test-endpoints` and runs as the dev channel.
+pub fn build_channel() -> Channel {
+    channel_for(
+        env!("CARGO_PKG_VERSION"),
+        cfg!(debug_assertions) || cfg!(feature = "test-endpoints"),
+    )
+}
+
 /// What the early steps found that the boot payload reports: the relaunch arguments and the guard's decision,
 /// which become notices.
 pub struct Launch {
