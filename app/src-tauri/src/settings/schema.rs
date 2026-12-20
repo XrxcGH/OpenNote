@@ -1,9 +1,12 @@
-//! Settings schema version 2 (ARCHITECTURE.md section 16.3), serialized in camelCase to match the interface's
+//! Settings schema version 3 (ARCHITECTURE.md section 16.3), serialized in camelCase to match the interface's
 //! `Settings` type. Missing fields take their defaults. Adding a field with a default keeps the schema version;
 //! the `editing` group (Phase 4) and the `ink` group (Phase 5) were added that way. Version 2 (Beta 9) adds the
 //! `text`, `tables`, and `code` groups in one raise, with every key the formatting, tables, and code programs
 //! know of at its default. The step from version 1 changes nothing else, so Beta 8 may still write the file.
 //! Beta 12 fills the `code` group (`code.rs`) with defaults, which keeps version 2.
+//!
+//! Version 3 (Beta 15) moves a beta build's saved `stable` channel to `beta` once, since earlier betas saved Stable
+//! as the default.
 
 use std::collections::BTreeMap;
 
@@ -15,12 +18,13 @@ use super::{
     ink::InkSettings,
     validate::{self, Check},
 };
-use crate::ipc::IpcResult;
+use crate::{boot::Channel, ipc::IpcResult};
 
 /// The schema version this build reads and writes.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
-/// The oldest schema version that may write a file this build creates. Version 2 broke nothing, so Beta 8 may.
+/// The oldest schema version that may write a file this build creates. Versions 2 and 3 broke nothing, so Beta 8
+/// may.
 pub const MIN_WRITER_SCHEMA: u32 = 1;
 
 /// The text sizes the Appearance section offers, in percent.
@@ -324,6 +328,17 @@ pub enum UpdateChannel {
     #[default]
     Stable,
     Beta,
+}
+
+impl UpdateChannel {
+    /// The channel a build checks by default: a beta build checks Beta, so it finds the next beta, and every other
+    /// build checks Stable.
+    pub fn for_build(build: Channel) -> Self {
+        match build {
+            Channel::Beta => UpdateChannel::Beta,
+            Channel::Dev | Channel::Nightly | Channel::Stable => UpdateChannel::Stable,
+        }
+    }
 }
 
 /// Which person-scoped setup steps are done. Device-scoped steps live in the device state.

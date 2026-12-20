@@ -73,6 +73,16 @@ fn resets_one_section() {
 }
 
 #[test]
+fn a_beta_build_starts_and_resets_on_the_beta_channel() {
+    use crate::boot::Channel;
+    assert_eq!(load::defaults_for(Channel::Beta)["updates"]["channel"], json!("beta"));
+    for build in [Channel::Stable, Channel::Nightly, Channel::Dev] {
+        assert_eq!(load::defaults_for(build), json!(Settings::default()));
+        assert_eq!(load::defaults_for(build)["updates"]["channel"], json!("stable"));
+    }
+}
+
+#[test]
 fn a_first_run_starts_from_the_defaults_and_saves_after_a_change() {
     let (_folder, paths) = profile();
     let loaded = SettingsStore::load(&paths);
@@ -150,7 +160,7 @@ fn a_corrupt_file_without_a_backup_gives_the_defaults() {
 fn a_newer_schema_that_allows_older_writers_is_written_through() {
     let (_folder, paths) = profile();
     let newer = json!({
-        "schemaVersion": 3, "minWriterSchema": 1,
+        "schemaVersion": 4, "minWriterSchema": 1,
         "appearance": { "theme": "sepia", "density": "touch" }, "future": [1, 2]
     });
     write(&paths.settings_file, &newer.to_string());
@@ -165,7 +175,7 @@ fn a_newer_schema_that_allows_older_writers_is_written_through() {
     let saved = on_disk(&paths.settings_file);
     assert_eq!(
         (saved["schemaVersion"].clone(), saved["minWriterSchema"].clone()),
-        (json!(3), json!(1))
+        (json!(4), json!(1))
     );
     assert_eq!(saved["appearance"], json!({ "theme": "sepia", "density": "mouse" }));
     assert_eq!(saved["future"], json!([1, 2]));
@@ -174,7 +184,7 @@ fn a_newer_schema_that_allows_older_writers_is_written_through() {
 #[test]
 fn a_newer_schema_that_forbids_older_writers_is_never_written() {
     let (_folder, paths) = profile();
-    let newer = r#"{ "schemaVersion": 3, "minWriterSchema": 3, "appearance": { "theme": "dark" } }"#;
+    let newer = r#"{ "schemaVersion": 4, "minWriterSchema": 4, "appearance": { "theme": "dark" } }"#;
     write(&paths.settings_file, newer);
     let loaded = SettingsStore::load(&paths);
     assert!(loaded.store.read_only());
@@ -254,7 +264,7 @@ fn a_saved_version_1_file_loads() {
 }
 
 #[test]
-fn a_beta_8_file_loads_with_the_new_keys_at_their_defaults_and_saves_as_version_2() {
+fn a_beta_8_file_loads_with_the_new_keys_at_their_defaults_and_saves_as_version_3() {
     let (_folder, paths) = profile();
     write(
         &paths.settings_file,
@@ -268,7 +278,7 @@ fn a_beta_8_file_loads_with_the_new_keys_at_their_defaults_and_saves_as_version_
     assert_eq!(settings.text, schema::TextSettings::default());
     assert_eq!(settings.tables, schema::TablesSettings::default());
     assert_eq!(settings.code, schema::CodeSettings::default());
-    assert_eq!(settings.schema_version, 2);
+    assert_eq!(settings.schema_version, 3);
     loaded
         .store
         .update(json!({ "keymap": { "preset": "docs" } }), "main")
@@ -277,7 +287,7 @@ fn a_beta_8_file_loads_with_the_new_keys_at_their_defaults_and_saves_as_version_
     let saved = on_disk(&paths.settings_file);
     assert_eq!(
         (saved["schemaVersion"].clone(), saved["minWriterSchema"].clone()),
-        (json!(2), json!(1))
+        (json!(3), json!(1))
     );
     assert_eq!(saved["keymap"], json!({ "preset": "docs" }));
     assert_eq!(saved["editing"]["slashMenu"], json!(false));
