@@ -161,7 +161,7 @@ Download the beta from the [GitHub Releases page](https://github.com/XrxcGH/Open
 
 The builds are not code signed yet. When you run the exe, Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**. On a Mac, open System Settings, then **Privacy & Security**, and choose **Open Anyway**. [OpenNote on macOS and Linux](docs/help/install-macos-linux.md) has the steps for the dmg and the AppImage.
 
-On Windows, the beta is one file. First-run setup offers to move it to your user folder and add it to the Start menu, with no administrator rights. After that, the beta updates itself. It checks for a newer beta in the background, checks its signature, and installs it the way you chose in Settings, then **Updates**.
+On Windows, the beta is one file. First-run setup offers to move it to your user folder and add it to the Start menu, with no administrator rights. After that, the beta updates itself. It checks for a newer beta in the background, checks its signature, and installs it the way you chose in Settings, then **Updates**. A beta that never finds a newer one may be on the Stable channel, which has no release yet. In Settings, then **Updates**, set **Update channel** to **Beta**.
 
 Test with a throwaway profile so your real notes stay safe. Set `OPENNOTE_PROFILE_DIR` to an empty folder before you start the exe. The [hand test checklist](docs/testing/beta-4-checklist.md), written at beta 4, has the exact commands and a list of steps for the areas built by then. Report a problem with Help, then Send feedback, which builds a file with the log and a self-check.
 
