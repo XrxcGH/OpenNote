@@ -20,11 +20,11 @@ OpenNote is an open-source note-taking app that combines your favorite writing, 
 
 ## Status
 
-OpenNote is in beta testing on Windows, with first builds for macOS and Linux. The current build is 0.1.0-beta.12, and there is no public release yet.
+OpenNote is in beta testing on Windows, with first builds for macOS and Linux. Beta builds are on the [GitHub Releases page](https://github.com/XrxcGH/OpenNote/releases), and they update themselves.
 
 Phases 0 to 4 of the [development plan](docs/DEVELOPMENT.md#5-phases) merged into `main` first. Phases 5 to 14 were built on branch `beta`. The beta-testing branch has now been promoted into `main` as 0.1.0-beta.12, with the Beta 9 to 12 programs (Word-level text, Excel-level tables, and the Code studio). Work from here goes to `beta` first.
 
-Agents have walked the real app twelve times and fixed about 230 bugs. A walk shows that a feature starts and works the way an agent can drive it. It does not show how the app feels in a person's hands. Nobody has used most of it by hand yet. Still open are the owner-only items: the update signing key, code signing, and the hand test of pen and touch. Recent fix batches from the walks:
+Agents have walked the real app twelve times and fixed about 230 bugs. A walk shows that a feature starts and works the way an agent can drive it. It does not show how the app feels in a person's hands. Nobody has used most of it by hand yet. Still open are the owner-only items: code signing and the hand test of pen and touch. Recent fix batches from the walks:
 
 - The eighth walk's fix batch fixes paragraph undo, new tables, and formula cell clicks. It adds JavaScript timers and `console.table`, and fixes silence trimming, the Pyodide pack, per-profile sync keys, and layout bugs.
 - The ninth walk's fix batch adds ink rotate and ink copy and paste, a way to put back a damaged page, a notice when a page can't save, and tabs that come back at start. It also fixes outside edits being overwritten, Code studio completion, Excel export of dates, and narrow layouts.
@@ -51,7 +51,7 @@ Beta 7 added ink fixes and smoother shapes, layout fixes, more course and subjec
 | 3                                         | [Document model and storage](https://github.com/XrxcGH/OpenNote/pull/9)                  | Done and merged 2026-10-03                                                                                 |
 | 4                                         | [Typed notes (text, Markdown, tables, code)](https://github.com/XrxcGH/OpenNote/pull/15) | Done and merged 2026-10-03                                                                                 |
 | [5 to 12](docs/DEVELOPMENT.md#5-phases)   | Ink, page views, export, tables, charts, search, audio, math, import, and intelligence   | Built, promoted into `main` as 0.1.0-beta.12, walked by agents, not yet tested by hand |
-| [13 and 14](docs/DEVELOPMENT.md#5-phases) | Hardening and privacy; the release pipeline                                              | Built, waiting on the beta period, code signing, and the update key, which are the owner's                 |
+| [13 and 14](docs/DEVELOPMENT.md#5-phases) | Hardening and privacy; the release pipeline                                              | Built, waiting on the beta period and code signing, which are the owner's                                   |
 
 Agents built and unit-tested beta 12 and walked the real app. Most of it has not been tested by hand yet. [docs/FEATURES.md](docs/FEATURES.md) marks every feature as built, built but untested by hand, not built yet, or needing the owner.
 
@@ -157,7 +157,15 @@ Every picture is in [docs/screens](docs/screens/README.md), in light and dark, w
 
 ## Try the beta
 
-There is no public release yet. The beta is one unsigned file, `OpenNote_Windows64.exe`. It cannot update itself yet, because the update key is not set. First-run setup offers to move it to your user folder and add it to the Start menu, with no administrator rights. It is built from branch `beta`, as the [releasing guide](docs/RELEASING.md) describes for a release:
+Download the beta from the [GitHub Releases page](https://github.com/XrxcGH/OpenNote/releases). Open the newest release, then pick your file under **Assets**. Most PCs need `OpenNote_Windows64.exe`. The [Downloads](#downloads) table lists the file for each kind of computer.
+
+The builds are not code signed yet. When you run the exe, Windows SmartScreen warns about an unknown publisher. Choose **More info**, then **Run anyway**. On a Mac, open System Settings, then **Privacy & Security**, and choose **Open Anyway**. [OpenNote on macOS and Linux](docs/help/install-macos-linux.md) has the steps for the dmg and the AppImage.
+
+On Windows, the beta is one file. First-run setup offers to move it to your user folder and add it to the Start menu, with no administrator rights. After that, the beta updates itself. It checks for a newer beta in the background, checks its signature, and installs it the way you chose in Settings, then **Updates**. A beta that never finds a newer one may be on the Stable channel, which has no release yet. In Settings, then **Updates**, set **Update channel** to **Beta**.
+
+Test with a throwaway profile so your real notes stay safe. Set `OPENNOTE_PROFILE_DIR` to an empty folder before you start the exe. The [hand test checklist](docs/testing/beta-4-checklist.md), written at beta 4, has the exact commands and a list of steps for the areas built by then. Report a problem with Help, then Send feedback, which builds a file with the log and a self-check.
+
+You can also build the beta yourself from branch `beta`, as the [releasing guide](docs/RELEASING.md) describes for a release:
 
 ```sh
 git switch beta
@@ -165,13 +173,11 @@ npm install
 npx tauri build --no-bundle --target x86_64-pc-windows-msvc
 ```
 
-The first build needs CMake for the audio encoder. [CONTRIBUTING.md](CONTRIBUTING.md) says where to find it. When you run the file, Windows SmartScreen warns about an unknown publisher. Choose More info, then Run anyway.
-
-Test with a throwaway profile so your real notes stay safe. Set `OPENNOTE_PROFILE_DIR` to an empty folder before you start the exe. The [hand test checklist](docs/testing/beta-4-checklist.md), written at beta 4, has the exact commands and a list of steps for the areas built by then. Report a problem with Help, then Send feedback, which builds a file with the log and a self-check.
+The first build needs CMake for the audio encoder. [CONTRIBUTING.md](CONTRIBUTING.md) says where to find it.
 
 ## Downloads
 
-There is no release yet. When one ships, it will appear on the [GitHub Releases page](https://github.com/XrxcGH/OpenNote/releases) as five files:
+Each release on the [GitHub Releases page](https://github.com/XrxcGH/OpenNote/releases) has five files:
 
 | File                        | For                                            |
 | --------------------------- | ---------------------------------------------- |

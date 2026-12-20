@@ -108,8 +108,11 @@ export interface NotesInput {
   previous?: string;
 }
 
-function downloads(): string {
-  const rows = RELEASE_FILES.map(({ file }) => `| ${FILE_LABELS[file] ?? file} | \`${file}\` |`);
+function downloads(tag: string): string {
+  const rows = RELEASE_FILES.map(({ file }) => {
+    const url = `https://github.com/${REPO}/releases/download/${tag}/${file}`;
+    return `| ${FILE_LABELS[file] ?? file} | [\`${file}\`](${url}) |`;
+  });
   return ['| For | Download |', '| --- | --- |', ...rows].join('\n');
 }
 
@@ -124,7 +127,7 @@ function changeLine(change: Change): string {
 export function markdownNotes({ tag, changelog, changes, previous }: NotesInput): string {
   const section = changelog === undefined ? undefined : changelogSection(changelog, versionOf(tag));
   const parts = [section ? `## What's new\n\n${section}` : `## OpenNote ${versionOf(tag)}`];
-  parts.push(`## Download\n\nChoose the file for your PC. After that, the app updates itself.\n\n${downloads()}`);
+  parts.push(`## Download\n\nChoose the file for your PC. After that, the app updates itself.\n\n${downloads(tag)}`);
   if (changes.length > 0) {
     const list = changes.map(changeLine).join('\n');
     parts.push(`<details>\n<summary>All changes (${changes.length})</summary>\n\n${list}\n\n</details>`);

@@ -370,7 +370,7 @@ Done when: all three features pass their accuracy targets, and the app stays smo
 Status: partly built.
 
 - Built: Opt-in crash reports with consent, the self-check, the feedback file, safe start, and the Privacy page with Work offline. Interface text is in translation files.
-- Built since: An NVDA run of the keyboard and screen reader checklist in the nightly build. Not built: a hand check with Narrator, and a hand check of updates. The release workflow has an `update-test` job that installs the new build over an earlier one, but the beta exe has no update key.
+- Built since: An NVDA run of the keyboard and screen reader checklist in the nightly build. Not built: a hand check with Narrator. The release workflow has an `update-test` job that installs the new build over an earlier one. A hand check of updates on Windows took 0.1.0-beta.13 to 0.1.0-beta.14.
 - Needs the owner: The four-week public beta.
 - Checked by agents: Unit tests and the Rust tests.
 - Checked by hand: Not yet. See section 13 of [the beta 4 checklist](testing/beta-4-checklist.md).
