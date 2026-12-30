@@ -44,6 +44,12 @@ describe('check-bundle', () => {
     ]);
   });
 
+  it('leaves out the chunks of web workers', () => {
+    const src = 'src/features/palette/Palette.tsx';
+    const worker = { file: 'assets/palette-worker.js', src, isDynamicEntry: true, isWorker: true };
+    expect(groups({ ...MANIFEST, 'assets/palette-worker.js': worker }, BUDGET)).toEqual(groups(MANIFEST, BUDGET));
+  });
+
   it('counts a group that loads after another one without what that one loads', () => {
     const manifest: Manifest = {
       'index.html': { file: 'assets/index.js', isEntry: true },
