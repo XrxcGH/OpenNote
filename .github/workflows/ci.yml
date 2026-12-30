@@ -17,6 +17,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the push before it. Every other run has a group of its own, so runs
+# on main and the release workflow's checks are never canceled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     # Quality gate and TypeScript checks on both operating systems.
