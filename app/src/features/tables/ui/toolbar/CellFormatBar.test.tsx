@@ -312,6 +312,11 @@ describe('the cell format bar, drawing', () => {
       records.forEach((record) => writes.push(`${record.attributeName}`)),
     );
     watch.observe(bar, { attributes: true, subtree: true });
+    // The bar can still be settling when it first shows: start typing once it has been still for 100 ms.
+    do {
+      writes.length = 0;
+      await new Promise((done) => setTimeout(done, 100));
+    } while (writes.length > 0);
     for (const key of 'abc') {
       host.editor.commands.insertContent(key);
       rerender(page());

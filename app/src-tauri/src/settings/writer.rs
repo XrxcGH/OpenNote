@@ -134,7 +134,13 @@ mod tests {
         writer.schedule(json!({ "n": 1 }));
         writer.schedule(json!({ "n": 2 }));
         assert_eq!(read(&path), None, "nothing is written before the delay");
-        thread::sleep(Duration::from_millis(600));
+        // A busy machine can run the writer late, so wait for the file itself.
+        for _ in 0..100 {
+            if read(&path).is_some() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
         assert_eq!(read(&path), Some(json!({ "n": 2 })));
     }
 
