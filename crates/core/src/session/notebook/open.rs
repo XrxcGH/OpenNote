@@ -60,6 +60,9 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
     } else if held == Some(Held::Ending) && !held_here {
         notices.push(Warning::new("notebook.stillClosing", dir.display().to_string()));
         Some(ReadOnlyReason::StillClosing)
+    } else if held == Some(Held::Unlisted) {
+        notices.push(Warning::new("notebook.journalsUnread", dir.display().to_string()));
+        Some(ReadOnlyReason::PendingJournal)
     } else if lock.is_none() {
         notices.push(Warning::new("notebook.lockedElsewhere", dir.display().to_string()));
         Some(ReadOnlyReason::LockedElsewhere)
@@ -124,7 +127,8 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
 /// Takes a notebook's lock, waiting until `deadline` for a previous run of this profile that is ending (spec
 /// 20.3). Then it waits the same way for the tree journal's generations, which that run may let go of later,
 /// unless this core opened that tree journal already. Their locks are kept while the tree journal reads them. A
-/// generation still held at the deadline means no lock, as the ending run still holds the notebook.
+/// generation still held at the deadline means no lock, as the ending run still holds the notebook. So does a
+/// failed listing of the journals.
 #[allow(clippy::type_complexity)]
 fn take_locks(
     ctx: &CoreCtx,
@@ -142,10 +146,14 @@ fn take_locks(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .contains(key);
-    let tree = (!opened_here)
-        .then(|| ctx.backend.journals().ok())
-        .flatten()
-        .unwrap_or_default()
+    let journals = if opened_here {
+        Vec::new()
+    } else if let Ok(journals) = ctx.backend.journals() {
+        journals
+    } else {
+        return Ok((None, Some(Held::Unlisted), Vec::new()));
+    };
+    let tree = journals
         .into_iter()
         .find(|k| &k.key == key)
         .map(|k| k.tree)

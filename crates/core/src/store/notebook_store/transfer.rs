@@ -7,6 +7,7 @@ use super::arrange::FlatPage;
 use super::pages::{read_page_files, write_page_files};
 use super::{invalid_move, not_found, NotebookStore, SectionState};
 use crate::error::{CoreError, FsErrorKind};
+use crate::fail_point;
 use crate::id::{GroupId, Id, PageId, RevisionId, SectionId, TrashItemId};
 use crate::model::{FormatInfo, Group, Ink, InkRecord, JsonMap, Page, PageEntry, Revision, TrashReason};
 use crate::session::journal_thread::TreeOp;
@@ -80,6 +81,7 @@ impl NotebookStore {
         });
         let dir = self.section(section)?.dir.clone();
         let written = self.write_copy(content, &src, (&dir, new))?;
+        fail_point!("duplicate.copied");
         self.log.step_done(intent, 2);
         self.env.fs.rename_dir(
             &dir.join(PartialFolder::Copying(new.0).name()),

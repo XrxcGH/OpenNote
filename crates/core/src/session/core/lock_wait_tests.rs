@@ -16,6 +16,7 @@ use crate::ops::apply::OpsApplier;
 use crate::ops::resolve::StrokeTxnMeta;
 use crate::seams::Codec;
 use crate::session::events::RecoveryOutcome;
+use crate::session::journal_thread::TreeOp;
 use crate::session::kit::stroke;
 use crate::session::notebook::{NodePlacement, NotebookHandle, ParentRef};
 use crate::session::page::{read_page_dir, write_page_dir};
@@ -94,6 +95,11 @@ struct Killed {
 /// Creates `folder` in `/notes` with a page (from `copy_of` when given, as a person copies a folder), draws a
 /// stroke that reaches only the journal, and kills the app.
 fn killed_with_a_journaled_stroke(fs: MemFs, folder: &str, copy_of: Option<&str>) -> Killed {
+    killed_during(fs, folder, copy_of, |_, _| ())
+}
+
+/// [`killed_with_a_journaled_stroke`], with `last` run just before the kill.
+fn killed_during(fs: MemFs, folder: &str, copy_of: Option<&str>, last: impl FnOnce(&NotebookHandle, PageId)) -> Killed {
     let clock = Arc::new(sample::test_clock());
     fs.mkdir_all(Path::new("/notes"));
     let dir = Path::new("/notes").join(folder);
@@ -122,6 +128,7 @@ fn killed_with_a_journaled_stroke(fs: MemFs, folder: &str, copy_of: Option<&str>
     handle.add_strokes(meta, &records).unwrap();
     core.flush_journals(Duration::from_secs(5)).unwrap();
     let lock_file = DataLayout::new("/data").lock_file(&notebook.inner.key());
+    last(&notebook, page);
     // The kill: from here on every call of the killed run fails, so it saves nothing on its way out.
     let after = fs.crash(MemCrash::App);
     drop((handle, notebook, core));
@@ -365,4 +372,40 @@ fn a_notebook_whose_journals_cannot_be_listed_opens_read_only_until_the_next_ope
     let again = next.open_notebook(&killed.dir).unwrap();
     assert!(!again.tree().access.is_read_only());
     assert!(shows_the_stroke(&again, &killed));
+}
+
+/// The same, when the listing for the locks went well and only the one for recovery failed. A core that opened
+/// the notebook before lists its journals only for recovery.
+#[test]
+fn a_notebook_opens_read_only_when_only_the_listing_for_recovery_fails() {
+    let killed = killed_with_a_journaled_stroke(MemFs::new(), "Biology", None);
+    let next = start(&killed.fs, &killed.clock, Duration::ZERO);
+    next.open_notebook(&killed.dir).unwrap().close().unwrap();
+    let journal = Path::new("/data/journal");
+    killed.fs.rename_dir(journal, Path::new("/data/journal-aside")).unwrap();
+    killed.fs.put(journal, b"x");
+    let again = next.open_notebook(&killed.dir).unwrap();
+    assert_eq!(
+        again.tree().access,
+        crate::model::Access::ReadOnly(ReadOnlyReason::PendingJournal)
+    );
+}
+
+/// How two nightly runs lost edits: the kill fell inside a duplicate. The next open settles the duplicate, and the
+/// journal thread deletes the old tree journal while recovery lists the page journals next to it.
+#[test]
+fn a_kill_inside_a_duplicate_keeps_the_edits_that_wait_in_the_page_journal() {
+    let killed = killed_during(MemFs::new(), "Biology", None, |notebook, page| {
+        let tree = notebook.inner.tree();
+        let (section, _) = tree.store.subtree(page).unwrap();
+        tree.store.begin(TreeOp::DuplicatePage {
+            from: page,
+            section,
+            new: PageId::generate(&sample::test_clock()),
+        });
+    });
+    let next = start(&killed.fs, &killed.clock, Duration::ZERO);
+    let notebook = next.open_notebook(&killed.dir).unwrap();
+    assert_eq!(notebook.tree().sections[0].pages.len(), 1, "nothing was copied yet");
+    assert!(shows_the_stroke(&notebook, &killed));
 }
