@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use super::create::check_title;
 use super::{invalid_move, not_found, place_key, NotebookStore, Sibling};
 use crate::error::CoreError;
+use crate::fail_point;
 use crate::id::{GroupId, Id, PageId, SectionId};
 use crate::model::{Color, NotebookStyles, MAX_STYLES, MAX_STYLE_NAME_CHARS};
 use crate::order::OrderKey;
@@ -322,6 +323,7 @@ impl NotebookStore {
         });
         if changed {
             self.write_section(section)?;
+            fail_point!("save.title_copy.written");
         }
         Ok(())
     }

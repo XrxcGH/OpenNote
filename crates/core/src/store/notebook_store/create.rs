@@ -8,6 +8,7 @@ use super::plain_entry;
 use super::template::template_page;
 use super::{invalid_move, invalid_name, NotebookStore, SectionState, TreeEnv};
 use crate::error::{CoreError, FsErrorKind};
+use crate::fail_point;
 use crate::format::names::{fold_name, safe_folder_name};
 use crate::id::{GroupId, Id, NotebookId, PageId, SectionId};
 use crate::model::{FormatInfo, Group, JsonMap, NotebookFile, PageEntry, SectionFile};
@@ -176,6 +177,7 @@ impl NotebookStore {
             dir: &dir,
         };
         let written = write_page_files(&files, self.env.clock.as_ref(), &page, page.revision.clone())?;
+        fail_point!("tree.page.created");
         self.log.step_done(intent, 2);
         let entry = plain_entry(id, title.to_owned(), parent, order, page.created);
         self.add_entry(section, entry, &rekeys)?;

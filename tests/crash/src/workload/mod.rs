@@ -116,3 +116,40 @@ pub fn say(line: &str) {
     let _ = writeln!(out, "{line}");
     let _ = out.flush();
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    /// All the Rust code in a folder, as one text.
+    fn code_in(dir: &Path) -> String {
+        let mut code = String::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                code += &code_in(&path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                code += &std::fs::read_to_string(&path).unwrap();
+            }
+        }
+        code
+    }
+
+    /// A name that nothing hits only wastes its kills: the nightly test once listed 14 of them.
+    #[test]
+    fn every_listed_fail_point_exists() {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let code = code_in(&here.join("../../crates/core/src")) + &code_in(&here.join("src"));
+        for workload in [Workload::Core, Workload::Fs] {
+            for (name, _) in workload.fail_points() {
+                let hit = [
+                    format!("fail_point!(\"{name}\")"),
+                    format!("failpoint::hit(\"{name}\")"),
+                ];
+                assert!(hit.iter().any(|h| code.contains(h)), "nothing hits {name}");
+            }
+        }
+    }
+}
