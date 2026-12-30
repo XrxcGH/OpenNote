@@ -157,7 +157,8 @@ fn read_at(path: &Path, start: u64, len: u64) -> Result<Vec<u8>, FsError> {
 }
 
 /// Lists a folder, sorted by name. Entries whose names aren't valid Unicode can't be anything the core
-/// writes, so they are left out.
+/// writes, so they are left out. So is an entry deleted while the folder is being listed: it must not fail the
+/// listing of the files that are still there.
 fn list(path: &Path) -> Result<Vec<DirEntry>, FsError> {
     let classify = |err: std::io::Error| platform::classify(&err, FsOp::Read, path);
     let mut entries = Vec::new();
@@ -166,7 +167,11 @@ fn list(path: &Path) -> Result<Vec<DirEntry>, FsError> {
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
-        let meta = entry.metadata().map_err(classify)?;
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(classify(err)),
+        };
         entries.push(DirEntry {
             name,
             is_dir: meta.is_dir(),

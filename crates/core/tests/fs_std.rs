@@ -108,6 +108,36 @@ fn reads_whole_files_prefixes_and_ranges() {
     assert_eq!(fs.read_prefix(&missing, 1).unwrap_err().kind, FsErrorKind::NotFound);
 }
 
+/// Journal generations come and go while recovery lists their folder. One deleted between the listing and the look
+/// at its details failed the whole listing on Linux and macOS, so the generations still there went unseen.
+#[test]
+fn a_file_deleted_while_its_folder_is_listed_does_not_fail_the_listing() {
+    let dir = common::temp_dir();
+    let kept = dir.path().join("kept.wal");
+    std::fs::write(&kept, b"x").unwrap();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let failed = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                for n in 0..32 {
+                    let _ = std::fs::write(dir.path().join(format!("gone-{n}")), b"");
+                }
+                for n in 0..32 {
+                    let _ = std::fs::remove_file(dir.path().join(format!("gone-{n}")));
+                }
+            }
+        });
+        // Collected rather than asserted here: a panic would leave the other thread running, and the scope waiting.
+        let failed = (0..500).find_map(|_| match fs().read_dir(dir.path()) {
+            Ok(entries) if entries.iter().any(|e| e.name == "kept.wal") => None,
+            other => Some(format!("{other:?}")),
+        });
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        failed
+    });
+    assert_eq!(failed, None);
+}
+
 #[test]
 fn lists_folders_sorted_by_name() {
     let dir = common::temp_dir();
