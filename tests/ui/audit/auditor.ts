@@ -47,6 +47,8 @@ export class Auditor {
     // Most lazy panels show nothing while their code loads, so only the requests tell that one is on its way.
     await this.page.waitForTimeout(50);
     for (let waited = 0; this.loading.size > 0 && waited < 5000; waited += 50) await this.page.waitForTimeout(50);
+    // A request that never reports its end is waited for once, not before every measurement.
+    this.loading.clear();
     await this.page.evaluate(async () => {
       const frame = () =>
         new Promise<void>((done) => {
