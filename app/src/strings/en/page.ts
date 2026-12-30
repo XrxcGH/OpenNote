@@ -136,4 +136,7 @@ export const page = {
   stillClosing:
     'OpenNote was still closing from last time, so this page opened read-only. ' +
     'Your newest ink is safe, and it shows after you restart OpenNote.',
+  pendingJournal:
+    'OpenNote couldn’t recover the latest changes from last time, so this page opened read-only. ' +
+    'The changes are kept. Restart OpenNote to try again.',
 } as const;

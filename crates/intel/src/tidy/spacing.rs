@@ -43,7 +43,7 @@ pub(super) fn even_spacing(lines: &[LineShape], moves: &mut Moves) {
 
 /// Width per letter, or `None` for a word too short to tell.
 fn size_of(word: &WordShape) -> Option<f32> {
-    (word.letters >= MIN_LETTERS_FOR_SIZE && word.bounds.width > 0.0).then(|| word.bounds.width / word.letters as f32)
+    (word.letters >= MIN_LETTERS_FOR_SIZE && word.bounds.width > 0.0).then_some(word.bounds.width / word.letters as f32)
 }
 
 fn scale_of(word: &WordShape, typical_size: f32) -> f32 {

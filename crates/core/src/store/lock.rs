@@ -34,6 +34,8 @@ pub enum Held {
     Ending,
     /// Only the network lock was held: another computer's app has the notebook open.
     Elsewhere,
+    /// The journals couldn't be listed, so nobody knows which ones an ending run still holds.
+    Unlisted,
 }
 
 /// Takes the locks of a notebook, trying a held one again until `deadline` (spec 20.3). A deadline that has
