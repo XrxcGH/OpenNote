@@ -1,7 +1,7 @@
 //! Opening a notebook (its lock, tree intents, recovery, and the tree), opening its pages, and closing it.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Instant;
@@ -20,7 +20,7 @@ use crate::session::page::save::Why;
 use crate::session::page::{Opening, PageHandle, PageSession};
 use crate::store::cache::PageCache;
 use crate::store::fs::FsLock;
-use crate::store::layout::{notebook_key, NotebookKey, NotebookLayout};
+use crate::store::layout::{notebook_key, parse_temp_name, NotebookKey, NotebookLayout};
 use crate::store::lock::{lock_notebook, lock_until, Held, NotebookLock};
 use crate::store::notebook_store::{read_notebook_file, NotebookStore};
 use crate::store::page_store::LoadedPage;
@@ -72,6 +72,12 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
     } else {
         None
     };
+    // Listed before this run writes here, so none of them is a write of its own.
+    let stale = if read_only.is_none() {
+        stale_temp_files(ctx, &key)
+    } else {
+        Vec::new()
+    };
     let cache = PageCache::load(fs, &ctx.data, &key);
     let log = tree_log(
         ctx,
@@ -118,6 +124,9 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
             tree.store.read_only = Some(ReadOnlyReason::PendingJournal);
         } else {
             let _ = shared.tree().store.finish_pending();
+            for file in &stale {
+                let _ = fs.remove_file(file);
+            }
         }
     }
     shared.schedule_open_work();
@@ -170,6 +179,25 @@ fn take_locks(
         }
     }
     Ok((Some(lock), None, locks))
+}
+
+/// The temporary files that killed runs left in a notebook's journal and cache folders. Nothing reads them, and
+/// they slow every listing of the journals. None while this core may still write there from an earlier open.
+fn stale_temp_files(ctx: &CoreCtx, key: &NotebookKey) -> Vec<PathBuf> {
+    let opened = ctx.tree_journals.lock().unwrap_or_else(PoisonError::into_inner);
+    if opened.contains(key) {
+        return Vec::new();
+    }
+    [ctx.data.journal_dir(key), ctx.data.cache_dir(key)]
+        .iter()
+        .flat_map(|dir| {
+            let entries = ctx.fs.read_dir(dir).unwrap_or_default();
+            entries
+                .into_iter()
+                .filter(|e| !e.is_dir && parse_temp_name(&e.name).is_some())
+                .map(|e| dir.join(e.name))
+        })
+        .collect()
 }
 
 /// The header metadata of a notebook's journals (spec 20.5). `section` is the page's section for a page

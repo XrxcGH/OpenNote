@@ -22,7 +22,7 @@ use crate::session::notebook::{NodePlacement, NotebookHandle, ParentRef};
 use crate::session::page::{read_page_dir, write_page_dir};
 use crate::store::fs::{Fs, FsLock};
 use crate::store::journal::reader::list_journals;
-use crate::store::layout::DataLayout;
+use crate::store::layout::{temp_name, DataLayout};
 use crate::testing::mem_fs::MemCrash;
 use crate::testing::{sample, CollectingSink, MemFs};
 use crate::time::TestClock;
@@ -407,5 +407,28 @@ fn a_kill_inside_a_duplicate_keeps_the_edits_that_wait_in_the_page_journal() {
     let next = start(&killed.fs, &killed.clock, Duration::ZERO);
     let notebook = next.open_notebook(&killed.dir).unwrap();
     assert_eq!(notebook.tree().sections[0].pages.len(), 1, "nothing was copied yet");
+    assert!(shows_the_stroke(&notebook, &killed));
+}
+
+#[test]
+fn an_open_deletes_the_temporary_files_that_killed_runs_left() {
+    let killed = killed_with_a_journaled_stroke(MemFs::new(), "School", None);
+    let core = start(&killed.fs, &killed.clock, Duration::ZERO);
+    let journals = list_journals(&killed.fs, Path::new("/data/journal")).unwrap();
+    let data = DataLayout::new("/data");
+    let journal = data.journal_dir(&journals[0].key).join(temp_name("x.wal"));
+    let cache = data.cache_dir(&journals[0].key).join(temp_name("pages.json"));
+    killed.fs.put(&journal, b"cut off");
+    killed.fs.put(&cache, b"cut off");
+
+    // While the ending run still holds the notebook, its files are left alone.
+    let lock = killed.fs.try_lock(&killed.lock_file).unwrap();
+    let held = core.open_notebook(&killed.dir).unwrap();
+    assert!(killed.fs.exists(&journal) && killed.fs.exists(&cache));
+    held.close().unwrap();
+    drop(lock);
+
+    let notebook = core.open_notebook(&killed.dir).unwrap();
+    assert!(!killed.fs.exists(&journal) && !killed.fs.exists(&cache));
     assert!(shows_the_stroke(&notebook, &killed));
 }

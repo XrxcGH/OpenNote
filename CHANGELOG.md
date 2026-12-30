@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
+- Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.
 
 ## 0.1.0-beta.15 - 2026-12-20
 
