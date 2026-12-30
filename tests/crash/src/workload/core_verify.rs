@@ -10,6 +10,7 @@ use opennote_core::format::CanonicalCodec;
 use opennote_core::id::{ClientId, PageId};
 use opennote_core::model::Page;
 use opennote_core::session::core::Core;
+use opennote_core::session::events::RecoveryOutcome;
 use opennote_core::session::notebook::NotebookHandle;
 use opennote_core::session::page::read_page_dir;
 use opennote_core::store::layout::NotebookLayout;
@@ -189,11 +190,25 @@ fn may_have_expired(deleted: u64, now: u64) -> bool {
 /// thread, they raced the close, and a second recovery purged what the first had closed too soon to purge.
 fn recover(data: &Path, manifest: &Manifest, iteration: u64) -> Result<(Core, NotebookHandle), String> {
     let core = start_core(data, Arc::new(script::clock_for(iteration)))?;
-    core.recover_pending(Some(&manifest.notebook))
+    let report = core
+        .recover_pending(Some(&manifest.notebook))
         .map_err(|e| format!("recover_pending: {e}"))?;
     let notebook = core
         .open_notebook(&manifest.notebook)
         .map_err(|e| format!("open_notebook: {e}"))?;
+    // The writer is dead, so nothing may keep recovery waiting. Without this check, a skipped recovery shows only
+    // as lost edits, which says nothing about why.
+    let tree = notebook.tree();
+    if tree.access.is_read_only() {
+        return Err(format!(
+            "recovery opened the notebook read-only: {:?}, notices {:?}",
+            tree.access, tree.notices
+        ));
+    }
+    let waits = |o: &RecoveryOutcome| matches!(o, RecoveryOutcome::Deferred { .. } | RecoveryOutcome::OwnerAlive);
+    if let Some((page, outcome)) = report.pages.iter().find(|(_, outcome)| waits(outcome)) {
+        return Err(format!("recovery of page {page} has to wait: {outcome:?}"));
+    }
     notebook
         .run_open_work()
         .map_err(|e| format!("the scan and Trash expiry after opening: {e}"))?;
