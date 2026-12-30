@@ -9,7 +9,7 @@ use std::time::Instant;
 use super::shared::{NotebookShared, TreeState};
 use super::undo::TreeUndo;
 use super::NotebookHandle;
-use crate::error::CoreError;
+use crate::error::{CoreError, FsError};
 use crate::id::{ClientId, NotebookId, PageId, SectionId};
 use crate::model::{ReadOnlyReason, Warning};
 use crate::session::backend::RecoverInput;
@@ -60,6 +60,9 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
     } else if held == Some(Held::Ending) && !held_here {
         notices.push(Warning::new("notebook.stillClosing", dir.display().to_string()));
         Some(ReadOnlyReason::StillClosing)
+    } else if held == Some(Held::Unlisted) {
+        notices.push(Warning::new("notebook.journalsUnread", dir.display().to_string()));
+        Some(ReadOnlyReason::PendingJournal)
     } else if lock.is_none() {
         notices.push(Warning::new("notebook.lockedElsewhere", dir.display().to_string()));
         Some(ReadOnlyReason::LockedElsewhere)
@@ -105,8 +108,17 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
         me: me.clone(),
     });
     if writable {
-        shared.recover_pages(deadline);
-        let _ = shared.tree().store.finish_pending();
+        if let Err(err) = shared.recover_pages(deadline) {
+            // Edits may wait in journals nobody could list. Editing the pages without them would lose them, so
+            // the notebook opens read-only, and the next open tries again.
+            let mut tree = shared.tree();
+            tree.store
+                .notices
+                .push(Warning::new("notebook.journalsUnread", err.to_string()));
+            tree.store.read_only = Some(ReadOnlyReason::PendingJournal);
+        } else {
+            let _ = shared.tree().store.finish_pending();
+        }
     }
     shared.schedule_open_work();
     Ok(NotebookHandle { inner: shared })
@@ -115,7 +127,8 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
 /// Takes a notebook's lock, waiting until `deadline` for a previous run of this profile that is ending (spec
 /// 20.3). Then it waits the same way for the tree journal's generations, which that run may let go of later,
 /// unless this core opened that tree journal already. Their locks are kept while the tree journal reads them. A
-/// generation still held at the deadline means no lock, as the ending run still holds the notebook.
+/// generation still held at the deadline means no lock, as the ending run still holds the notebook. So does a
+/// failed listing of the journals.
 #[allow(clippy::type_complexity)]
 fn take_locks(
     ctx: &CoreCtx,
@@ -133,10 +146,14 @@ fn take_locks(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .contains(key);
-    let tree = (!opened_here)
-        .then(|| ctx.backend.journals().ok())
-        .flatten()
-        .unwrap_or_default()
+    let journals = if opened_here {
+        Vec::new()
+    } else if let Ok(journals) = ctx.backend.journals() {
+        journals
+    } else {
+        return Ok((None, Some(Held::Unlisted), Vec::new()));
+    };
+    let tree = journals
         .into_iter()
         .find(|k| &k.key == key)
         .map(|k| k.tree)
@@ -195,14 +212,12 @@ fn tree_log(ctx: &CoreCtx, (key, meta): (&NotebookKey, JournalMeta), writable: b
 impl NotebookShared {
     /// Recovers every page of this notebook whose journal generations wait (spec 20.10), waiting until
     /// `deadline` for a generation that a previous run that is ending still holds (spec 20.3). Pages whose
-    /// recovery has to wait open read-only.
-    fn recover_pages(&self, deadline: Instant) {
-        let Ok(journals) = self.ctx.backend.journals() else {
-            return;
-        };
+    /// recovery has to wait open read-only. Fails when the journals can't be listed, so none was recovered.
+    fn recover_pages(&self, deadline: Instant) -> Result<(), FsError> {
+        let journals = self.ctx.backend.journals()?;
         let key = self.key();
         let Some(ours) = journals.into_iter().find(|k| k.key == key) else {
-            return;
+            return Ok(());
         };
         let layout = NotebookLayout::new(&self.root);
         for (page, generations) in &ours.pages {
@@ -233,6 +248,7 @@ impl NotebookShared {
             };
             self.recovered().push((*page, outcome));
         }
+        Ok(())
     }
 
     pub(crate) fn deferred(&self) -> std::sync::MutexGuard<'_, HashMap<PageId, ReadOnlyReason>> {
@@ -355,7 +371,7 @@ impl NotebookShared {
             }
             _ => {}
         }
-        self.recover_pages(Instant::now());
+        self.recover_pages(Instant::now())?;
         let mut tree = self.tree();
         if !self.pages().is_empty() {
             return Err(CoreError::Conflict("close the notebook's pages first".into()));
