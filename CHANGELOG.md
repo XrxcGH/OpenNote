@@ -18,7 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 
 ## 0.1.0-beta.15 - 2026-12-20
 

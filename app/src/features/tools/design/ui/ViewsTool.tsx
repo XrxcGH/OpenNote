@@ -219,7 +219,7 @@ export default function ViewsTool() {
         role="group"
         aria-label={say('kitDesign.views.gridLabel', { layer: y + 1 })}
         aria-describedby="views-grid-help"
-        style={{ gridTemplateColumns: `repeat(${size[0]}, var(--size-target-pointer))` }}
+        style={{ gridTemplateColumns: `repeat(${size[0]}, var(--target-size))` }}
       >
         {Array.from({ length: size[2] }, (_, row) =>
           Array.from({ length: size[0] }, (_, x) => {
