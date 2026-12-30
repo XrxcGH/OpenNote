@@ -340,3 +340,29 @@ fn a_copy_whose_journal_is_still_held_is_not_made_separate() {
     assert!(copy.make_separate().is_ok());
     assert!(shows_the_stroke(&copy, &killed));
 }
+
+/// A nightly kill test lost edits this way: the journals' listing failed once, and the notebook opened for editing
+/// with none of its journals recovered. The next edit would have been saved over the page without them.
+#[test]
+fn a_notebook_whose_journals_cannot_be_listed_opens_read_only_until_the_next_open_recovers_them() {
+    let killed = killed_with_a_journaled_stroke(MemFs::new(), "Biology", None);
+    let (journal, aside) = (Path::new("/data/journal"), Path::new("/data/journal-aside"));
+    killed.fs.rename_dir(journal, aside).unwrap();
+    // A file where the folder should be makes every listing fail.
+    killed.fs.put(journal, b"x");
+    let next = start(&killed.fs, &killed.clock, Duration::ZERO);
+    let notebook = next.open_notebook(&killed.dir).unwrap();
+    assert_eq!(
+        notebook.tree().access,
+        crate::model::Access::ReadOnly(ReadOnlyReason::PendingJournal)
+    );
+    let page = notebook.open_page(killed.page, client()).unwrap();
+    assert_eq!(page.read_only(), Some(ReadOnlyReason::PendingJournal));
+    page.close(&client()).unwrap();
+    notebook.close().unwrap();
+    killed.fs.remove_file(journal).unwrap();
+    killed.fs.rename_dir(aside, journal).unwrap();
+    let again = next.open_notebook(&killed.dir).unwrap();
+    assert!(!again.tree().access.is_read_only());
+    assert!(shows_the_stroke(&again, &killed));
+}

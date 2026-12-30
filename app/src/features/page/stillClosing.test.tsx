@@ -18,4 +18,9 @@ describe('the still-closing notice', () => {
     rerender(<StillClosingNotice readOnly={{ reason: 'lockedElsewhere', action: null }} />);
     expect(container.textContent).toBe('');
   });
+
+  it('says that changes wait when the journals could not be recovered', () => {
+    render(<StillClosingNotice readOnly={{ reason: 'pendingJournal', action: null }} />);
+    expect(screen.getByRole('status').textContent).toMatch(/read-only.*changes are kept/);
+  });
 });
