@@ -62,16 +62,21 @@ impl Setup {
 
     /// 0.4.0 downloads and stages 0.5.0.
     fn staged_updater(&self) -> Updater<MemoryFetch, FolderReplacer, FixedClock> {
+        self.staged_version("0.5.0")
+    }
+
+    /// 0.4.0 downloads and stages `version`.
+    fn staged_version(&self, version: &str) -> Updater<MemoryFetch, FolderReplacer, FixedClock> {
         let updater = self.updater("0.4.0");
-        let data = exe_bytes("0.5.0");
+        let data = exe_bytes(version);
         updater.fetch.serve(EXE_URL, data.clone());
         let offer = Offer {
-            version: Version::new(0, 5, 0),
+            version: Version::parse(version).expect("valid"),
             notes: String::new(),
             url: Url::parse(EXE_URL).expect("https"),
             size: data.len() as u64,
             sha256: sha256_of(&data[..]).expect("hashes"),
-            signature: sign(&self.signer, &data, &comment("0.5.0", "OpenNote_Windows64.exe")),
+            signature: sign(&self.signer, &data, &comment(version, "OpenNote_Windows64.exe")),
         };
         updater.download(&offer, &|_, _| {}).expect("stages");
         updater
@@ -108,6 +113,27 @@ fn apply_keeps_a_checked_previous_copy_and_swaps_in_the_update() {
     assert_eq!(state.previous.map(|p| p.version), Some("0.4.0".into()));
     assert_eq!(state.staged, None);
     assert!(!PathBuf::from(format!("{}.new", setup.exe().display())).exists());
+}
+
+/// A beta staged before the person chose Stable must not be installed when the app closes.
+#[test]
+fn a_staged_beta_is_not_installed_on_the_stable_channel() {
+    let setup = Setup::new();
+    let updater = setup.staged_version("0.5.0-beta.1");
+    assert!(matches!(updater.apply(Relaunch::NextLaunch), Err(UpdateError::Swap(_))));
+    assert_eq!(fs::read(setup.exe()).expect("reads"), exe_bytes("0.4.0"));
+    // At the next start or a channel change, the copy is deleted.
+    assert!(updater.staged(None).is_none());
+    assert_eq!(setup.state().staged, None);
+}
+
+#[test]
+fn a_staged_beta_stays_ready_on_the_beta_channel() {
+    let setup = Setup::new();
+    let mut updater = setup.staged_version("0.5.0-beta.1");
+    updater.config.channel = Channel::Beta;
+    assert!(updater.staged(None).is_some());
+    assert!(updater.apply(Relaunch::Now).is_ok());
 }
 
 #[test]

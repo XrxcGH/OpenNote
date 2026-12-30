@@ -9,6 +9,8 @@ use std::{
 };
 
 use opennote_updater::{
+    config::Channel,
+    policy,
     schedule::{random_jitter, Scheduler},
     time, CheckOutcome, FetchError, NetworkCost, Offer, UpdateError,
 };
@@ -279,6 +281,7 @@ fn settings_changed(service: &Service, scheduler: &mut Scheduler, started: bool,
     let switched = std::mem::replace(channel, settings.updates.channel) != settings.updates.channel;
     if switched {
         forget_backoff(service);
+        drop_other_channel(service, &settings);
     }
     if started && reschedule(scheduler, SystemTime::now(), manual, switched) {
         plan(service, scheduler);
@@ -302,6 +305,32 @@ fn settings_changed(service: &Service, scheduler: &mut Scheduler, started: bool,
         Some(offer) => download(service, offer),
         None => service.publish(),
     }
+}
+
+/// Takes back a beta that was offered or staged before the person left the Beta channel.
+fn drop_other_channel(service: &Service, settings: &Settings) {
+    let Some(updater) = service.updater() else {
+        return;
+    };
+    let was_ready = is_ready(service.shared().phase.as_ref());
+    // `staged` deletes a copy the new channel doesn't give out.
+    let gone = was_ready && updater.staged(skipped(settings).as_ref()).is_none();
+    let mut shared = service.shared();
+    let withdrawn = withdraw_offer(&mut shared.offer, updater.config().channel);
+    let showed_offer = matches!(
+        shared.phase,
+        Some(UpdaterPhase::Available { .. } | UpdaterPhase::Error { .. })
+    );
+    if gone || (withdrawn && showed_offer) {
+        shared.phase = Some(UpdaterPhase::UpToDate);
+    }
+}
+
+/// Clears an offer that `channel` doesn't give out. Returns whether it did.
+fn withdraw_offer(offer: &mut Option<Offer>, channel: Channel) -> bool {
+    offer
+        .take_if(|offer| !policy::on_channel(&offer.version, channel))
+        .is_some()
 }
 
 /// Drops the saved back-off, which belongs to the old channel, so a restart doesn't wait it out.
@@ -332,6 +361,28 @@ mod tests {
     use opennote_updater::schedule::FIRST_CHECK_DELAY;
 
     use super::*;
+
+    #[test]
+    fn leaving_the_beta_channel_withdraws_only_a_beta_offer() {
+        let offer = |version: &str| {
+            Some(Offer {
+                version: Version::parse(version).expect("valid"),
+                notes: String::new(),
+                url: opennote_updater::fetch::Url::parse("https://updates.test/app.exe").expect("https"),
+                size: 1,
+                sha256: String::new(),
+                signature: String::new(),
+            })
+        };
+        let mut beta = offer("0.5.0-beta.1");
+        assert!(!withdraw_offer(&mut beta, Channel::Beta));
+        assert!(beta.is_some());
+        assert!(withdraw_offer(&mut beta, Channel::Stable));
+        assert!(beta.is_none());
+        let mut stable = offer("0.5.0");
+        assert!(!withdraw_offer(&mut stable, Channel::Stable));
+        assert!(stable.is_some());
+    }
 
     #[test]
     fn a_new_channel_checks_soon_even_when_the_old_one_backed_off() {

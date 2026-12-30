@@ -419,7 +419,7 @@ pub fn verify_staged(
 ) -> Result<(Version, PathBuf), UpdateError> {
     let (version, path) = staged_path(config, record)
         .ok_or_else(|| UpdateError::Verify("the staged record is for another build".into()))?;
-    policy::check(&version, &config.current, skipped, blocked)
+    policy::check_staged(&version, config, skipped, blocked)
         .map_err(|refusal| UpdateError::Verify(format!("{version} may not be installed: {refusal:?}")))?;
     let expected = Expected {
         version: &version,

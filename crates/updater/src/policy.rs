@@ -4,6 +4,8 @@
 
 use semver::Version;
 
+use crate::config::{Channel, Config};
+
 /// Why a version isn't offered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -13,6 +15,8 @@ pub enum Refusal {
     Skipped,
     /// This version rolled back on this device before.
     Blocked,
+    /// A prerelease, and the person has left the Beta channel since it was downloaded.
+    OtherChannel,
 }
 
 /// Decides whether `candidate` may be offered to a copy running `current`.
@@ -33,9 +37,36 @@ pub fn check(
     }
 }
 
+/// Whether the channel gives out `candidate`: Stable never gives a prerelease.
+pub fn on_channel(candidate: &Version, channel: Channel) -> bool {
+    channel == Channel::Beta || candidate.pre.is_empty()
+}
+
+/// Decides whether a staged `candidate` may still be installed: [`check`], and the channel chosen now still gives
+/// it out.
+pub fn check_staged(
+    candidate: &Version,
+    config: &Config,
+    skipped: Option<&Version>,
+    blocked: &[Version],
+) -> Result<(), Refusal> {
+    if !on_channel(candidate, config.channel) {
+        return Err(Refusal::OtherChannel);
+    }
+    check(candidate, &config.current, skipped, blocked)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_beta_channel_gives_out_prereleases() {
+        assert!(on_channel(&v("0.5.0-beta.1"), Channel::Beta));
+        assert!(!on_channel(&v("0.5.0-beta.1"), Channel::Stable));
+        assert!(on_channel(&v("0.5.0"), Channel::Stable));
+        assert!(on_channel(&v("0.5.0"), Channel::Beta));
+    }
 
     fn v(text: &str) -> Version {
         Version::parse(text).expect("test versions are valid")
