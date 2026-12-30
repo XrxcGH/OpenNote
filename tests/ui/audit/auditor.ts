@@ -2,7 +2,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { cellName, slug } from './cells';
 import type { Cell } from './cells';
 import { measureLayout } from './measure';
@@ -24,17 +24,29 @@ export interface Finding {
   screenshot?: string;
 }
 
+const isCode = (request: Request) => ['script', 'stylesheet'].includes(request.resourceType());
+
 export class Auditor {
   readonly findings = new Map<string, Finding>();
   readonly surfaces: string[] = [];
+  private readonly loading = new Set<Request>();
 
   constructor(
     private readonly page: Page,
     private readonly cell: Cell,
-  ) {}
+  ) {
+    page.on('request', (request) => {
+      if (isCode(request)) this.loading.add(request);
+    });
+    page.on('requestfinished', (request) => this.loading.delete(request));
+    page.on('requestfailed', (request) => this.loading.delete(request));
+  }
 
-  /** Waits for fades and mounting to finish. */
+  /** Waits for lazy panels, fades, and mounting to finish. */
   async settle(): Promise<void> {
+    // Most lazy panels show nothing while their code loads, so only the requests tell that one is on its way.
+    await this.page.waitForTimeout(50);
+    for (let waited = 0; this.loading.size > 0 && waited < 5000; waited += 50) await this.page.waitForTimeout(50);
     await this.page.evaluate(async () => {
       const frame = () =>
         new Promise<void>((done) => {
