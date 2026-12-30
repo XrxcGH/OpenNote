@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::error::{CoreError, FsErrorKind};
+use crate::fail_point;
 use crate::id::{GroupId, Id, PageId, SectionId, TrashItemId};
 use crate::model::{Named, PageEntry, TrashItemFile, TrashKind, TrashOrigin, TrashReason};
 use crate::session::journal_thread::TreeOp;
@@ -34,14 +35,17 @@ impl NotebookStore {
                 contents: item.contents.clone(),
             });
             self.write_trash_item(&item)?;
+            fail_point!("trash.item.written");
             self.log.step_done(intent, 1);
             self.remove_from_tree(&item)?;
+            fail_point!("trash.entries.removed");
             self.log.step_done(intent, 2);
             items.push(item.id);
             intents.push(intent);
         }
         self.mark_pending();
         self.finish_pending()?;
+        fail_point!("trash.folder.moved");
         for intent in intents {
             self.log.done(intent);
         }
@@ -259,6 +263,7 @@ impl NotebookStore {
             Err(e) if e.kind == FsErrorKind::NotFound => {}
             Err(e) => return Err(e.into()),
         }
+        fail_point!("purge.renamed");
         self.log.step_done(intent, 1);
         if let Some(entry) = self.trash.remove(&item) {
             if let TrashOrigin::Pages { entries, .. } = &entry.file.origin {

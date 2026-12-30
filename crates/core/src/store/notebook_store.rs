@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::error::{CoreError, EditError};
+use crate::fail_point;
 use crate::id::{GroupId, Id, IntentId, PageId, SectionId, TrashItemId};
 use crate::limits::{Limits, Policy, Timings};
 use crate::model::{
@@ -317,6 +318,7 @@ impl NotebookStore {
         let id = IntentId::generate(self.env.clock.as_ref());
         let intent = TreeIntent { id, op, steps_done: 0 };
         let _ = self.log.begin(&intent);
+        fail_point!("tree.intent.flushed");
         id
     }
 }
