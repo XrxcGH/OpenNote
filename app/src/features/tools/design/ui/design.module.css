@@ -15,7 +15,7 @@
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--space-2);
     padding-block-end: var(--space-2);
     border-block-end: 1px solid var(--color-border-subtle);
   }
@@ -350,7 +350,7 @@
   .toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
 
   .toolOn,
