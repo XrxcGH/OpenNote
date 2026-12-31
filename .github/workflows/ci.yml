@@ -17,6 +17,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the push before it. Every other run has a group of its own, so runs
+# on main and the release workflow's checks are never canceled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     # Quality gate and TypeScript checks on both operating systems.
@@ -245,7 +251,7 @@ jobs:
     # bars, and dead space (tests/ui/audit). Findings must match tests/ui/audit/known.json, in both directions. CI runs the
     # three cells that between them hold every size, theme, and density; `npm run audit:layout` runs all 12.
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

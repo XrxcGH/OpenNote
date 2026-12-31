@@ -20,8 +20,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
+- In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
+- The controls in a table's formula bar have more space between them, so they are easier to hit by touch.
+- In the statistics kit, the Open a file button no longer crowds the data box.
+- Equations in the worked steps of the tool kits have a little more room below them.
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
+- Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.
 
 ## 0.1.0-beta.15 - 2026-12-20
 

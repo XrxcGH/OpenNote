@@ -2,7 +2,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { cellName, slug } from './cells';
 import type { Cell } from './cells';
 import { measureLayout } from './measure';
@@ -24,17 +24,41 @@ export interface Finding {
   screenshot?: string;
 }
 
+const isCode = (request: Request) => ['script', 'stylesheet'].includes(request.resourceType());
+
 export class Auditor {
   readonly findings = new Map<string, Finding>();
   readonly surfaces: string[] = [];
+  private readonly loading = new Set<Request>();
+  /** Code has arrived since the last wait for it, so a panel may be about to show. */
+  private arrived = false;
 
   constructor(
     private readonly page: Page,
     private readonly cell: Cell,
-  ) {}
+  ) {
+    page.on('request', (request) => {
+      if (isCode(request)) this.loading.add(request);
+    });
+    page.on('requestfinished', (request) => {
+      if (this.loading.delete(request)) this.arrived = true;
+    });
+    page.on('requestfailed', (request) => this.loading.delete(request));
+  }
 
-  /** Waits for fades and mounting to finish. */
+  /** Waits for lazy panels, fades, and mounting to finish. */
   async settle(): Promise<void> {
+    // Most lazy panels show nothing while their code loads, so only the requests tell that one is on its way.
+    await this.page.waitForTimeout(50);
+    for (let waited = 0; (this.loading.size > 0 || this.arrived) && waited < 5000;) {
+      // React can hold a lazy panel back for 300 ms after its code arrives, and the panel can then ask for more.
+      const wait = this.loading.size > 0 ? 50 : 350;
+      if (wait === 350) this.arrived = false;
+      await this.page.waitForTimeout(wait);
+      waited += wait;
+    }
+    // A request that never reports its end is waited for once, not before every measurement.
+    this.loading.clear();
     await this.page.evaluate(async () => {
       const frame = () =>
         new Promise<void>((done) => {
@@ -45,16 +69,23 @@ export class Auditor {
       await frame();
       await new Promise<void>((done) => setTimeout(done, 120));
       // A paused or very long animation never finishes, so each wait is capped; one command's leftover must not hang a cell.
-      const cap = new Promise<void>((done) => setTimeout(done, 1500));
-      const running = document
-        .getAnimations()
-        .filter(
-          (animation) =>
-            animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity,
-        )
-        .map((animation) => animation.finished.catch(() => undefined));
-      await Promise.race([Promise.all(running), cap]);
-      await frame();
+      let capped = false;
+      const cap = new Promise<void>((done) => setTimeout(done, 1500)).then(() => {
+        capped = true;
+      });
+      // One animation can start as another ends, so the page is still only when two looks in a row find none.
+      for (let quiet = 0; quiet < 2 && !capped;) {
+        const running = document
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity,
+          )
+          .map((animation) => animation.finished.catch(() => undefined));
+        quiet = running.length > 0 ? 0 : quiet + 1;
+        await Promise.race([Promise.all(running), cap]);
+        await frame();
+      }
     });
   }
 

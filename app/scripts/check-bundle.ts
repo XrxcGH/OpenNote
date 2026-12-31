@@ -19,6 +19,8 @@ export interface ManifestChunk {
   src?: string;
   isEntry?: boolean;
   isDynamicEntry?: boolean;
+  /** Whether the chunk belongs to a web worker's own bundle. */
+  isWorker?: boolean;
   imports?: string[];
   dynamicImports?: string[];
   css?: string[];
@@ -80,7 +82,8 @@ export function groups(manifest: Manifest, budget: Budget): Group[] {
       limitKb: budget.startup.cssKb,
     },
   ];
-  const lazyKeys = keys.filter((k) => manifest[k].isDynamicEntry);
+  // A worker's chunks load in the worker, not in the page, so the page's limits don't cover them.
+  const lazyKeys = keys.filter((k) => manifest[k].isDynamicEntry && !manifest[k].isWorker);
   const rules: AfterRule[] =
     budget.after === undefined ? [] : 'entry' in budget.after ? [budget.after] : [...budget.after];
   const firsts = rules.map((rule) => ({ rule, key: lazyKeys.find((k) => k.includes(rule.entry)) }));

@@ -42,7 +42,7 @@ impl<F: Fetch, R: Replacer, C: Clock> Updater<F, R, C> {
             .ok_or_else(|| UpdateError::Swap("no update is staged".into()))?;
         let (version, path) = stage::staged_path(&self.config, &record)
             .ok_or_else(|| UpdateError::Swap("the staged update is for another build".into()))?;
-        policy::check(&version, &self.config.current, None, &self.blocked_versions())
+        policy::check_staged(&version, &self.config, None, &self.blocked_versions())
             .map_err(|refusal| UpdateError::Swap(format!("{version} may not be installed: {refusal:?}")))?;
         let held = open_without_write_sharing(&path)?;
         let expected = Expected {

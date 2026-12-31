@@ -19,8 +19,6 @@ import type { CommentJson } from './records';
 import { setReviewPrefs } from './state';
 import { toastStore } from '../../state/toasts';
 
-vi.mock('../../ui/toast', () => ({ showToast: vi.fn() }));
-
 const C1 = '01m3sbcmt0000000000000c001';
 const AT = '2026-11-07T09:00:00.000Z';
 const NAME = 'Avery Quinn';

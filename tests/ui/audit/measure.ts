@@ -603,6 +603,7 @@ export async function measureLayout(options: MeasureOptions): Promise<RawFinding
       const r = el.getBoundingClientRect();
       return (
         r.height > 20 &&
+        !inClosedDetails(el) &&
         el.scrollHeight > el.clientHeight + 1 &&
         (s.overflowY === 'auto' || s.overflowY === 'scroll' || clips(s.overflowY))
       );
@@ -638,7 +639,7 @@ export async function measureLayout(options: MeasureOptions): Promise<RawFinding
     }
     // An empty box of 32 px or more, in a surface whose content is cut off or scrolls.
     const candidates = [...surface.querySelectorAll('*')].filter((el) => {
-      if (el.closest('svg')) return false;
+      if (el.closest('svg') || inClosedDetails(el)) return false;
       const r = el.getBoundingClientRect();
       if (r.width < 32 || r.height < 32 || !isBoxVisible(el, r)) return false;
       const s = style(el);

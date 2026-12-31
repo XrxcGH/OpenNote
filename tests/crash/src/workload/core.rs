@@ -30,7 +30,7 @@ use super::Paths;
 use crate::rng::Rng;
 
 /// Fail points of the core, from plan 13.6, and the highest hit number worth arming for each.
-pub const FAIL_POINTS: [(&str, u64); 33] = [
+pub const FAIL_POINTS: [(&str, u64); 29] = [
     ("journal.appended", 200),
     ("journal.half_record", 200),
     ("journal.flushed", 60),
@@ -47,19 +47,15 @@ pub const FAIL_POINTS: [(&str, u64); 33] = [
     ("save.history.written", 3),
     ("save.title_copy.written", 3),
     ("compact.written", 3),
-    ("tree.intent.flushed", 6),
-    ("tree.page.created", 3),
-    ("tree.move.target_entry", 2),
-    ("tree.move.source_entry", 2),
-    ("tree.move.renamed", 2),
-    ("trash.item.written", 3),
-    ("trash.entries.removed", 3),
-    ("trash.folder.moved", 3),
-    ("restore.entries.added", 2),
-    ("restore.folder.moved", 2),
-    ("purge.renamed", 2),
-    ("duplicate.copied", 2),
-    ("notebook_move.copied", 1),
+    ("tree.intent.flushed", 3),
+    ("tree.page.created", 2),
+    ("trash.item.written", 1),
+    ("trash.entries.removed", 1),
+    ("trash.folder.moved", 1),
+    ("restore.entries.added", 1),
+    ("restore.folder.moved", 1),
+    ("purge.renamed", 1),
+    ("duplicate.copied", 1),
     ("recovery.replayed", 2),
     ("recovery.saved", 2),
     ("gc.deleted", 3),

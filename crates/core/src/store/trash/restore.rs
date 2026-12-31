@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use crate::error::{CoreError, FsErrorKind};
+use crate::fail_point;
 use crate::id::{GroupId, Id, PageId, SectionId, TrashItemId};
 use crate::model::{Moving, PageEntry, TrashItemFile, TrashOrigin};
 use crate::session::journal_thread::TreeOp;
@@ -35,9 +36,11 @@ impl NotebookStore {
             }
             TrashOrigin::Group { groups, .. } => self.restore_groups(&file, groups, to)?,
         };
+        fail_point!("restore.entries.added");
         self.log.step_done(intent, 1);
         self.mark_pending();
         self.finish_pending()?;
+        fail_point!("restore.folder.moved");
         self.log.done(intent);
         Ok(restored)
     }
