@@ -146,7 +146,7 @@ export const storage = {
     protectTitle: 'Protect “{title}” with a password?',
     protectBody:
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
-      'The section is encrypted on this PC and in your notes folder. Its pages open only after you unlock it, and they stay out of search, recent pages, and backups in plain text. If you forget the password, nobody can open the section, not even OpenNote.',
+      'The section is encrypted on this PC and in your notes folder. Its pages open only after you unlock it, and they stay out of search, recent pages, and backups in plain text. If you forget the password, nobody can open the section, not even OpenNote. Protecting also deletes, for good, the readable copies of its pages (page.md and ink.svg), their page history with every named and kept version, and their recovery files on this PC.',
     password: 'Password',
     confirm: 'Type the password again',
     tooShort: 'Use at least 8 characters.',
@@ -156,6 +156,12 @@ export const storage = {
     protecting: 'Protecting the section…',
     protected: '“{title}” is protected.',
     protectFailed: "Couldn't protect “{title}”. It hasn't changed.",
+    protectWaiting:
+      // checks-disable-next-line length: one message kept whole
+      "Couldn't protect “{title}”. Changes to one of its pages still wait to be recovered. Restart OpenNote, then try again.",
+    leftReadable:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      '“{title}” still has {count, plural, one {# readable file or folder} other {# readable files or folders}}, perhaps because another program has one open. Close that program, then lock the section and unlock it again.',
     unlockTitle: 'Unlock “{title}”',
     unlockBody: 'Type the password of this section.',
     unlockAction: 'Unlock',
@@ -168,7 +174,10 @@ export const storage = {
     locked: '“{title}” is locked.',
     lockedAll: 'Protected sections are locked.',
     lockFailed: "Couldn't lock “{title}”. It stays unlocked, so that no change is lost.",
-    lockAllFailed: "Something went wrong while locking. A change that wasn't saved may be lost.",
+    lockAllFailed: 'Something went wrong while locking. Unlock the sections and check your latest edits.',
+    lockProblem:
+      // checks-disable-next-line length: one message kept whole
+      "OpenNote had a problem saving “{notebook}” when protected sections locked, so check your latest edits there. Changes that weren't saved come back when you unlock their section, only if OpenNote stayed open.",
     copiesTitle: 'Readable copies of “{title}” are in Trash',
     copiesBody:
       // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal

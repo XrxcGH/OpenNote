@@ -2712,11 +2712,13 @@ Recovery runs before a notebook's first page opens. At start-up, the writer reco
 5. Find the anchor: the latest generation whose base is the revision on disk, or the latest `SaveBegin` record for that revision. The anchor's sequence number is that generation's anchor, or that record's `throughSeq`.
 6. If the page loaded and an anchor exists, collect the `Txn` and `InkProgress` records after the anchor, from that generation and later ones. Drop duplicates by sequence number (they must be identical bytes), and stop at the first gap. Apply each transaction with its checks. Turn each `InkProgress` stroke that never got its final `addStrokes` into a normal stroke. Save the page normally, with a history version whose reason is `recovered`, then close it as section 20.9 describes.
 7. Otherwise, rebuild this device's version from the oldest readable generation's base snapshot and every record after it. Then:
+   - First, take the last saved revision in the journal: that of the latest `SaveBegin` or `Closed` record, or of the latest base. If the page on disk lists it among its ancestors, and no `Txn` or `InkProgress` record follows that save, another device built on this one's saved page. Rebuild nothing, leave the disk as it is, and close the journal as section 20.9 describes.
    - If the page on disk is this version or one of its ancestors, save the rebuilt page. Nothing is lost.
    - If the page on disk is a different version, keep both. Copy the disk version to `.conflicts/<its revision ID>.json`, save the rebuilt page, and show the conflict (section 14.1).
    - If the page on disk is damaged, move it to `.damaged/`, then save the rebuilt page.
    - If the page is missing, look for its folder by ID in other sections and in Trash, and recover it there. If it is nowhere, create it again where the journal says, and tell the person the page was restored from unsaved changes.
    - If the page is newer or unavailable, wait. The generations stay.
+   - If the page's section has `encryption` in its `section.json` and isn't unlocked, wait, in step 6 too. Recovery never writes a readable page into a protected section.
 8. Roll forward every tree intent without a `TreeDone` record. Then run the scan (section 18.3).
 
 ### 20.11 Replay rules and notices

@@ -15,7 +15,7 @@ use crate::session::autosave::{Dirty, Urgency};
 use crate::session::backend::VersionToWrite;
 use crate::session::events::CoreEvent;
 use crate::store::assets::{AssetSource, ImportCtx};
-use crate::store::layout::{NotebookLayout, CONFLICTS_DIR};
+use crate::store::layout::{NotebookLayout, CONFLICTS_DIR, INK_DIR};
 use crate::store::notebook_store::load_ink;
 use crate::store::PageFiles;
 use crate::wire::envelope::Envelope;
@@ -25,15 +25,24 @@ impl PageSession {
         self.state().dir.clone()
     }
 
-    /// Reads the strokes a page from elsewhere lists, from this page's folder.
-    fn with_ink(&self, dir: &Path, mut page: Page) -> Result<Page, CoreError> {
+    /// Reads the strokes a page from elsewhere lists, from this page's folder. Also returns why some are left out,
+    /// when ink is damaged or hasn't arrived.
+    fn with_ink(&self, dir: &Path, mut page: Page) -> Result<(Page, Option<ReadOnlyReason>), CoreError> {
         let files = PageFiles {
             fs: self.ctx.fs.as_ref(),
             codec: self.ctx.codec.as_ref(),
             dir,
         };
-        load_ink(&files, &mut page, &self.ctx.limits)?;
-        Ok(page)
+        let (damaged, missing) = load_ink(&files, &mut page, &self.ctx.limits)?;
+        let ink = dir.join(INK_DIR);
+        let left_out = if damaged.is_empty() {
+            let waiting = missing.iter().any(|path| path.starts_with(&ink));
+            waiting.then_some(ReadOnlyReason::WaitingForSync)
+        } else {
+            let strokes = u32::try_from(damaged.len()).unwrap_or(u32::MAX);
+            Some(ReadOnlyReason::DamagedInk { strokes })
+        };
+        Ok((page, left_out))
     }
 
     /// The page's saved versions, newest first.
@@ -78,7 +87,7 @@ impl PageSession {
     pub(crate) fn open_version(&self, rev: RevisionId) -> Result<Envelope, CoreError> {
         let dir = self.dir();
         let read = self.ctx.backend.open_version(&dir, rev)?;
-        let page = self.with_ink(&dir, read.page)?;
+        let (page, _) = self.with_ink(&dir, read.page)?;
         let json = self.ctx.codec.write_page(&page);
         detached_envelope(self.ctx.codec.as_ref(), &page, &json, None)
     }
@@ -87,7 +96,7 @@ impl PageSession {
     pub(crate) fn restore_version(&self, rev: RevisionId, as_copy: bool) -> Result<RestoreResult, CoreError> {
         let dir = self.dir();
         let read = self.ctx.backend.open_version(&dir, rev)?;
-        let version = self.with_ink(&dir, read.page)?;
+        let (version, _) = self.with_ink(&dir, read.page)?;
         if as_copy {
             let notebook = self
                 .notebook
@@ -114,7 +123,7 @@ impl PageSession {
     ) -> Result<TxnAck, EditError> {
         let dir = self.dir();
         let read = self.ctx.backend.open_version(&dir, rev).map_err(version_error)?;
-        let old = self.with_ink(&dir, read.page).map_err(version_error)?;
+        let (old, _) = self.with_ink(&dir, read.page).map_err(version_error)?;
         let ack = {
             let mut st = self.state();
             self.check_request(&st, client, client_seq)?;
@@ -234,13 +243,17 @@ impl PageSession {
         Ok(found)
     }
 
-    pub(crate) fn conflict_page(&self, rev: RevisionId) -> Result<(PathBuf, Vec<u8>, Page), CoreError> {
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn conflict_page(
+        &self,
+        rev: RevisionId,
+    ) -> Result<(PathBuf, Vec<u8>, Page, Option<ReadOnlyReason>), CoreError> {
         let dir = self.dir();
         let path = NotebookLayout::conflict_path(&dir, rev);
         let bytes = self.ctx.fs.read(&path, self.ctx.limits.page_json_bytes)?;
         let read = self.ctx.codec.read_page(&bytes, &self.ctx.limits)?;
-        let page = self.with_ink(&dir, read.page)?;
-        Ok((path, bytes, page))
+        let (page, left_out) = self.with_ink(&dir, read.page)?;
+        Ok((path, bytes, page, left_out))
     }
 
     /// The page as it is now, as plain text.
@@ -250,14 +263,18 @@ impl PageSession {
 
     /// The other version of a conflict, read-only.
     pub(crate) fn open_conflict(&self, rev: RevisionId) -> Result<Envelope, CoreError> {
-        let (_, bytes, page) = self.conflict_page(rev)?;
+        let (_, bytes, page, _) = self.conflict_page(rev)?;
         detached_envelope(self.ctx.codec.as_ref(), &page, &bytes, None)
     }
 
     /// Resolves a conflict: the version not kept goes into history with the reason `conflict`, and the
     /// conflict file is deleted (spec 14.1).
     pub(crate) fn resolve_conflict(&self, rev: RevisionId, choice: ConflictChoice) -> Result<RevisionInfo, CoreError> {
-        let (path, bytes, theirs) = self.conflict_page(rev)?;
+        let (path, bytes, theirs, left_out) = self.conflict_page(rev)?;
+        // Every choice deletes the conflict file, the only list of the strokes that couldn't be read.
+        if let Some(reason) = left_out {
+            return Err(CoreError::ReadOnly(reason));
+        }
         let dir = self.dir();
         let info = match choice {
             ConflictChoice::KeepMine => {

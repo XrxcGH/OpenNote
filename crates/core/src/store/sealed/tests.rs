@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::*;
+use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule};
 use crate::testing::mem_fs::MemFs;
 use serde_json::json;
 
@@ -368,4 +369,82 @@ fn a_manifest_on_disk_that_cannot_be_read_stops_the_write() {
         mem.get(&manifest).unwrap(),
         b"half a file from a sync tool, long enough to look sealed"
     );
+}
+
+#[test]
+fn a_page_journal_left_at_a_lock_comes_back_at_the_unlock_and_never_reaches_the_disk() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    let journal = p("/data/journal/K").join(format!("{page}-0000000000000001.wal"));
+    fs.open_append(&journal, true).unwrap().append(SECRET_TEXT).unwrap();
+
+    fs.lock(&dir);
+    assert!(fs.read(&journal, 1 << 20).is_err(), "not readable while locked");
+    assert_no_plain(&mem, &[SECRET_TEXT]);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(fs.read(&journal, 1 << 20).unwrap(), SECRET_TEXT);
+    assert_no_plain(&mem, &[SECRET_TEXT]);
+}
+
+#[test]
+fn protecting_seals_loose_files_and_damaged_copies() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let loose = dir.join("scan.pdf");
+    let damaged = dir.join(&page).join(".damaged").join("page.json");
+    mem.put(&loose, b"loose secret file");
+    mem.mkdir_all(&dir.join(&page).join(".damaged"));
+    mem.put(&damaged, b"damaged secret page");
+    let fs = sealed_on(&mem);
+    assert!(fs.protect(&dir, "S1", pw()).unwrap().is_empty());
+    assert_no_plain(&mem, &[b"loose secret", b"damaged secret"]);
+    assert_eq!(fs.read(&loose, 1 << 20).unwrap(), b"loose secret file");
+    assert_eq!(fs.read(&damaged, 1 << 20).unwrap(), b"damaged secret page");
+}
+
+/// The plain section of [`plain_section`] on a file system that can fail.
+fn faulty_section(page: &str) -> (FaultFs, PathBuf, SealedFs) {
+    let mem = MemFs::new();
+    let dir = plain_section(&mem, page);
+    let faults = FaultFs::new(DurabilityModel::Ntfs);
+    faults.mkdir_all(&dir.join(page).join("assets"));
+    faults.mkdir_all(&dir.join(page).join(".history"));
+    for file in mem.files() {
+        faults.put(&file, &mem.get(&file).unwrap());
+    }
+    let fs = SealedFs::new(Arc::new(faults.clone()), p("/data/journal"));
+    (faults, dir, fs)
+}
+
+#[test]
+fn protecting_names_the_readable_files_it_could_not_remove() {
+    let page = page_id();
+    let (faults, dir, fs) = faulty_section(&page);
+    let photo = dir.join(&page).join("assets").join("photo.png");
+    faults.hold_open(&photo, false, 10_000);
+    let left = fs.protect(&dir, "S1", pw()).unwrap();
+    assert!(!left.is_empty());
+    assert!(faults.exists(&photo));
+    assert!(!faults.exists(&dir.join(&page).join("page.md")), "the rest is removed");
+}
+
+#[test]
+fn removing_protection_that_fails_leaves_no_readable_file_it_wrote() {
+    let page = page_id();
+    let (faults, dir, fs) = faulty_section(&page);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    faults.inject(FaultRule {
+        pattern: "S1/section.json".into(),
+        kind: FsErrorKind::DiskFull,
+        times: Some(1),
+    });
+    assert!(fs.unprotect(&dir).is_err());
+    assert!(!faults.exists(&dir.join(&page).join("page.json")));
+    assert!(!faults.exists(&dir.join(&page).join("assets").join("photo.png")));
+    fs.unprotect(&dir).unwrap();
+    assert_eq!(faults.get(&dir.join(&page).join("page.json")).unwrap(), SECRET_TEXT);
 }

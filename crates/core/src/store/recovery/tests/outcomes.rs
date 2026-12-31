@@ -441,3 +441,47 @@ fn a_generation_with_a_damaged_header_moves_to_recovery() {
     assert!(fs.exists(&Path::new("/data/recovery").join(path.file_name().unwrap())));
     assert_eq!(step_of(&oracle, &on_disk(&fs, &codec, &page_dir()), 0), Some(1));
 }
+
+#[test]
+fn a_newer_version_made_from_the_last_save_stays() {
+    let mut sim = Sim::new(fast());
+    sim.retitle("One");
+    sim.save();
+    sim.flush();
+    let (fs, codec, _) = sim.crash(MemCrash::App);
+    // Another device's version, made from that save, syncs in before the next start.
+    let later = clock();
+    later.advance(Duration::from_secs(60));
+    let other = store(&fs, &codec, later);
+    let loaded = other.load(&page_dir()).unwrap();
+    let mut theirs = loaded.page.clone();
+    theirs.title = "Theirs".into();
+    let request = SaveRequest {
+        page: &theirs,
+        pending: &[],
+        through_seq: 0,
+        base_stamp: Some(loaded.stamp),
+        journal: None,
+        compaction: CompactionPlan::None,
+    };
+    other.save(&page_dir(), request).unwrap();
+
+    assert_eq!(recover(&fs, &codec, Some(page_dir())), RecoveryOutcome::Nothing);
+    assert_eq!(on_disk(&fs, &codec, &page_dir()).title, "Theirs");
+}
+
+#[test]
+fn recovery_writes_nothing_into_a_locked_protected_section() {
+    let mut sim = Sim::new(fast());
+    sim.retitle("One");
+    sim.flush();
+    let (fs, codec, _) = sim.crash(MemCrash::App);
+    // The section arrived protected: it shows no pages, so the page isn't found.
+    fs.remove_dir_all(&page_dir()).unwrap();
+    let section_json = page_dir().parent().unwrap().join("section.json");
+    fs.put(&section_json, br#"{"encryption":{}}"#);
+
+    assert!(matches!(recover(&fs, &codec, None), RecoveryOutcome::Deferred { .. }));
+    assert!(fs.metadata(&NotebookLayout::page_json(&page_dir())).is_err());
+    assert!(journal_files(&fs) > 0, "the changes wait for the unlock");
+}

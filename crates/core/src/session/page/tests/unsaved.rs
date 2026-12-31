@@ -106,6 +106,40 @@ fn another_version_is_not_replaced_until_its_copy_is_kept() {
 }
 
 #[test]
+fn a_conflict_copy_whose_ink_has_not_arrived_is_not_resolved() {
+    let s = setup();
+    let c = client("main-1");
+    let handle = s.notebook.open_page(s.page, c.clone()).unwrap();
+    let dir = s.notebook.inner.tree().store.page_dir(s.page).unwrap();
+    let mut theirs = on_disk(&s);
+    theirs.revision.id = crate::id::RevisionId(crate::id::Id::from_parts(1_700_000_000_000, 78));
+    let copy = NotebookLayout::conflict_path(&dir, theirs.revision.id);
+    s.kit.fs.inner.mkdir_all(&dir.join(crate::store::layout::CONFLICTS_DIR));
+    s.kit
+        .fs
+        .replace_durable(&copy, &s.kit.codec.write_page(&theirs))
+        .unwrap();
+    for file in s.kit.fs.inner.files() {
+        if file.starts_with(dir.join(crate::store::layout::INK_DIR)) {
+            s.kit.fs.remove_file(&file).unwrap();
+        }
+    }
+
+    for choice in [
+        ConflictChoice::KeepMine,
+        ConflictChoice::KeepBoth,
+        ConflictChoice::KeepTheirs,
+    ] {
+        let refused = handle.resolve_conflict(theirs.revision.id, choice);
+        assert!(matches!(
+            refused,
+            Err(CoreError::ReadOnly(ReadOnlyReason::WaitingForSync))
+        ));
+    }
+    assert_eq!(handle.conflicts().unwrap().len(), 1);
+}
+
+#[test]
 fn keep_theirs_replaces_nothing_when_history_cannot_be_written() {
     let s = setup();
     let c = client("main-1");

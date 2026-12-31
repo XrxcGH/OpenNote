@@ -369,7 +369,13 @@ fn a_section_whose_page_cannot_save_is_not_locked_by_hand_and_holds_back_no_othe
     assert_eq!(core.section_protection(&root, section).unwrap(), Protection::Unlocked);
     assert!(handle.has_unsaved());
 
-    assert!(core.lock_all_sections().is_err());
+    let mut failed = Vec::new();
+    assert!(core.lock_all_sections(&mut failed).is_err());
+    assert_eq!(
+        failed,
+        vec![root.clone()],
+        "the person is told which notebook had a problem"
+    );
     let (other, other_section, _) = made[1].clone();
     assert_eq!(
         core.section_protection(&other, other_section).unwrap(),
@@ -393,4 +399,15 @@ fn protecting_lists_the_trash_items_that_still_hold_the_sections_pages() {
     f.core.protect_section(&f.root, f.section, pw()).unwrap();
     let found = f.core.section_trash_copies(&f.root, f.section).unwrap();
     assert_eq!(found, vec![(f.root.clone(), items[0])]);
+}
+
+#[test]
+fn protecting_removes_the_recovery_files_of_the_sections_pages() {
+    let f = fixture();
+    let recovery = f.dir.path().join("data").join("recovery");
+    std::fs::create_dir_all(&recovery).unwrap();
+    let file = recovery.join(format!("{}-20260101T000000Z.json", f.page));
+    std::fs::write(&file, SECRET).unwrap();
+    assert!(f.core.protect_section(&f.root, f.section, pw()).unwrap().is_empty());
+    assert!(!file.exists());
 }

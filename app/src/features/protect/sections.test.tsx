@@ -4,7 +4,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { resetFakeShell, setFakeShell } from '../../platform/shellqol';
+import { emitFakeShellEvent, resetFakeShell, setFakeShell } from '../../platform/shellqol';
 import type { NodeId, NodeSummary } from '../../services/notes';
 import { sessionStore } from '../../state/session';
 import { pressChord, renderApp } from '../../test';
@@ -94,6 +94,35 @@ describe('protected sections', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
     expect(await done).toBe(true);
     expect(calls.find(([name]) => name === 'protect.protect')?.[1]).toEqual({ id: SECTION, password: 'correct horse' });
+  });
+
+  it('says what protecting deletes, and not that a section is protected while a readable file is left', async () => {
+    await renderApp();
+    shell((name) => (name === 'protect.protect' ? { ok: true, left: 2 } : ok(name)));
+    const done = protectSection(node({}));
+    const dialog = await screen.findByRole('dialog', { name: 'Protect “Diary” with a password?' });
+    expect(within(dialog).getByText(/page history with every named and kept version/)).toBeTruthy();
+    const [first, second] = within(dialog).getAllByLabelText(/password/i);
+    await userEvent.type(first, 'correct horse');
+    await userEvent.type(second, 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
+    expect(await done).toBe(true);
+    expect(await screen.findByText(/“Diary” still has 2 readable files or folders/)).toBeTruthy();
+    expect(screen.queryByText('“Diary” is protected.')).toBeNull();
+  });
+
+  it('says at the next unlock which notebook had a problem when the sections locked', async () => {
+    await renderApp();
+    startSectionLocks();
+    const section = seed('locked');
+    shell();
+    emitFakeShellEvent({ kind: 'sectionsLocked', reason: 'slept', unsaved: ['Biology'] });
+    const done = unlockSection(section);
+    const dialog = await screen.findByRole('dialog', { name: 'Unlock “Diary”' });
+    await userEvent.type(within(dialog).getByLabelText('Password'), 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+    expect(await done).toBe(true);
+    expect(await screen.findByText(/a problem saving “Biology”/)).toBeTruthy();
   });
 
   it('says that Trash holds copies of a newly protected section, and deletes them only when asked', async () => {

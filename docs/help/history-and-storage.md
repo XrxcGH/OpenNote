@@ -67,9 +67,11 @@ The lock only stops edits in OpenNote. It isn't tamper-proof: anyone with access
 
 A protected section is encrypted in your notes folder. Its pages open only after you unlock it, with its password or with Windows Hello. To protect one, right-click the section and choose Protect with password. Pick a password of at least 8 characters. If you forget it, nobody can open the section, not even OpenNote.
 
-A locked section shows a closed lock and its title, but none of its pages. Choose it and select Unlock section. You can also turn on Unlock with Windows Hello for a section while it is unlocked. Pages of a protected section stay out of search, recent pages, readable copies (`page.md`), and page history. Their lines don't become flashcards or Upcoming items either.
+A locked section shows a closed lock and its title, but none of its pages. Choose it and select Unlock section. You can also turn on Unlock with Windows Hello for a section while it is unlocked. Pages of a protected section stay out of search, recent pages, readable copies (`page.md`), and page history. Protecting a section deletes its pages' history, named and kept versions included, and their recovery files on this PC. Other files you put in the section's folder are encrypted with it. If another program holds a file open, OpenNote says that it is still readable and tries again when you next unlock the section. Lines of protected pages don't become flashcards or Upcoming items either.
 
 Trash may still hold readable copies of the pages, such as pages you deleted before, or the originals of a section you moved from another notebook. After you protect a section, OpenNote says how many items in Trash hold them and offers to delete them for good. If you keep them, they stay readable for up to 30 days.
+
+If a page can't be saved when Windows locks or the PC sleeps, the section still locks. At the next unlock, OpenNote names the notebook and brings the unsaved changes back, if OpenNote stayed open in the meantime.
 
 Protected sections lock again on their own:
 

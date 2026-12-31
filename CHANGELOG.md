@@ -36,6 +36,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
 - Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.
+- Recovery no longer saves an old page over a newer one that another device made from it. The newer page stays, without a conflict copy.
+- Protecting a section deletes the recovery files of its pages on this PC, and it is refused while changes to one of them still wait to be recovered. Recovery no longer writes readable pages into a protected section that isn't unlocked.
+- Protecting a section keeps files you put in its folder, and damaged copies of pages, encrypted. Before, it deleted them. If a readable file can't be removed, OpenNote says so.
+- The protection dialog says that page history, named and kept versions included, is deleted.
+- Removing protection that fails part way no longer leaves readable files behind.
+- When a protected section's page can't be saved as Windows locks or the PC sleeps, its changes come back when you unlock the section, if OpenNote stayed open. OpenNote also says which notebook had the problem.
+- "Keep both" and "Keep the other version" no longer lose handwriting that hasn't arrived from sync yet. OpenNote says so and keeps both versions.
 
 ## 0.1.0-beta.15 - 2026-12-20
 

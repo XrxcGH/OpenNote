@@ -20,6 +20,9 @@ pub enum ProtectError {
     /// The section isn't protected.
     #[error("the section isn't protected")]
     NotProtected,
+    /// Changes to one of the section's pages still wait to be recovered.
+    #[error("changes to a page of the section still wait to be recovered")]
+    Waiting,
     /// The section must be unlocked first.
     #[error("the section is locked")]
     Locked,

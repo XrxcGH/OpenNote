@@ -265,17 +265,21 @@ export async function sectionStatus(section: NodeSummary): Promise<SectionStatus
 export async function protectSection(section: NodeSummary): Promise<boolean> {
   const title = titleOf(section);
   const done = await askPassword('protect', title, false, async ({ password }) => {
+    let left = 0;
     try {
-      await shellCall('protect.protect', { id: section.id, password });
+      const answer = await shellCall<{ left?: number } | null>('protect.protect', { id: section.id, password });
+      left = answer?.left ?? 0;
     } catch (error) {
-      return codeOf(error) === 'tooShort'
-        ? t('storage.sections.tooShort')
-        : t('storage.sections.protectFailed', { title });
+      const code = codeOf(error);
+      if (code === 'waiting') return t('storage.sections.protectWaiting', { title });
+      return code === 'tooShort' ? t('storage.sections.tooShort') : t('storage.sections.protectFailed', { title });
     }
     const pages = pagesUnder(section.id);
     await refresh(section);
     await forgetPageCopies([...pages, ...pagesUnder(section.id)]);
-    announce(t('storage.sections.protected', { title }));
+    // Not said to be protected while a readable file is left.
+    if (left > 0) showToast({ message: t('storage.sections.leftReadable', { title, count: left }), tone: 'danger' });
+    else announce(t('storage.sections.protected', { title }));
     return null;
   });
   if (done) await offerTrashPurge(section);
@@ -313,6 +317,16 @@ async function offerTrashPurge(section: NodeSummary): Promise<void> {
   }
 }
 
+/** The notebooks that had a problem when Windows locked or slept, to say so at the next unlock. */
+const lockProblems = new Set<string>();
+
+function tellLockProblems(): void {
+  for (const notebook of lockProblems) {
+    showToast({ message: t('storage.sections.lockProblem', { notebook }), tone: 'danger' });
+  }
+  lockProblems.clear();
+}
+
 /** Unlocks a locked section with its password, or with Windows Hello when it is set up. */
 export async function unlockSection(section: NodeSummary): Promise<boolean> {
   const title = titleOf(section);
@@ -332,6 +346,7 @@ export async function unlockSection(section: NodeSummary): Promise<boolean> {
     await refresh(section);
     touch();
     announce(t('storage.sections.unlocked', { title }));
+    tellLockProblems();
     return null;
   });
 }
@@ -508,6 +523,7 @@ export function startSectionLocks(): void {
   treeStore.subscribe(pruneRecents);
   shellHost().listen((event) => {
     if (event.kind !== 'sectionsLocked') return;
+    if (Array.isArray(event.unsaved)) event.unsaved.forEach((name) => lockProblems.add(String(name)));
     const open = unlockedSections();
     void Promise.all(open.map((node) => refresh(node))).then(() =>
       announce(event.reason === 'slept' ? t('storage.sections.lockedSlept') : t('storage.sections.lockedWindows')),
