@@ -4,6 +4,8 @@
 // loads on first use (and on idle), so the start-up and page chunks stay small. Copy runs synchronously too.
 import { commandContext } from '../../../commands/registry';
 import type { ClipboardClient } from '../../../platform/types';
+import { t } from '../../../strings/t';
+import { showToast } from '../../../ui';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { fileBlockRenderer } from '../blocks/fileBlock';
 import { imageBlockRenderer } from '../blocks/imageBlock';
@@ -116,9 +118,20 @@ export function attachPageMedia(mounted: MountedPage, container: HTMLElement, sh
       return;
     }
     const blocks = pageSelection.get().blocks;
+    const removes = cut && !mounted.page.readOnly;
+    // Only text and images can be pasted back, so cutting anything else would destroy it.
+    const stays = blocks.some((id) => {
+      const block = mounted.layer.block(id);
+      return block !== null && (!!block.lock || (block.type !== 'text' && block.type !== 'image'));
+    });
+    if (removes && stays) {
+      event.preventDefault();
+      showToast({ message: t('page.object.cutRefused') });
+      return;
+    }
     if (blocks.length === 0 || !writeBlocks(mounted, blocks, event.clipboardData)) return;
     event.preventDefault();
-    if (cut && !mounted.page.readOnly) {
+    if (removes) {
       blocks.forEach((id) => mounted.layer.remove(id));
       selectOnPage({ blocks: [], strokes: [] });
       void mounted.sync.send({ edits: [{ edit: 'deleteBlocks', blocks: [...blocks] }] }).catch(() => undefined);

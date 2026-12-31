@@ -24,19 +24,22 @@ async function openCellInStudio(block: string, current?: StudioCell): Promise<bo
   const [{ shownLayer }, { shownQueue }] = await Promise.all([import('../mount'), import('../sync/shown')]);
   const layer = shownLayer.get();
   const queue = shownQueue.get();
-  const cell = layer?.block(block);
-  if (!layer || !queue || !cell || cell.type !== PANEL_TYPES.codeCell) return false;
+  const found = layer?.block(block);
+  if (!layer || !queue || !found || found.type !== PANEL_TYPES.codeCell) return false;
   const ok = await confirm({
     title: t('codeCells.studioConfirm.title'),
     body: t('codeCells.studioConfirm.body'),
     confirmLabel: t('codeCells.studioConfirm.confirm'),
   });
   if (!ok || layer.block(block)?.type !== PANEL_TYPES.codeCell) return false;
-  const [{ loadCodeProjects }, cells, { newId }] = await Promise.all([
+  const [{ loadCodeProjects }, cells, { newId }, { liveBlock }] = await Promise.all([
     import('../../codestudio'),
     import('../../codecells'),
     import('../../../editor/ids'),
+    import('../blocks/textBlock'),
   ]);
+  // The layer's copy of the cell lacks what was typed in it.
+  const cell = liveBlock(layer, found);
   const { projectFallback, starterProject, setStudioTarget } = await loadCodeProjects();
   const chosen = current?.language ?? cell.data.language;
   const language = cells.isLanguage(chosen) ? chosen : 'python';

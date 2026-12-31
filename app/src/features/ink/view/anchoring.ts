@@ -260,7 +260,9 @@ export function anchorStrokes(
   }
   if (!place) return null;
   const now = Date.now();
-  if (join && recent && recent.holder === place.block && now - recent.at < JOIN_MS) {
+  // An undo can have taken the last anchored block away: ink sent to it would be refused and lost.
+  const kept = recent && host.layer.get()?.block(recent.block);
+  if (join && recent && kept && recent.holder === place.block && now - recent.at < JOIN_MS) {
     const near =
       box.minX < recent.box.maxX + JOIN_NEAR &&
       box.maxX > recent.box.minX - JOIN_NEAR &&

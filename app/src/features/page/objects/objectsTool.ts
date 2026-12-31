@@ -268,7 +268,7 @@ class ObjectsTool implements PointerToolDef {
       if (!element) continue;
       element.style.transform = '';
       element.removeAttribute('data-dragging');
-      this.parts.layer.view(block.id)?.update(block);
+      this.parts.layer.view(block.id)?.update(this.parts.layer.block(block.id) ?? block);
     }
   }
 

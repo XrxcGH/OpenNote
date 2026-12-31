@@ -125,6 +125,8 @@ class TableView implements InnerView {
   private readonly toolbarHost: HTMLElement;
   private readonly pool: Partial<StaticPool> & BlockRenderContext['pool'];
   private data: TableData;
+  /** The data the page last handed over. A move or a lock hands the same again, which lacks what was typed since. */
+  private given: BlockJson['data'];
   private editor: Editor | null = null;
   private sync: TableSyncHandle | null = null;
   private toolbar: Root | null = null;
@@ -144,6 +146,7 @@ class TableView implements InnerView {
     private readonly ctx: BlockRenderContext,
   ) {
     this.data = normalizeTableData(current.data);
+    this.given = current.data;
     this.pool = ctx.pool as Partial<StaticPool> & BlockRenderContext['pool'];
     element.classList.add(styles.block, tableStyles.wrapper);
     placeBlock(element, current);
@@ -669,9 +672,12 @@ class TableView implements InnerView {
   }
 
   update(next: BlockJson): void {
-    this.current = next;
+    const same = next.data === this.given;
+    this.given = next.data;
+    this.current = same ? { ...next, data: this.current.data } : next;
     placeBlock(this.element, next);
-    for (const extra of this.extras) extra.update(next);
+    for (const extra of this.extras) extra.update(this.current);
+    if (same) return;
     const incoming = normalizeTableData(next.data);
     if (sameTableData(incoming, this.latest()) && JSON.stringify(this.spansFor(incoming)) === this.spanKey) return;
     const caret = this.editor ? this.caretCell() : null;

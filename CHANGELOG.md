@@ -44,6 +44,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
 - Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.
+- Moving, resizing, or locking a mind map, code cell, table, or text box no longer brings back what it showed before your last changes.
+- Replace in all notebooks no longer erases what you typed in a table on the open page.
+- Ink drawn on typed text right after an Undo no longer disappears.
+- Cut no longer deletes tables, recordings, other blocks that can't be pasted back, or locked blocks. A text box you haven't clicked keeps its formatting when you copy or cut it.
+- Editing an imported flashcard no longer deletes its pictures.
 
 ## 0.1.0-beta.15 - 2026-12-20
 

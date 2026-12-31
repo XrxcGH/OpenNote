@@ -1,7 +1,10 @@
 // T2-10: ink anchored to a word moves by the full distance its word moves when lines are added above it.
 import { afterEach, describe, expect, it } from 'vitest';
 import { followDelta, offsetFrom, quoteAt } from '../anchor';
-import { placeNow } from './anchoring';
+import type { InkStroke } from '../model/types';
+import { anchorStrokes, placeNow } from './anchoring';
+import type { InkHost } from './host';
+import type { InkSurface } from './surface';
 
 const holders: HTMLElement[] = [];
 afterEach(() => holders.splice(0).forEach((h) => h.remove()));
@@ -35,5 +38,34 @@ describe('anchored ink follows its word', () => {
     expect(after.y - before.y).toBe(56);
     const delta = followDelta(after, offset, ink);
     expect(delta).toEqual({ x: 0, y: 56 });
+  });
+});
+
+describe('ink drawn after an undo', () => {
+  it('makes a new anchored block when the last one is gone', () => {
+    const root = page(['Some typed words to draw on']);
+    root.dataset.blockId = 'typed';
+    const held = new Map<string, unknown>();
+    const layer = { upsert: (b: { id: string }) => held.set(b.id, b), block: (id: string) => held.get(id) ?? null };
+    const host = {
+      viewport: { get: () => ({ viewport: root, toWorld: (x: number, y: number) => ({ x, y }) }) },
+      layer: { get: () => layer },
+    } as unknown as InkHost;
+    const surface = {
+      cameraNow: () => ({ viewport: { x: 0, y: 0 }, zoom: 1, scrollX: 0, scrollY: 0 }),
+    } as unknown as InkSurface;
+    const points = [
+      { x: 20, y: 10 },
+      { x: 60, y: 14 },
+    ];
+    const stroke = { id: 's', block: '', tool: 'pen', width: 2, startTime: 0, points } as unknown as InkStroke;
+    const first = anchorStrokes(host, surface, [stroke])!;
+    // A stroke right after joins the same block.
+    expect(anchorStrokes(host, surface, [stroke])).toMatchObject({ block: first.block, edits: [] });
+    // Undo takes the block off the page.
+    held.clear();
+    const again = anchorStrokes(host, surface, [stroke])!;
+    expect(again.block).not.toBe(first.block);
+    expect(again.edits).toHaveLength(1);
   });
 });
