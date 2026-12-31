@@ -29,6 +29,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Adding a line above a tagged line and leaving the page right away no longer moves the tag.
 - What you type in a code cell is saved even if you leave the page right away.
 - In Quick capture, a first line longer than 200 characters is no longer cut off: the note's body keeps the whole line.
+- Opening a Markdown or text file no longer rewrites it when you type. A file that OpenNote can't write back exactly, such as one with front matter or tables, opens as a copy and is never changed.
+- A text file opened as a page keeps its lines and characters, and a saved file keeps its line endings and last newline.
+- A change made to an opened file while OpenNote was closed is no longer overwritten. When the page and the file both changed, neither is written over.
+- Typing on a page linked to a file is saved even if you leave the page or close OpenNote right away.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.
