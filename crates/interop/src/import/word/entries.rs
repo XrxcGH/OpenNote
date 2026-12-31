@@ -9,6 +9,26 @@ use super::pages::Cut;
 use super::{Document, SetupReport, TrackedChanges};
 use crate::report::PageReport;
 
+/// A document that made no page says so, rather than finishing without a word.
+pub(super) fn no_pages_entry(pages: usize, name: &str, report: &mut PageReport) {
+    if pages == 0 {
+        report.skipped(
+            format!("document \"{name}\""),
+            "It has no text, tables, or pictures that OpenNote can import, so it made no page.",
+        );
+    }
+}
+
+/// A page that is empty because its equations were left out says so.
+pub(super) fn empty_page_entry(emptied: bool, report: &mut PageReport) {
+    if emptied {
+        report.skipped(
+            "the page's content",
+            "The page held only equations, which OpenNote does not import yet, so it is empty.",
+        );
+    }
+}
+
 /// How the document was cut into pages, for the report.
 pub(super) fn cut_entries(cut: Cut, pages: usize, report: &mut PageReport) {
     match cut {
@@ -100,6 +120,11 @@ pub(super) fn loss_entries<R: Read + Seek>(
         stats.objects,
         ("embedded object", "embedded objects"),
         "Objects from other programs cannot be opened here.",
+    );
+    report.skipped_count(
+        stats.equations,
+        ("Word equation", "Word equations"),
+        "OpenNote does not import equations yet.",
     );
     report.skipped_count(
         stats.note_marks,

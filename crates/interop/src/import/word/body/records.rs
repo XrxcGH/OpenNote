@@ -202,6 +202,7 @@ impl<'a> Reader<'a> {
         }
         inlines.retain(|i| !matches!(i, Inline::Text { text, .. } if text.is_empty()));
         self.plain_styles.append(&mut reader.plain_styles);
+        self.stats.equations += reader.stats.equations;
         crate::doc::write::inlines_to_markdown(&inlines)
     }
 

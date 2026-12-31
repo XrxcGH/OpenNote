@@ -1,9 +1,10 @@
 //! Sharing as a file: a notebook goes out as one `.opennote` file and comes back as a new notebook, with or without a
 //! password.
 
-use opennote_interop::testing::{sample_notebook, TestEnv};
+use opennote_interop::testing::{sample_notebook, zip_bytes, TestEnv};
 use opennote_interop::{
     detect, export_share, import, preview, Control, ImportOptions, InteropError, MemorySink, MemorySource, Scope,
+    SourceKind,
 };
 
 fn titles(sink: &MemorySink) -> Vec<String> {
@@ -33,6 +34,28 @@ fn a_shared_notebook_opens_as_a_new_notebook_with_every_page() {
     import(&file, &ImportOptions::default(), &world.env(), &mut sink).expect("opens");
     assert_eq!(titles(&sink), ["Cells: the basics", "Lab report", "Photosynthesis"]);
     assert!(sink.finished);
+}
+
+#[test]
+fn a_shared_file_with_more_office_attachments_than_pages_still_opens_its_notes() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let bytes = zip_bytes(&[
+        ("opennote-share.json", br#"{"format":"opennote-share","version":1}"#),
+        ("Biology/Cells.md", b"# Cells\n\n[one](one.docx) [two](two.docx)"),
+        ("Biology/one.docx", b"one"),
+        ("Biology/two.docx", b"two"),
+    ]);
+    for name in ["Biology.opennote", "Biology.zip"] {
+        let file = dir.path().join(name);
+        std::fs::write(&file, &bytes).expect("writes");
+        let world = TestEnv::new();
+        let mut sink = MemorySink::default();
+        import(&file, &ImportOptions::default(), &world.env(), &mut sink).expect("opens");
+        assert_eq!(titles(&sink), ["Cells"], "{name}");
+    }
+    let plain = dir.path().join("Office.zip");
+    std::fs::write(&plain, zip_bytes(&[("a.docx", b"a"), ("b.docx", b"b")])).expect("writes");
+    assert_eq!(detect(&plain).expect("known").kind, SourceKind::Word);
 }
 
 #[test]

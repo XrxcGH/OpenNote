@@ -171,7 +171,7 @@ const OFFICE_EXTENSIONS: [&str; 16] = [
 
 /// Finds the files with the extensions, in path order, each with the name of its section: the file name without
 /// its extension, after the folders above it.
-fn find_files(
+pub(super) fn find_files(
     root: &Path,
     dir: &Path,
     extensions: &[&str],

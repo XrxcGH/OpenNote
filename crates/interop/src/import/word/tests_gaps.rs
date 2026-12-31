@@ -6,6 +6,7 @@
 use serde_json::json;
 
 use super::tests::{docx, first_page, import_bytes, summary, text_blocks};
+use crate::report::{Entry, Outcome};
 use crate::testing::TestEnv;
 use crate::{import_docx, MemorySink};
 
@@ -279,4 +280,53 @@ fn hidden_text_comes_in_visible_and_is_counted() {
     assert_eq!(markdown_of(&sink), "Shown and hidden");
     let text = format!("{report:?}");
     assert!(text.contains("1 piece of hidden text"), "{text}");
+}
+
+/// Imports a body and returns the pages made and the report's skipped parts, document-wide and by page.
+fn skipped_of(body: &str) -> (usize, Vec<String>, Vec<String>) {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join("Document.docx");
+    std::fs::write(&path, docx(body, &[])).expect("writes the file");
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_docx(&path, &world.env(), &mut sink).expect("imports");
+    let skipped = |entries: &[Entry]| -> Vec<String> {
+        entries
+            .iter()
+            .filter(|e| e.outcome == Outcome::Skipped)
+            .map(|e| e.what.clone())
+            .collect()
+    };
+    let pages = report.pages.iter().flat_map(|p| p.entries.clone()).collect::<Vec<_>>();
+    (sink.pages.len(), skipped(&report.general.entries), skipped(&pages))
+}
+
+const EQUATION: &str = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>";
+
+#[test]
+fn equations_are_counted_once_each_wherever_the_body_holds_them() {
+    let body = format!(
+        "<w:p>{}{EQUATION}</w:p><w:p><m:oMathPara>{EQUATION}</m:oMathPara></w:p>\
+         <w:tbl><w:tr><w:tc><w:p>{EQUATION}</w:p></w:tc></w:tr></w:tbl>\
+         <w:sdt><w:sdtContent><w:p>{EQUATION}</w:p></w:sdtContent></w:sdt>",
+        plain("Text")
+    );
+    let (pages, general, by_page) = skipped_of(&body);
+    assert_eq!((pages, general), (1, vec!["4 Word equations".to_owned()]));
+    assert!(by_page.is_empty(), "{by_page:?}");
+}
+
+#[test]
+fn a_document_or_page_emptied_of_equations_says_so() {
+    let only = format!("<w:p><m:oMathPara>{EQUATION}</m:oMathPara></w:p>");
+    let (pages, general, _) = skipped_of(&only);
+    assert_eq!(pages, 0);
+    assert_eq!(general, ["1 Word equation", "document \"Document\""]);
+
+    let titled = format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{}</w:p>{only}"#,
+        plain("Formulas")
+    );
+    let (pages, _, by_page) = skipped_of(&titled);
+    assert_eq!((pages, by_page), (1, vec!["the page's content".to_owned()]));
 }
