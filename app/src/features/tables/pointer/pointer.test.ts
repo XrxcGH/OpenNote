@@ -16,7 +16,13 @@ import type { TableData } from '../../../editor/schema/specs';
 import type { TableExtraHost } from '../../page';
 import { registerSheetKeyCommands } from '../keys/commands';
 import { gridOf, sheetKeysPlugin, textsOf } from '../keys/plugin';
+import { EN_US } from '../engine/locale';
+import { runSheetCommand } from '../keys/actions';
 import { resolve, readSheet } from '../sheet/model';
+import { EMPTY_SMART } from '../smart/data';
+import type { SmartData } from '../smart/data';
+import { buildDecorations, displayKey, displayPlugin, errorLabel } from '../smart/display';
+import { buildModel } from '../smart/model';
 import { fill, selectRange } from './actions';
 import { attachPointerLayer } from './layer';
 import type { PointerLayer } from './layer';
@@ -179,6 +185,69 @@ function pointer(type: string, target: Element, x: number, y: number, pointerTyp
   Object.defineProperties(event, { pointerType: { value: pointerType }, pointerId: { value: 1 } });
   target.dispatchEvent(event);
 }
+
+/** Filters out the rows whose first cell says "hide", as a smart table's display does. */
+function filterOut(sheet: Mounted): void {
+  const { view } = sheet.editor;
+  sheet.editor.registerPlugin(displayPlugin());
+  const texts = sheet.texts();
+  const columnIds = COL_IDS.slice(0, texts[0].length);
+  const smart: SmartData = { ...EMPTY_SMART, filters: [{ column: 'c0', op: 'notContains', value: 'hide' }] };
+  const model = buildModel({ header: false, columnIds, texts }, smart, EN_US);
+  const set = buildDecorations(view.state.doc, model, smart, EN_US, (typed) => typed, errorLabel);
+  view.dispatch(view.state.tr.setMeta(displayKey, set));
+}
+
+describe('a range over a filtered-out row', () => {
+  const rows = [
+    ['keep', '1'],
+    ['hide', '2'],
+    ['keep', ''],
+  ];
+  const run = (sheet: Mounted, id: 'table.sheet.clear' | 'table.sheet.fillDown') =>
+    runSheetCommand(sheet.editor.view, { spreadsheet: true, announce: () => {} }, id);
+  const column = (sheet: Mounted) => sheet.texts().map((row) => row[1]);
+
+  it('clears only the rows that show', () => {
+    const sheet = mount(rows);
+    filterOut(sheet);
+    sheet.select('B1', 'B3');
+    run(sheet, 'table.sheet.clear');
+    expect(column(sheet)).toEqual(['', '2', '']);
+  });
+
+  it('fills down only the rows that show, from a range or from the cell above', () => {
+    const sheet = mount(rows);
+    filterOut(sheet);
+    // The cell above B3 is filtered out, so it takes B1.
+    sheet.select('B3');
+    run(sheet, 'table.sheet.fillDown');
+    expect(column(sheet)).toEqual(['1', '2', '1']);
+    // The first edit gives these rows their IDs, which a table in the app has already, so the marks are made again.
+    filterOut(sheet);
+    sheet.select('B1', 'B3');
+    run(sheet, 'table.sheet.fillDown');
+    expect(column(sheet)).toEqual(['1', '2', '1']);
+  });
+
+  it('continues a series with the fill handle past the row', async () => {
+    const sheet = mount([
+      ['keep', '1'],
+      ['hide', '9'],
+      ['keep', '3'],
+      ['keep', ''],
+    ]);
+    filterOut(sheet);
+    const source = { top: 0, left: 1, bottom: 2, right: 1 };
+    await fill(
+      sheet.editor.view,
+      hosts.get(sheet.editor)!,
+      { source, box: { ...source, bottom: 3 }, direction: 'down' },
+      'series',
+    );
+    expect(column(sheet)).toEqual(['1', '9', '3', '5']);
+  });
+});
 
 describe('fill handle', () => {
   it('fills =A2*2 from B2 down three rows as =A3*2, =A4*2, =A5*2', async () => {

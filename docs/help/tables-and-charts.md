@@ -28,7 +28,7 @@ A smart table holds typed columns, formulas, and several views of the same rows.
 ## Make a table
 
 - Open Insert, then Smart table.
-- Format a column as number, currency, percent, date, or text. Sort and filter the rows, and use Board to group rows by any column of repeating text (the stand-in for a choice column).
+- Format a column as number, currency, percent, date, or text. Sort and filter the rows (delete, fill, copy, cut, and paste skip the rows a filter hides), and use Board to group rows by any column of repeating text (the stand-in for a choice column).
 - Draw a grid with the pen and it becomes a table.
 - Import an Excel file and each sheet becomes a table page.
 - Right-click a cell, or press Shift+F10 or the Menu key in it, to open the table's menu. It has Cut, Copy, Paste, and Select all. Below those are the table's own commands. They add a row or a column, move a row, set the header row, change a column width, and delete a row, a column, or the table.

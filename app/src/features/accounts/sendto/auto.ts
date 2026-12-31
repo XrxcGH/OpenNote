@@ -73,8 +73,7 @@ export async function keepInStep(): Promise<number> {
     let sent = 0;
     for (const copy of due) {
       try {
-        await updateCopy(copy, true);
-        sent += 1;
+        if (await updateCopy(copy, true)) sent += 1;
       } catch {
         // Not now. The next pass tries again.
       }

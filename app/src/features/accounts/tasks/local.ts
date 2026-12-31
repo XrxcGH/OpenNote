@@ -33,6 +33,7 @@ function dueOf(task: LocalTask): Due | null {
 export function upcomingTasks(): LocalTasks {
   return {
     read: () => readUpcoming().items.filter(isOwn).map(toLocal),
+    has: (id) => readUpcoming().items.some((item) => item.id === id),
     write(put, remove) {
       updateUpcomingItems((items) => {
         const gone = new Set(remove);

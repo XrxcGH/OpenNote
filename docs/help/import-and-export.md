@@ -158,7 +158,9 @@ Connect Dropbox or Box in Settings, then Connectors. For a WebDAV server (Nextcl
 
 A name that is already taken is never overwritten. The new file gets a number after its name. Update the copy replaces a file OpenNote sent earlier, and only that one.
 
-To keep every copy current, press Ctrl+K and choose Sync Dropbox, Box, and WebDAV copies. OpenNote sends again each page you changed since it was sent, and each section or notebook copy, over the file that is already there. It runs when you choose it. To have it done for you, choose Keep Dropbox, Box, and WebDAV copies up to date automatically. While OpenNote is open, a few minutes after start and then every 15 minutes, any copy whose page changed is sent again, quietly. Choose Stop keeping Dropbox, Box, and WebDAV copies up to date automatically to turn it off.
+To keep every copy current, press Ctrl+K and choose Sync Dropbox, Box, and WebDAV copies. OpenNote sends again each page you changed since it was sent, and each section or notebook copy, over the file that is already there. It runs when you choose it. To have it done for you, choose Keep Dropbox, Box, and WebDAV copies up to date automatically. While OpenNote is open, a few minutes after start and then every 15 minutes, any copy whose page changed is sent again, quietly. A page's PDF is made from the screen, so its PDF copy is sent only while that page is open. Choose Stop keeping Dropbox, Box, and WebDAV copies up to date automatically to turn it off.
+
+An update replaces the file in the cloud, including any changes made to it there. A copy is only updated in the account it was sent from. If you switched accounts, or sent the copy with an older version of OpenNote, send it again. Protected sections are no longer sent automatically, and the old copy stays readable. If some pages can't be exported, the copy is left as it was.
 
 iCloud has no sign-in that an app can use. Send a copy to the `iCloud Drive` folder on this PC instead, and iCloud for Windows uploads it.
 

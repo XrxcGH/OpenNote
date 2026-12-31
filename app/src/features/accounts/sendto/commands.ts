@@ -7,7 +7,7 @@ import { commandContext } from '../../../commands/registry';
 import type { NodeId } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
 import { announce, showToast } from '../../../ui';
-import { connectors } from '../../connectors';
+import { connectors, refreshConnectors } from '../../connectors';
 import { pageSelection, shownMounted } from '../../page';
 import { accountsHost } from '../host';
 import type { AccountsHost } from '../host';
@@ -16,6 +16,16 @@ import { pickOne } from '../ui/prompts';
 import type { Choice } from '../ui/prompts';
 import { changedSince, copiesDue, copiesOf, copyOf, loadCopies, rememberCopy } from './copies';
 import { boxDestination } from './box';
+import {
+  accountOf,
+  CONNECTOR,
+  isOtherAccount,
+  mayUpdate,
+  missingFrom,
+  NAMES,
+  protectionOf,
+  warnProtected,
+} from './guard';
 import { driveDestination } from './drive';
 import { dropboxDestination } from './dropbox';
 import { onedriveDestination } from './onedrive';
@@ -23,15 +33,6 @@ import { webdavDestination } from './webdav';
 import { prepare } from './render';
 import { OFFICE, officeOf } from './types';
 import type { Destination, LocalFile, RemoteFolder, SendFormat, SendScope, SendService, SentCopy } from './types';
-
-const NAMES = {
-  drive: 'Google Drive',
-  onedrive: 'OneDrive',
-  dropbox: 'Dropbox',
-  box: 'Box',
-  webdav: 'WebDAV',
-} as const;
-const CONNECTOR = { drive: 'google', onedrive: 'microsoft', dropbox: 'dropbox', box: 'box', webdav: 'webdav' } as const;
 
 export function destinationFor(service: SendService, host: AccountsHost = accountsHost()): Destination {
   const deps = { client: connectors(), host };
@@ -85,6 +86,7 @@ export async function sendFile(
       scope: options.scope === 'selection' ? 'page' : options.scope,
       format: options.format,
       folder: options.folderName,
+      account: accountOf(CONNECTOR[destination.service]),
     },
     sent,
     options.now,
@@ -151,6 +153,8 @@ function chosenOnPage(): boolean {
 export async function sendTo(service: SendService, preset?: { format: SendFormat }): Promise<void> {
   const name = NAMES[service];
   if (!shownMounted.get()) return void showToast({ message: t('accounts.sendTo.nothing') });
+  // The copy records the account, so read it afresh.
+  await refreshConnectors();
   if (!(await isConnected(CONNECTOR[service]))) return tellNotConnected(name);
   const where = whereNow();
   const scopes: Choice<SendScope>[] = [];
@@ -197,6 +201,7 @@ export async function sendTo(service: SendService, preset?: { format: SendFormat
     const host = accountsHost();
     announce(t('accounts.sendTo.working', { service: name }));
     const local = await prepare(host, scope, format, node, title);
+    if (local === 'notShown') return void showToast({ message: t('accounts.sendTo.openFirst', { name: title }) });
     if (!local || !node) return void showToast({ message: t('accounts.sendTo.empty'), tone: 'danger' });
     try {
       const copy = await sendFile(destination, local, {
@@ -206,7 +211,8 @@ export async function sendTo(service: SendService, preset?: { format: SendFormat
         folder: folder.id,
         folderName: folder.name,
       });
-      const message = t('accounts.sendTo.done', { name: copy.name, service: name, folder: folder.name });
+      const done = t('accounts.sendTo.done', { name: copy.name, service: name, folder: folder.name });
+      const message = [done, ...(await missingFrom(local, commandContext('palette').notes, node))].join(' ');
       showToast({ message });
       announce(message);
     } finally {
@@ -222,17 +228,25 @@ async function copiesHere(): Promise<SentCopy[]> {
   return copiesOf(await loadCopies(), nodes).filter((copy) => copy.format !== 'png');
 }
 
-/** Sends the node again over its copy. */
-export async function updateCopy(copy: SentCopy, quiet = false): Promise<void> {
+/** Sends the node again over its copy. Answers whether it was sent. */
+export async function updateCopy(copy: SentCopy, quiet = false): Promise<boolean> {
   const name = NAMES[copy.service];
-  if (!(await isConnected(CONNECTOR[copy.service]))) return quiet ? undefined : tellNotConnected(name);
+  if (!(await mayUpdate(copy, quiet))) return false;
+  let sent = false;
   const work = async () => {
     const host = accountsHost();
     const title = await titleOf(copy.node as NodeId, copy.name);
     if (!quiet) announce(t('accounts.sendTo.updating', { name: copy.name }));
     const local = await prepare(host, copy.scope, copy.format, copy.node as NodeId, title);
+    if (local === 'notShown')
+      return void (quiet || showToast({ message: t('accounts.sendTo.openFirst', { name: title }) }));
     if (!local) return void (quiet || showToast({ message: t('accounts.sendTo.empty'), tone: 'danger' }));
     try {
+      // Replacing the good copy with one that is missing pages would lose them there.
+      if (local.leftOut) {
+        const message = t('accounts.sendTo.leftOut.kept', { name: copy.name, names: local.leftOut });
+        return void (quiet || showToast({ message, tone: 'danger' }));
+      }
       const updated = await sendFile(destinationFor(copy.service, host), local, {
         node: copy.node,
         scope: copy.scope,
@@ -241,6 +255,7 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<void> {
         folderName: copy.folder,
         replace: copy.remote,
       });
+      sent = true;
       if (!quiet) {
         const message = t('accounts.sendTo.updated', { name: updated.name, service: name });
         showToast({ message });
@@ -252,6 +267,7 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<void> {
   };
   if (quiet) await work();
   else await attempt(name, work);
+  return sent;
 }
 
 /** Update the copy: the page's copy, or a choice when it, its section, and its notebook have several. */
@@ -282,9 +298,16 @@ const offered = new Set<string>();
  */
 export async function offerUpdate(page: string, modified: string): Promise<void> {
   if (offered.has(page)) return;
-  const copy = (await loadCopies()).find(
+  const changed = (await loadCopies()).filter(
     (one) => one.node === page && one.scope === 'page' && one.format !== 'png' && changedSince(one, modified),
   );
+  if (changed.length === 0 || (await protectionOf(commandContext('palette').notes, page as NodeId))) return;
+  let copy: SentCopy | undefined;
+  for (const one of changed) {
+    if (await isOtherAccount(one)) continue;
+    copy = one;
+    break;
+  }
   if (!copy) return;
   offered.add(page);
   showToast({
@@ -303,7 +326,8 @@ const SYNCED: readonly SendService[] = ['dropbox', 'box', 'webdav'];
 /**
  * Brings every Dropbox, Box, and WebDAV copy up to date in one go: a page's copy when the page changed since it was
  * sent; a section's or notebook's copy always (their own times don't follow their pages). Each is sent over its copy,
- * so nothing new appears in the folder. Quiet when nothing needs it.
+ * so nothing new appears in the folder. Quiet when nothing needs it. A copy from another account, or of notes that
+ * are protected now, is skipped.
  */
 export async function syncCopies(): Promise<number> {
   const notes = commandContext('palette').notes;
@@ -319,9 +343,19 @@ export async function syncCopies(): Promise<number> {
     showToast({ message: t('accounts.sendTo.sync.nothing') });
     return 0;
   }
-  for (const copy of due) await updateCopy(copy);
-  const message = t('accounts.sendTo.sync.done', { count: due.length });
+  await refreshConnectors();
+  let sent = 0;
+  let others = 0;
+  for (const copy of due) {
+    if (await isOtherAccount(copy)) others += 1;
+    else if (await protectionOf(notes, copy.node as NodeId)) await warnProtected(copy);
+    else if (await updateCopy(copy)) sent += 1;
+  }
+  if (others > 0) showToast({ message: t('accounts.sendTo.sync.otherAccount', { count: others }) });
+  // None sent: what was skipped or failed has already been said.
+  if (sent === 0) return 0;
+  const message = t('accounts.sendTo.sync.done', { count: sent });
   showToast({ message });
   announce(message);
-  return due.length;
+  return sent;
 }

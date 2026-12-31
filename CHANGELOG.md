@@ -59,6 +59,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Opening a file whose path has non-ASCII letters no longer closes the app.
 - A webhook no longer sends a page whose section was protected while the delivery waited.
 - Copies of attachments opened from a protected section are removed from the temporary folder when the section locks, unless they hold changes that were not saved back. A copy another program still has open is removed when OpenNote next closes or starts.
+- A page's PDF copy in Dropbox, Box, or a WebDAV folder is no longer replaced with whatever page is on screen. The copy waits until its page is open, and updating it by hand asks you to open the page first.
+- A cloud copy is now only updated in the account it was sent from, so switching accounts no longer overwrites a file in the new one. Send copies made by older versions again.
+- Copies of password-protected sections are no longer updated on their own, and OpenNote tells you the old copy can still be read. Updating one by hand asks first.
+- Sharing a PDF to Teams no longer replaces a file of the same name in the channel, and nothing is posted if the upload fails.
+- Updating a cloud copy no longer replaces it with a file that's missing pages that couldn't be exported. Sending a notebook now says when its locked sections were left out.
+- After you change your Google or Microsoft account or its main task list, syncing no longer removes your tasks from Upcoming.
+- Syncing with Google Tasks no longer removes the time of day from a task.
+- A synced task that you set to repeat, or turn into an event, is no longer removed from Google Tasks or Microsoft To Do.
+- In a filtered table, delete, fill, copy, cut, and paste leave the filtered-out rows alone.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

@@ -2,7 +2,7 @@
 // image; a PDF is put in the channel's Files folder and the message links to it. The token is the host's and posts as
 // the person.
 
-import { requestConnector } from '../../connectors';
+import { ConnectorHttpError, requestConnector } from '../../connectors';
 import type { ConnectorsClient } from '../../connectors';
 import type { AccountsHost } from '../host';
 import { base64Of, bytesPart } from '../host';
@@ -48,13 +48,16 @@ interface Folder {
   parentReference?: { driveId?: string };
 }
 
-/** Puts the file in the channel's Files folder and answers its web address ('' when the answer has none). */
+/**
+ * Puts the file in the channel's Files folder, under a new name when the name is taken. Answers the name it got and its
+ * web address ('' when the answer has none).
+ */
 async function putFile(
   client: ConnectorsClient,
   host: AccountsHost,
   channel: Channel,
   shared: Extract<Shared, { kind: 'file' }>,
-): Promise<string> {
+): Promise<{ url: string; name: string }> {
   const team = encodeURIComponent(channel.team ?? '');
   const folder = (
     await requestConnector<Folder>(
@@ -72,15 +75,17 @@ async function putFile(
     {
       method: 'PUT',
       // checks-disable-next-line length: one address built from its encoded parts
-      url: `${BASE}/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(folder.id)}:/${encodeURIComponent(shared.name)}:/content`,
+      url: `${BASE}/drives/${encodeURIComponent(drive)}/items/${encodeURIComponent(folder.id)}:/${encodeURIComponent(shared.name)}:/content?@microsoft.graph.conflictBehavior=rename`,
     },
     [bytesPart(shared.bytes)],
     shared.mime,
   );
+  if (sent.status < 200 || sent.status >= 300) throw new ConnectorHttpError(sent.status, sent.body);
   try {
-    return (JSON.parse(sent.body) as { webUrl?: string }).webUrl ?? '';
+    const item = JSON.parse(sent.body) as { webUrl?: string; name?: string };
+    return { url: item.webUrl ?? '', name: item.name ?? shared.name };
   } catch {
-    return '';
+    return { url: '', name: shared.name };
   }
 }
 
@@ -107,8 +112,8 @@ export async function shareToTeams(
       },
     ];
   } else {
-    const url = await putFile(client, host, channel, shared);
-    content = url ? `<p><a href="${escape(url)}">${escape(shared.name)}</a></p>` : `<p>${escape(shared.name)}</p>`;
+    const { url, name } = await putFile(client, host, channel, shared);
+    content = url ? `<p><a href="${escape(url)}">${escape(name)}</a></p>` : `<p>${escape(name)}</p>`;
   }
   await requestConnector(
     'microsoft',

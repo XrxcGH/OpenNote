@@ -41,6 +41,8 @@ export interface PasteTarget {
   block?: string;
   /** The open page's ID: Paste link writes a reference to another table only when the copy came from this page. */
   page?: string;
+  /** The grid rows a filter hides: the clip goes into the rows that show. */
+  hiddenRows?: ReadonlySet<number>;
 }
 
 /** Things the paste could not do, or did differently, for the announcement. */
@@ -173,7 +175,7 @@ interface Context {
 function linkText(ctx: Context, r: number, c: number): string | null {
   const link = ctx.clip.link;
   if (!link) return null;
-  const row = link.top + r - (link.header ? 1 : 0);
+  const row = link.top + (link.offsets?.[r] ?? r) - (link.header ? 1 : 0);
   if (row < 0) return null;
   const ref = `${lettersFromColumn(link.left + c)}${row + 1}`;
   if (link.block === ctx.target.block) return `=${ref}`;
@@ -240,20 +242,26 @@ export function planPaste(target: PasteTarget, input: Clip, special: PasteSpecia
   if (clip.dropped) report.add('dropped');
   const { box } = target;
   const spans = clip.spans.length > 0;
-  const down = repeats(box.bottom - box.top + 1, height, spans);
+  const hidden = target.hiddenRows ?? new Set<number>();
+  let selected = 0;
+  for (let gr = box.top; gr <= box.bottom; gr++) if (!hidden.has(gr)) selected++;
+  const down = repeats(selected, height, spans);
   const across = repeats(box.right - box.left + 1, width, spans);
   // The table grows no further than a pasted table may be (infer.ts), or than it already is.
   const lastRow = Math.max(MAX_ROWS + (target.table.header ? 1 : 0), target.table.rows.length) - 1;
   const lastCol = Math.max(MAX_COLUMNS, target.table.columns.length) - 1;
+  // The rows the clip lands in, top to bottom.
+  const into: number[] = [];
+  for (let gr = box.top; into.length < height * down && gr <= lastRow; gr++) if (!hidden.has(gr)) into.push(gr);
   const area: Box = {
     top: box.top,
     left: box.left,
-    bottom: Math.min(box.top + height * down - 1, lastRow),
+    bottom: into[into.length - 1] ?? box.top - 1,
     right: Math.min(box.left + width * across - 1, lastCol),
   };
-  if (area.bottom < box.top + height * down - 1 || area.right < box.left + width * across - 1) report.add('dropped');
+  if (into.length < height * down || area.right < box.left + width * across - 1) report.add('dropped');
   const left = {
-    rows: (clip.dropped?.rows ?? 0) + box.top + height * down - 1 - Math.max(area.bottom, box.top - 1),
+    rows: (clip.dropped?.rows ?? 0) + height * down - into.length,
     cols: (clip.dropped?.cols ?? 0) + box.left + width * across - 1 - Math.max(area.right, box.left - 1),
   };
   if (area.bottom < area.top || area.right < area.left)
@@ -275,9 +283,9 @@ export function planPaste(target: PasteTarget, input: Clip, special: PasteSpecia
   if (rulesHere && clip.rules && !samePage) report.add('validation');
   const ruleCells: RuleCell[] = [];
   try {
-    for (let gr = area.top; gr <= area.bottom; gr++) {
+    for (const [n, gr] of into.entries()) {
       for (let gc = area.left; gc <= area.right; gc++) {
-        const r = (gr - area.top) % height;
+        const r = n % height;
         const c = (gc - area.left) % width;
         const cell = clip.rows[r][c];
         if (special.skipBlanks && isBlank(cell)) continue;
@@ -309,7 +317,10 @@ export function planPaste(target: PasteTarget, input: Clip, special: PasteSpecia
   }
   const out: TableData = { ...table, rows };
   if (ruleCells.length > 0 && !pasteRules(sheet, out, clip.rules ?? [], ruleCells)) report.add('validation');
-  if (parts.merges) pasteMerges(sheet, out, clip, area, height, width, report);
+  // A merge can't be laid across the rows a filter hides, so with any in the way the merges stay as they are.
+  if (parts.merges && into.length === area.bottom - area.top + 1) {
+    pasteMerges(sheet, out, clip, area, height, width, report);
+  } else if (parts.merges && clip.spans.length > 0) report.add('merges');
   if (parts.widths) widen(out, clip, area);
   tidy(sheet, out);
   return { table: out, patch: sheetPatch(before, sheet), box: area, report: [...report], left };
@@ -319,17 +330,24 @@ export function planPaste(target: PasteTarget, input: Clip, special: PasteSpecia
  * What a cut leaves: the cut cells empty, with no style, no note, and no merge inside the box, as a spreadsheet's
  * cut moves all of a cell. One change, so it is one undo step.
  */
-export function planCut(table: TableData, before: Sheet, box: Box): { table: TableData; patch: JsonObject | null } {
+export function planCut(
+  table: TableData,
+  before: Sheet,
+  box: Box,
+  hidden: ReadonlySet<number> = new Set(),
+): { table: TableData; patch: JsonObject | null } {
   const sheet = clone(before);
   const grid = gridOf(table);
   for (const merge of mergeSet(sheet, table).list) {
     const b = merge.box;
-    if (b.top >= box.top && b.bottom <= box.bottom && b.left >= box.left && b.right <= box.right) {
+    let cut = b.top >= box.top && b.bottom <= box.bottom && b.left >= box.left && b.right <= box.right;
+    for (let r = b.top; r <= b.bottom; r++) cut &&= !hidden.has(r);
+    if (cut) {
       removeMerge(sheet, merge.id);
     }
   }
   const rows = table.rows.map((row, r) => {
-    if (r < box.top || r > box.bottom) return row;
+    if (r < box.top || r > box.bottom || hidden.has(r)) return row;
     const cells = { ...row.cells };
     for (let c = box.left; c <= box.right; c++) {
       const colId = grid.cols[c];
