@@ -43,7 +43,7 @@ export function changedSince(copy: Pick<SentCopy, 'sentAt'>, modified: string): 
 
 /** The record for a file that was just sent. */
 export function copyOf(
-  base: Pick<SentCopy, 'service' | 'node' | 'scope' | 'format' | 'folder'>,
+  base: Pick<SentCopy, 'service' | 'node' | 'scope' | 'format' | 'folder' | 'account'>,
   sent: Sent,
   now = new Date(),
 ): SentCopy {

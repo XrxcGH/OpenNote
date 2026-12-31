@@ -26,6 +26,26 @@ export const accountsSendTo = {
   sync: {
     nothing: 'Every Dropbox, Box, and WebDAV copy is up to date.',
     done: '{count, plural, one {Updated # copy.} other {Updated # copies.}}',
+    otherAccount:
+      // checks-disable-next-line length: one message with its placeholders, kept whole so the key types read it
+      '{count, plural, one {# copy wasn’t updated because it may belong to another account. Send it again to make a new copy.} other {# copies weren’t updated because they may belong to another account. Send them again to make new copies.}}',
+  },
+  otherAccount:
+    // checks-disable-next-line length: one message with its placeholders, kept whole so the key types read it
+    '“{name}” wasn’t updated because OpenNote can’t tell that it was sent from the account that’s connected now. Send it again to make a new copy.',
+  protected: {
+    stopped:
+      // checks-disable-next-line length: one message with its placeholders, kept whole so the key types read it
+      '“{name}” is protected now, so OpenNote stopped updating its copy in {service}. Anyone who can open the old copy there can still read it.',
+    locked: '“{name}” has locked pages, so the copy in {service} was left as it was. Unlock them first.',
+    title: 'Update without the password?',
+    body: 'This is protected, but the copy in {service} will be readable without the password.',
+    confirm: 'Update the copy',
+  },
+  leftOut: {
+    kept: 'Some pages couldn’t be exported, including {names}, so the copy of “{name}” was left as it was.',
+    sent: 'Some pages couldn’t be exported, including {names}.',
+    more: '{count} more',
   },
   auto: {
     on: 'Dropbox, Box, and WebDAV copies will be kept up to date while OpenNote is open.',

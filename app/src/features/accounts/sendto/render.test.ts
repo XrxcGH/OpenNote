@@ -46,6 +46,7 @@ describe('a PDF copy of a page', () => {
       link: '',
       folder: '',
       sentAt: '2000-01-01T00:00:00Z',
+      account: 'sam@example.com',
     };
     host.state.set('sendto-copies', { copies: [copy] });
     host.state.set('sendto-auto', { on: true });

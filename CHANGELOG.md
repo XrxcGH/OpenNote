@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - A page's PDF copy in Dropbox, Box, or a WebDAV folder is no longer replaced with whatever page is on screen. The copy waits until its page is open, and updating it by hand asks you to open the page first.
+- A cloud copy is now only updated in the account it was sent from, so switching accounts no longer overwrites a file in the new one. Send copies made by older versions again.
+- Copies of password-protected sections are no longer updated on their own, and OpenNote tells you the old copy can still be read. Updating one by hand asks first.
+- Sharing a PDF to Teams no longer replaces a file of the same name in the channel, and nothing is posted if the upload fails.
+- Updating a cloud copy no longer replaces it with a file that's missing pages that couldn't be exported.
 - After you change your Google or Microsoft account or its main task list, syncing no longer removes your tasks from Upcoming.
 - Syncing with Google Tasks no longer removes the time of day from a task.
 - A synced task that you set to repeat, or turn into an event, is no longer removed from Google Tasks or Microsoft To Do.

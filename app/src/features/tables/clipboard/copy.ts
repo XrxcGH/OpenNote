@@ -154,7 +154,7 @@ function readCell(input: CopyInput, gr: number, gc: number): Copied {
   return out;
 }
 
-/** The merges inside the box, cut to it and to the copied rows, as spans by position in what is copied. */
+/** Each merge inside the box as a span by position in what is copied. A span is cut to the box and the copied rows. */
 function spansIn(input: CopyInput, rows: readonly number[]): ClipSpan[] {
   const { box } = input;
   const out: ClipSpan[] = [];

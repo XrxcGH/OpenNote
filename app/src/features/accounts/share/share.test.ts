@@ -119,6 +119,27 @@ describe('Teams', () => {
     expect(new Set(scopes)).toEqual(new Set(['microsoft']));
   });
 
+  it('keeps a file of the same name and links the one it was renamed to', async () => {
+    const server = new MockServer();
+    const teamsMock = addTeams(server, teams);
+    const { client, host } = rig({ microsoft: 'sam@example.com' }, server);
+    const channel = { id: 'c9', name: 'General', team: 't2' };
+    await shareToTeams(client, host, channel, pdf, text);
+    await shareToTeams(client, host, channel, pdf, text);
+    expect(teamsMock.files.map((one) => one.name)).toEqual(['Cell notes.pdf', 'Cell notes 1.pdf']);
+    expect(teamsMock.posted[1]?.html).toContain('>Cell notes 1.pdf</a>');
+  });
+
+  it('posts nothing when the upload fails', async () => {
+    const server = new MockServer();
+    server.route('PUT graph.microsoft.com/v1.0/drives/:drive/items/*', () => ({ status: 507, json: {} }));
+    const teamsMock = addTeams(server, teams);
+    const { client, host } = rig({ microsoft: 'sam@example.com' }, server);
+    const channel = { id: 'c9', name: 'General', team: 't2' };
+    await expect(shareToTeams(client, host, channel, pdf, text)).rejects.toBeInstanceOf(ConnectorHttpError);
+    expect(teamsMock.posted).toEqual([]);
+  });
+
   it('escapes a page title that holds markup', async () => {
     const server = new MockServer();
     const teamsMock = addTeams(server, teams);
