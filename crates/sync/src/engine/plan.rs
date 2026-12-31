@@ -2,7 +2,7 @@
 //! them, and lists what will change. It writes nothing.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use opennote_core::format::gzip::gzip;
 use opennote_core::format::page_json::read_page;
@@ -26,7 +26,7 @@ struct Incoming {
 impl Engine {
     /// Plans a round without changing anything: the preview.
     pub fn plan(&self) -> Result<Plan> {
-        let state = self.state()?;
+        let mut state = self.state()?;
         let vault = vault::status(self.backend.as_ref(), &self.keys)?;
         // An older header than this device saw was put back: an old passphrase, or a removed device, may work again.
         if vault.generation < state.vault {
@@ -36,9 +36,19 @@ impl Engine {
         {
             return Err(SyncError::Removed);
         }
-        let incoming = self.incoming(&state)?;
+        // A missing or unmounted folder is not one the person emptied: nothing is planned, and nothing is made.
+        if !self.root.is_dir() && state.files.values().any(|k| k.entry.live()) {
+            return Err(SyncError::Local("the notes folder is missing".into()));
+        }
+        let scanned = local::scan(&self.root)?;
+        let start_over = self.must_start_over(&state, &scanned);
+        if start_over {
+            state.start_over();
+        }
+        let incoming = self.incoming(&state, start_over)?;
         let floor = self.floor(&state, &incoming.heads);
-        let (local_manifest, prints) = self.scan_local(&state, &floor)?;
+        let (local_manifest, prints) =
+            self.scan_local(&state, &floor, scanned, start_over.then_some(incoming.own_max + 1))?;
 
         let mut local_paths = HashMap::new();
         for (path, entry) in local_manifest.iter().filter(|(_, e)| e.live()) {
@@ -77,7 +87,34 @@ impl Engine {
             uploads,
             actions,
             publish,
+            start_over,
         })
+    }
+
+    /// Whether the folder is no longer the one the state describes, so what it lacks was not deleted: none of the
+    /// known files is there, even under a new name, or the person chose another folder that doesn't hold all of them.
+    fn must_start_over(&self, state: &LocalState, scanned: &[(String, Fingerprint)]) -> bool {
+        let known: Vec<&String> = state
+            .files
+            .iter()
+            .filter(|(_, k)| k.entry.live())
+            .map(|(path, _)| path)
+            .collect();
+        let present = known
+            .iter()
+            .filter(|path| scanned.binary_search_by(|(p, _)| p.cmp(path)).is_ok())
+            .count();
+        let moved = !state.folder.is_empty() && !same_folder(&state.folder, &self.folder());
+        if known.is_empty() || present == known.len() {
+            return false;
+        }
+        // Renaming the only notebook moves every path, but the pages in it keep their size and time.
+        let renamed = || {
+            let prints: HashSet<(u64, i128)> = scanned.iter().map(|(_, p)| (p.size, p.mtime)).collect();
+            let mut live = state.files.values().filter(|k| k.entry.live());
+            live.any(|k| k.print.is_some_and(|p| prints.contains(&(p.size, p.mtime))))
+        };
+        moved || (present == 0 && !renamed())
     }
 
     /// The highest count of this device's own changes that anything it will merge already used, per path.
@@ -112,10 +149,12 @@ impl Engine {
         &self,
         state: &LocalState,
         floor: &HashMap<String, u64>,
+        scanned: Vec<(String, Fingerprint)>,
+        restart: Option<u64>,
     ) -> Result<(Manifest, BTreeMap<String, Fingerprint>)> {
         let mut manifest = Manifest::new();
         let mut prints = BTreeMap::new();
-        for (path, print) in local::scan(&self.root)? {
+        for (path, print) in scanned {
             let known = state.files.get(&path);
             let entry = match known {
                 Some(k) if k.entry.live() && k.print == Some(print) => k.entry.clone(),
@@ -130,7 +169,15 @@ impl Engine {
                             deleted: false,
                         },
                         None => Entry {
-                            vv: self.fresh(&Vv::new(), &path, floor),
+                            vv: match restart {
+                                // Another folder's file may share a path with one this device published. Counting
+                                // up would replace that one everywhere, so it gets a count of its own instead,
+                                // and the two merge as a conflict.
+                                Some(round) if floor.contains_key(&path) => {
+                                    Vv::from([(format!("{}~{round}", self.device), 1)])
+                                }
+                                _ => self.fresh(&Vv::new(), &path, floor),
+                            },
                             content,
                             deleted: false,
                         },
@@ -222,7 +269,7 @@ impl Engine {
     }
 
     /// The other devices' new heads. A device that shows less than this one already saw was rolled back.
-    fn incoming(&self, state: &LocalState) -> Result<Incoming> {
+    fn incoming(&self, state: &LocalState, start_over: bool) -> Result<Incoming> {
         let (newest, own) = self.heads()?;
         let own_max = own.last().copied().unwrap_or(0);
         if state.generation > 0 && own_max < state.generation {
@@ -250,12 +297,14 @@ impl Engine {
             own_max,
         };
         for (device, generation) in &newest {
-            let read = if *device == self.device {
-                // A head of this device's own that its state doesn't know: a round stopped after writing it.
-                *generation > state.generation
-            } else {
-                *generation > state.seen.get(device).copied().unwrap_or(0)
-            };
+            // Starting over merges every head again, this device's own too: it may be the only one naming a file.
+            let read = start_over
+                || if *device == self.device {
+                    // A head of this device's own that its state doesn't know: a round stopped after writing it.
+                    *generation > state.generation
+                } else {
+                    *generation > state.seen.get(device).copied().unwrap_or(0)
+                };
             if !read {
                 continue;
             }
@@ -282,6 +331,19 @@ impl Engine {
         }
         Ok(incoming)
     }
+}
+
+/// Whether two notes folder paths name the same folder. Windows ignores case and the slash's direction.
+fn same_folder(a: &str, b: &str) -> bool {
+    let plain = |path: &str| {
+        let path = if cfg!(windows) {
+            path.replace('\\', "/").to_lowercase()
+        } else {
+            path.to_owned()
+        };
+        path.trim_end_matches('/').to_owned()
+    };
+    plain(a) == plain(b)
 }
 
 /// The local files whose contents storage doesn't have yet. Storage has everything this device knew, and everything

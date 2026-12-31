@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Sync no longer deletes notes on your other devices when this device's notes folder is missing, emptied, or changed. A missing folder stops sync with an error, and an empty or different one is filled from sync again.
+- Syncing with a WebDAV server over HTTPS no longer closes OpenNote.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.
