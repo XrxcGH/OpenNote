@@ -11,6 +11,7 @@ import { applyReplace } from '../../search/replace/apply';
 import { shownReplaceTarget } from '../find/replaceTarget';
 import { createPanelInner } from '../panels/panelBlock';
 import type { PanelKind, PanelProps } from '../panels/kinds';
+import { pageText } from '../qol/pageText';
 import { blockRenderers } from '../registries';
 import { lazyBlockView, whenViewReady } from '../tables/lazyView';
 import { textPageFixture } from '../test/fixtures';
@@ -134,6 +135,23 @@ describe('Replace on the open page', () => {
     const done = await applyReplace({} as PagesClient, [match], 'Gone', shownReplaceTarget());
     expect(done.matches).toBe(1);
     expect(lastCell(page, data)).toBe('b!');
+  });
+});
+
+describe('what reads the page', () => {
+  it('counts the words typed in a table since the page opened', async () => {
+    const page = await tablePage(tableData());
+    await page.type(OTHER, ' more');
+    expect(pageText(page.mounted)).toContain('b more');
+  });
+
+  it('empties the last text box when it was typed in and closed', async () => {
+    const page = await renderPage({ fixture: textPageFixture('') });
+    await page.type(TEXT, 'typed');
+    page.mounted.pool.reload(TEXT);
+    page.mounted.objects.select([TEXT], { focus: true });
+    page.mounted.objects.command('delete');
+    expect(page.sent().at(-1)?.edits).toEqual([{ edit: 'setText', block: TEXT, markdown: '' }]);
   });
 });
 
