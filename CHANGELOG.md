@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Contents
 
 - [Unreleased](#unreleased)
+- [0.1.0-beta.16](#010-beta16---2026-12-31)
 - [0.1.0-beta.15](#010-beta15---2026-12-20)
 - [0.1.0-beta.14](#010-beta14---2026-12-19)
 - [0.1.0-beta.13](#010-beta13---2026-12-19)
@@ -17,6 +18,63 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - [0.1.0-beta.1](#010-beta1---2026-10-03)
 
 ## [Unreleased]
+
+Nothing yet.
+
+## 0.1.0-beta.16 - 2026-12-31
+
+Beta 16 fixes the serious problems in beta 14 and earlier that could lose or change notes. Update every device you use OpenNote on.
+
+Beta 13 and beta 14 don't find this update on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. Beta 15 wasn't released, so its [changes](https://github.com/XrxcGH/OpenNote/blob/main/CHANGELOG.md#010-beta15---2026-12-20) come with this beta: the 64-bit Windows exe starts without the Visual C++ Redistributable, and Apple silicon Macs no longer call the app damaged.
+
+### Before you use it
+
+- **Keep your own copy of your notes.** This is still a beta.
+- **Update OpenNote on every device before you protect a section.** Beta 14 can drop the key of a section that two devices protect. Without its key, nobody can open that version.
+- **Some deleted notes and tasks come back once.** This happens to notes you deleted since the last sync, and to tasks deleted at Google or Microsoft since then. Delete them again. Later deletions stay deleted.
+- **Unlock a section you protected just before this update once.** If you protected it after the last sync, readable copies of its pages can come back with the first sync. Unlock the section once after that sync, and OpenNote protects them again.
+- **Deleting every note brings the notes back.** Sync takes an empty notes folder for a missing one.
+- **Send your cloud copies again.** OpenNote no longer updates copies that an older version sent, because it doesn't know which account they went to.
+- **Updating a cloud copy overwrites changes that other people made to it.**
+
+### Known problems
+
+These are planned for beta 17.
+
+**Protected sections**
+
+- If two devices each protected the same section before they synced, OpenNote can't open the version with the other key yet. It keeps that version in the section's folder. Don't remove it.
+- If you remove a section's protection while another device changes the section, it stays protected. The readable files on the device where you removed it stay on disk until you next unlock the section there.
+- Changes that couldn't be saved when Windows locked or the PC slept come back when you unlock the section, but only if OpenNote stayed open.
+
+**Importing and exporting**
+
+- **Keep the original files after an import.** Some content is left out or changed: equations and symbols in Word files, some pictures in OneNote and Word files, and lists, quotes, code, and tables inside table cells. Table cells that span rows can end up in the wrong column.
+- Less common: of an Anki note, only the first two fields come over. A Markdown file that starts with a line of three hyphens can lose the text up to the next such line. An email attachment can lose its name or be left out. Notion date ranges become one date, and very small numbers in Excel files can become 0.
+- Importing a canvas leaves out what goes past 500 cards, or 5,000 characters in a card. It also replaces the canvas that was there without asking.
+- **Export a page to LaTeX again instead of updating the copy once it has pictures.** The update replaces the .tex file with a ZIP file.
+- Rename a page called "index" before you export its section as web pages. The list of pages replaces it.
+
+**Tables**
+
+- SUM leaves out numbers you typed in a column that mixes numbers with text. Check totals that matter.
+- Dragging the fill handle down from a date such as 12/31/2026 counts up the year, not the day. A date written as 2026-12-31 counts up the day.
+- **Clear a table's filter before you merge cells, delete cells, or fill from the Data menu.** Rows that the filter hides can change too. If a table uses document keys, where Enter starts a new line, clear its filter before you type or delete too.
+
+**Tasks and sharing**
+
+- Microsoft To Do: after you tick a task that has a time, the next syncs remove its time in OpenNote too.
+- A task sync that stops halfway, or going back to an account you used before, can make duplicate tasks.
+- Sharing files to OpenNote leaves out files that are too large or too many, without saying so.
+- A WebDAV account can't be connected yet, so pages can't be sent to a WebDAV folder. This doesn't affect syncing notes with a WebDAV server.
+
+**Other**
+
+- Restoring a page version leaves out ink whose file is missing or damaged, without saying so. The page as it was before stays in its history.
+- Cutting or copying a whole text box keeps its text, place, and width, but not its tags or paragraph formatting, such as alignment. To move a box on the same page, drag it.
+- If a page's title or properties can't be saved, OpenNote shows a message but doesn't keep the window open. Check them before you close.
+- Closing OpenNote while Code studio is open in its own window can lose the last half second of typing there.
+- Very fast typing on a large page can take slightly longer than one frame at 60 Hz to show.
 
 ### Fixed
 
@@ -98,7 +156,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Adding or deleting rows and columns no longer overwrites what you just typed in another table that reads this one.
 - A table with formulas now saves cell formats, and Ctrl+B no longer removes bold saved earlier.
 - Sorting a table with formulas now gives the right numbers. A formula that moves with its row has its references moved as far, as in Excel, in Sort and in saved views.
-- In a filtered table, delete, fill, copy, cut, and paste leave the filtered-out rows alone.
+- In a filtered table, the Delete key, the fill keys, the fill handle, copy, cut, and paste leave the filtered-out rows alone.
+- A click on a table cell is no longer lost when the table redraws at that moment. The next text could go into the cell that was selected before.
 
 #### Math
 
