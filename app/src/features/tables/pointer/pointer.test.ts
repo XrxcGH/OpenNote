@@ -223,11 +223,11 @@ describe('a range over a filtered-out row', () => {
     sheet.select('B3');
     run(sheet, 'table.sheet.fillDown');
     expect(column(sheet)).toEqual(['1', '2', '1']);
-    // The first edit gives these rows their IDs, which a table in the app has already, so the marks are made again.
-    filterOut(sheet);
-    sheet.select('B1', 'B3');
-    run(sheet, 'table.sheet.fillDown');
-    expect(column(sheet)).toEqual(['1', '2', '1']);
+    const other = mount(rows);
+    filterOut(other);
+    other.select('B1', 'B3');
+    run(other, 'table.sheet.fillDown');
+    expect(column(other)).toEqual(['1', '2', '1']);
   });
 
   it('continues a series with the fill handle past the row', async () => {
