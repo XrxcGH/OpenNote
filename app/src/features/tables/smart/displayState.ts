@@ -4,7 +4,7 @@ import { PluginKey } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { DecorationSet } from '@tiptap/pm/view';
 
-interface DisplayState {
+export interface DisplayState {
   set: DecorationSet;
   /** Whether the table's editor has focus. Without focus no cell is being edited, so every result shows. */
   focused: boolean;

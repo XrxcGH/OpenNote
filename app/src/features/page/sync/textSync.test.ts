@@ -271,6 +271,15 @@ describe('a change the core refuses', () => {
     expect(rig.queue.hasUnsent()).toBe(false);
   });
 
+  it('says so when edits that go on their own are refused', async () => {
+    const rig = await syncRig(syncPage(['One', 'Two']));
+    vi.mocked(showToast).mockClear();
+    vi.spyOn(rig.page, 'send').mockRejectedValueOnce(new PageServiceError('coreBusy', 'The core is busy.'));
+    rig.queue.appendToNextBatch(B, [{ edit: 'moveBlock', block: A, frame: { y: 10 } }]);
+    await tick(150);
+    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ id: 'page-sync-not-kept', tone: 'danger' }));
+  });
+
   it('keeps the window open on exit while a refused change is unsent, until Close anyway', async () => {
     const rig = await syncRig(syncPage(['Hello']));
     caretAtEnd(rig.editors.get(A)!);

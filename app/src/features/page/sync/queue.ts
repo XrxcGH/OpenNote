@@ -14,7 +14,7 @@ import { showToast } from '../../../ui/toast';
 import { describeStep } from './describe';
 import { applyFrame } from './frames';
 import type { FrameContext } from './frames';
-import { internals, notKept } from './internals';
+import { internals, notKept, reportSendError } from './internals';
 import { createMirror } from './mirror';
 import type { Mirror } from './mirror';
 

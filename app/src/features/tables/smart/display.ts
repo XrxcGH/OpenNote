@@ -17,6 +17,7 @@ import type { SmartData } from './data';
 import { choiceOf, readCell } from './choice';
 import type { ChoiceInfo } from './choice';
 import { displayState } from './displayState';
+import type { DisplayState } from './displayState';
 import { shownFor } from './model';
 import type { Grid, SmartModel } from './model';
 import styles from './smart.module.css';
