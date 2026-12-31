@@ -27,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A table with formulas now saves cell formats, and Ctrl+B no longer removes bold saved earlier.
 - Tags and paragraph formatting no longer move to another line after a blank line.
 - Adding a line above a tagged line and leaving the page right away no longer moves the tag.
-- What you type in a code cell, a page's properties, its title or Code studio is saved even if you leave the page or close OpenNote right away.
+- What you type in a code cell, a page's title and properties, or Code studio is saved even if you leave the page or close OpenNote right away.
 - In Quick capture, a first line longer than 200 characters is no longer cut off: the note's body keeps the whole line.
 - Opening a Markdown or text file no longer rewrites it when you type. A file that OpenNote can't write back exactly, such as one with front matter or tables, opens as a copy, and is never changed.
 - A text file opened as a page keeps its lines and characters, and a saved file keeps its line endings and last newline.

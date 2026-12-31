@@ -1,5 +1,5 @@
 // Typing in the page's own fields, such as its title and properties, which waits for a pause before it is sent. The
-// queue asks for it before a page switch, an undo or an exit, as it does for text blocks.
+// queue asks for it before a page switch, an undo, or an exit, as it does for text blocks.
 import type { EditBatch } from '../../../services/pages/types';
 import { queueInternals, reportSendError } from './queue';
 import type { SyncQueue } from './queue';

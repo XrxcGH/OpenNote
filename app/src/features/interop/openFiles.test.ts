@@ -1,6 +1,6 @@
 // @vitest-environment node
-// Opening a Markdown or text file as a page: the page is made once and linked, typing saves back, an outside edit
-// comes in, an edit on both sides changes neither, and a file the page can't write back exactly is never written.
+// Opening a Markdown or text file as a page. The page is made once and linked, typing saves back, and an outside edit
+// comes in. An edit on both sides changes neither, and a file the page can't write back exactly is never written.
 // checks-disable-file modifiability: one describe block per feature
 import { describe, expect, it } from 'vitest';
 import type { InteropClient } from '../../platform/interop';
