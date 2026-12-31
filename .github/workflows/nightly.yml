@@ -90,6 +90,8 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Leaves runners for pull requests. 31 targets make three waves, which end before the soak does.
+      max-parallel: 12
       matrix:
         target: ${{ fromJSON(needs.plan.outputs.targets) }}
     env:
