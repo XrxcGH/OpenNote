@@ -71,6 +71,8 @@
   "block | target-gap | span.group > div.box > input[role=combobox].field x div.box > input[role=combobox].field",
   "tool.code | dead-space | div.body > div.main > div.editor (empty box)",
   "command | dead-space | div[role=tabpanel].panelBody > div.console > div[role=log].output (empty box)",
+  "block | offscreen | span.group > span.wrapper > button[data-tool].iconButton",
+  "block | offscreen | span > span.wrapper > button[data-tool].iconButton",
   "command | offscreen | span > span.wrapper > button[data-tool].iconButton",
   "command | offscreen | span.group > span.wrapper > button[data-tool].iconButton",
   "command | target-gap | div.console > div.actions > button.button x div.actions > button.button",
