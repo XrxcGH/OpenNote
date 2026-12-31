@@ -62,7 +62,7 @@ fn a_page_that_cannot_save_is_not_moved_or_deleted() {
         parent: ParentRef::Section(section),
         before: None,
     };
-    assert!(s.notebook.move_page_to_notebook(s.page, &other, to).is_err());
+    assert!(s.notebook.move_to_notebook(s.page, &other, to).is_err());
     assert!(s.notebook.delete(&[NodeRef::Page(s.page)]).is_err());
     assert!(s.notebook.trash().unwrap().is_empty());
 
