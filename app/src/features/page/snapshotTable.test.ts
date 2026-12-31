@@ -12,7 +12,11 @@ import { cleanupPages, renderPage } from './test/harness';
 import { snapshotPage } from './snapshot';
 import './register';
 
-afterEach(cleanupPages);
+// React's last renders run on the next turns of the event loop: let them, while jsdom is still there (tableBlock.test.ts).
+afterEach(async () => {
+  await cleanupPages();
+  for (let turn = 0; turn < 3; turn++) await new Promise((done) => setImmediate(done));
+});
 
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect ??= () => new DOMRect();
