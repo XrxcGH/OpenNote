@@ -2,6 +2,7 @@
 // job summary of the nightly run and copied into docs/perf/code-studio.md when someone records a run.
 
 import { GATES, MODEL_GATES } from './budgets.ts';
+import { isAdvisory } from './judge.ts';
 import type { GateResult } from './judge.ts';
 
 export interface ModelResult {
@@ -53,7 +54,10 @@ export function modelTable(results: readonly ModelResult[], machine: string): st
   ].join('\n');
 }
 
-/** True when no gate failed. A gate that was not measured does not fail the run; the table shows it. */
-export function allPass(results: readonly GateResult[]): boolean {
-  return results.every((result) => result.status !== 'fail');
+/**
+ * True when no gate failed. A gate that was not measured does not fail the run, and neither does an advisory one
+ * (judge.ts); the table shows both.
+ */
+export function allPass(results: readonly GateResult[], env: NodeJS.ProcessEnv = process.env): boolean {
+  return results.every((result) => result.status !== 'fail' || isAdvisory(result.id, env));
 }

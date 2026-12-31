@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../ui/fixtures';
 import { openSmart, runCommand } from '../../ui/behavior/smart';
+import { limitOf } from '../hostedLimits';
 import { installKeyTimer, percentile, readKeys, recordKeys } from '../typing/keyTimer';
 import { gateOf } from './budgets.ts';
 import { isAdvisory, judge, withInjection } from './judge.ts';
@@ -151,7 +152,8 @@ test('opens the studio, then types in a 1,000-line file, and holds its memory', 
   }
   const typing = record('typing-1000', p95, note);
 
-  expect(open.status, `Studio open took ${open.value} ms, over ${gateOf('studio-open').budget} ms`).toBe('pass');
+  const openLimit = limitOf('studio-open', gateOf('studio-open').budget);
+  expect(open.status, `Studio open took ${open.value} ms, over ${openLimit} ms`).toBe('pass');
   expect(memory.status, `The idle studio added ${memory.value} MB, over ${gateOf('idle-memory').budget} MB`).toBe(
     'pass',
   );
