@@ -26,7 +26,7 @@ use std::{
 
 use opennote_api::{
     access_log::AccessLog,
-    backend::Decision,
+    backend::{Backend, Decision},
     client::{write_discovery, write_key_file, Discovery, DISCOVERY_FILE, KEY_FILE, PROOF_TARGET},
     grants::{random_bytes, Access, ConfigFile, Grants, Scope, SecretStore},
     hmac::hex,
@@ -181,12 +181,15 @@ impl ApiState {
     /// Starts the webhook sender and the watcher of saves.
     fn start_hooks(&self, app: &AppHandle) {
         let notify_app = app.clone();
+        // A page that can't be found counts as locked: a locked section may not list its pages.
+        let places = CoreBackend::new(Notes::App(app.clone()));
         let dispatcher = Arc::new(Dispatcher::start(
             self.grants.clone(),
             self.secrets.clone(),
             self.log.clone(),
             Arc::new(webhooks::HttpsPoster),
             BACKOFF.to_vec(),
+            move |page| places.locate(page).map(|place| place.locked).unwrap_or(true),
             move || {
                 let _ = notify_app.emit(EVENT, json!({ "kind": "changed", "what": "log" }));
             },

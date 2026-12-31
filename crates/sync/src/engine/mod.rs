@@ -77,6 +77,19 @@ pub struct LocalState {
     /// tool may copy one device's head before another's, so only one missing past [`WITHHELD_MS`] is a rollback.
     #[serde(default)]
     pub promised: BTreeMap<String, (u64, i64)>,
+    /// The notes folder that `files` describes. Empty in a state from an older version.
+    #[serde(default)]
+    pub folder: String,
+}
+
+impl LocalState {
+    /// Forgets what was in the folder, as a fresh device would, so nothing missing from it counts as deleted. What
+    /// must not go backwards stays: the generation, `pruned`, and the rollback memory (`seen`, `promised`, `vault`).
+    fn start_over(&mut self) {
+        self.files.clear();
+        self.deferred.clear();
+        self.gc = None;
+    }
 }
 
 /// How long a head that another device merged may stay out of storage's listing before it counts as withheld:
@@ -143,6 +156,8 @@ pub struct Summary {
     pub delete: Vec<String>,
     /// Versions kept side by side.
     pub conflicts: Vec<Conflict>,
+    /// How many pages of `download` were here before and come back, because the folder is not the one sync knew.
+    pub restored: usize,
     /// Bytes to send, before encryption.
     pub bytes_up: u64,
     /// Bytes to bring in.
@@ -171,6 +186,8 @@ pub struct Plan {
     uploads: Vec<String>,
     actions: Vec<Action>,
     publish: bool,
+    /// Whether the folder stopped matching the state, so this round starts over.
+    start_over: bool,
 }
 
 /// What a round did.
@@ -298,6 +315,11 @@ impl Engine {
             #[cfg(feature = "testing")]
             clock_offset: std::sync::atomic::AtomicI64::new(0),
         }
+    }
+
+    /// The notes folder, as the state records it.
+    fn folder(&self) -> String {
+        self.root.to_string_lossy().into_owned()
     }
 
     /// The vault's keys.

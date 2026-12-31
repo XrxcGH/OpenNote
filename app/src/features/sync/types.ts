@@ -28,6 +28,8 @@ export interface SyncStatus {
   errorCode: SyncErrorCode | null;
   error: string | null;
   conflicts: number;
+  /** Pages that came back since the app started, because the notes folder was not the one sync knew. */
+  restored: number;
 }
 
 export type BackendConfig = { kind: 'folder'; path: string } | { kind: 'webdav'; url: string; username: string };

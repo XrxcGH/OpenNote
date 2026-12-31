@@ -162,6 +162,9 @@ jobs:
         env:
           PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report
           OPENNOTE_UI_PERF: skip
+          # Shards split by test count, but tests differ in length. Set again from the shards' step times. One
+          # weight for each shard.
+          PWTEST_SHARD_WEIGHTS: '26:28:27:19'
       - name: Playwright perf, alone on the runner
         # The perf specs time the interface against a benchmark of the runner's speed. A test in the other worker
         # changed that speed from one second to the next: the 10,000-row table always ran beside the ink spec,
@@ -338,6 +341,9 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        # Only main saves, so pull requests don't push main's caches out of the 10 GB limit. They still restore them.
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
@@ -370,6 +376,8 @@ jobs:
           toolchain: stable
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install tools
         run: npm ci
       - name: Build the interface (the Rust app embeds it)
@@ -497,6 +505,8 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: WebKitGTK and the other system libraries the app links (Linux)
         if: runner.os == 'Linux'
         run: bash packaging/linux/install-build-deps.sh
@@ -554,6 +564,8 @@ jobs:
           toolchain: stable
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy for the core, the kill harness, and the benchmarks
         run: >-
           cargo clippy -p opennote-core -p opennote-crashtest -p opennote-perf
@@ -595,6 +607,8 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install a small TeX Live
         run: |
           sudo apt-get update
@@ -740,6 +754,8 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install tools
         run: npm ci
       - name: Rust fixture tests

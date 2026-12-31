@@ -24,7 +24,8 @@ pub fn is_link(arg: &str) -> bool {
     let arg = arg.trim();
     arg.len() <= MAX_LINK_LEN
         && arg.len() > PREFIX.len()
-        && arg[..PREFIX.len()].eq_ignore_ascii_case(PREFIX)
+        // `get`, as byte 11 of a file's path can be inside a letter.
+        && arg.get(..PREFIX.len()).is_some_and(|start| start.eq_ignore_ascii_case(PREFIX))
         && arg[PREFIX.len()..]
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '%' | '#' | '?' | '=' | '&' | '.'))
@@ -142,6 +143,8 @@ mod tests {
         assert!(!is_link("opennote://page/a b"));
         assert!(!is_link("opennote://page/\"; calc"));
         assert!(!is_link(&format!("opennote://{}", "a".repeat(600))));
+        // Byte 11 is inside the letter.
+        assert!(!is_link("C:\\Notes\\R\u{e9}sum\u{e9}.md"));
     }
 
     #[test]

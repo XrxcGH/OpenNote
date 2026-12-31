@@ -269,7 +269,10 @@ impl Core {
     }
 
     fn library_mut(&self) -> MutexGuard<'_, Library> {
-        self.inner.library.lock().unwrap_or_else(PoisonError::into_inner)
+        let mut library = self.inner.library.lock().unwrap_or_else(PoisonError::into_inner);
+        // A file that was busy or denied at start may read now.
+        library.reload_unread(self.inner.ctx.fs.as_ref());
+        library
     }
 
     /// Whether the last run of the app ended without a clean exit, for the start-up message.
