@@ -167,8 +167,9 @@ fn keep_other_keys(
 }
 
 /// - Sealed files that stay keep their header. When one device removed protection while another changed the
-///   section, the sealed manifest stays (an edit beats a delete), so the section stays protected, and the plain
-///   files are sealed in again at the next unlock. Removing protection again then removes it.
+///   section, the sealed manifest stays (an edit beats a delete), so the section stays protected. The plain files
+///   are sealed in again at the next unlock. Removing protection again then removes it.
+///
 /// - A protected `section.json` lists no pages, whichever copy they came from.
 /// - A header whose sealed files were removed goes, as when one device removed protection while another only
 ///   changed the public file.
