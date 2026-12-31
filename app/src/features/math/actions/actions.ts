@@ -3,6 +3,7 @@
 // one letter that make an equation true, by looking for where its two sides meet, and says which it found. Neither
 // pretends: what they cannot read or cannot find, they say so.
 import {
+  build,
   evaluateExact,
   findRoots,
   formatExpression,
@@ -129,15 +130,26 @@ function rootLatex(value: number): string {
 const MOST_ROOTS = 10;
 const SAMPLES = [-987.6, -12.3, -1.17, -0.43, 0.37, 1.23, 2.94, 17.9, 456.7];
 
+/** The size of what a side adds up: a side that cancels to nearly zero is as rough as its terms are big. */
+function sizeOf(node: Node): Node {
+  if (node.type === 'binary') {
+    if (node.op === '+' || node.op === '-') return build.add(sizeOf(node.left), sizeOf(node.right));
+    if (node.op === '*') return build.mul(sizeOf(node.left), sizeOf(node.right));
+    if (node.op === '/') return build.div(sizeOf(node.left), build.call('abs', node.right));
+  }
+  return build.call('abs', node);
+}
+
 /** True when the two sides agree wherever both have a value, at three or more of the sample points. */
-function isIdentity(left: string, right: string): boolean {
-  const [l, r] = [compileExpression(left), compileExpression(right)];
-  if (!l.ok || !r.ok) return false;
+function isIdentity(left: Node, right: Node, source: (node: Node) => string): boolean {
+  const [l, r] = [compileExpression(source(left)), compileExpression(source(right))];
+  const size = compileExpression(source(build.add(sizeOf(left), sizeOf(right))));
+  if (!l.ok || !r.ok || !size.ok) return false;
   let agreed = 0;
   for (const x of SAMPLES) {
     const [a, b] = [l.expression.evaluate(x), r.expression.evaluate(x)];
     if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-    if (Math.abs(a - b) > 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))) return false;
+    if (Math.abs(a - b) > 1e-9 * size.expression.evaluate(x)) return false;
     agreed += 1;
   }
   return agreed >= 3;
@@ -261,7 +273,7 @@ export function solveLatex(latex: string): ActionResult {
   const text = sides.right ? `(${source(sides.left)})-(${source(sides.right)})` : source(sides.left);
   const compiled = compileExpression(text);
   if (!compiled.ok) return unsupported;
-  if (isIdentity(source(sides.left), sides.right ? source(sides.right) : '0')) return { ok: false, reason: 'identity' };
+  if (isIdentity(sides.left, sides.right ?? build.num(0), source)) return { ok: false, reason: 'identity' };
   const found = findRoots((x) => compiled.expression.evaluate(x));
   if (found.length === 0) return { ok: false, reason: 'none' };
   // The ones nearest zero are the ones worth writing.
@@ -302,7 +314,7 @@ export function liveAnswer(latex: string): string | null {
   const source = (node: Node) =>
     formatExpression(node).replace(new RegExp(`(?<![A-Za-z])${name}(?![A-Za-z])`, 'g'), 'x');
   const compiled = compileExpression(`(${source(sides.left)})-(${source(sides.right)})`);
-  if (!compiled.ok || isIdentity(source(sides.left), source(sides.right))) return null;
+  if (!compiled.ok || isIdentity(sides.left, sides.right, source)) return null;
   const found = findRoots((x) => compiled.expression.evaluate(x), { steps: 4000, limit: 4 });
   if (found.length === 0) return null;
   return found.map((value) => `${name} = ${rootText(value)}`).join(', ');

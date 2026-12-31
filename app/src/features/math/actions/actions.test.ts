@@ -78,6 +78,10 @@ describe('wrong answers found by audit', () => {
     expect(solveLatex('2(x+1)=2x+2')).toEqual({ ok: false, reason: 'identity' });
     expect(liveAnswer('2(x+1)=2x+2')).toBeNull();
     expect(solveLatex('2(x+1)=2x+4')).toEqual({ ok: false, reason: 'none' });
+    // Sides that cancel to nearly zero are one; sides that are only small are not.
+    expect(solveLatex(String.raw`\sin(x)^2+\cos(x)^2-1=0`)).toEqual({ ok: false, reason: 'identity' });
+    const small = solveLatex(String.raw`1.6\cdot 10^{-19}x=3.2\cdot 10^{-19}`);
+    expect(small.ok && small.latex.endsWith('x = 2')).toBe(true);
     const periodic = solveLatex(String.raw`\sin(x)=0`);
     expect(periodic.ok && periodic.latex.match(/x = /g)).toHaveLength(10);
     expect(periodic.ok && periodic.latex.endsWith(String.raw`\ldots`)).toBe(true);

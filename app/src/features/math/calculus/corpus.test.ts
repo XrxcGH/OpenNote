@@ -193,6 +193,11 @@ describe('questions that have no answer', () => {
     expect(found.solved.ok ? '' : found.solved.reason).toBe(reason);
   });
 
+  it('works out an integral whose denominator is small but never zero', () => {
+    expect(solved('∫_-1^1 1/(0.0000000001*(x^2+1)) dx =').answer.text).toContain('1.5708e10');
+    expect(solved('∫_-1000^1000 1/(x^2+1) dx =').answer.text).toContain('3.13959');
+  });
+
   it('still works out an improper integral that converges', () => {
     expect(solved('∫_0^1 1/sqrt(x) dx =').answer.text).toBe('2');
   });

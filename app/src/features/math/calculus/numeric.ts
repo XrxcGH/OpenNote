@@ -171,15 +171,18 @@ function dangers(node: Node, out: Node[] = []): Node[] {
 }
 
 /**
- * True when f reaches zero strictly inside (a, b), even without changing sign, as (x - 3)^2 does at 3.
- * shortcut: findRoots calls anything under 1e-7 zero, so a denominator that only comes that close, such as
- * x^2 + 1e-8, counts too; scale the tolerance to the function if that ever matters.
+ * True when f, whose largest size on (a, b) is `largest`, reaches zero strictly inside, even without changing sign, as
+ * (x - 3)^2 does at 3. A low point that is only small, as in 1e-10 (x^2 + 1), is about as small close beside it.
  */
-function touchesZero(f: (x: number) => number, a: number, b: number): boolean {
+function touchesZero(f: (x: number) => number, a: number, b: number, largest: number): boolean {
   const [middle, half] = [(a + b) / 2, (b - a) / 2];
-  if (!(half > 0)) return false;
-  const roots = findRoots((u) => f(middle + u), { range: half, steps: 4000 });
-  return roots.some((u) => half - Math.abs(u) > 1e-6 * half);
+  if (!(half > 0) || !(largest > 0)) return false;
+  const size = (u: number) => Math.abs(f(middle + u)) || 0;
+  const roots = findRoots((u) => f(middle + u) / largest, { range: half, steps: 4000 });
+  const beside = 1e-3 * half;
+  return roots.some(
+    (u) => half - Math.abs(u) > 1e-6 * half && size(u) < 1e-6 * Math.max(size(u - beside), size(u + beside)),
+  );
 }
 
 /**
@@ -191,11 +194,13 @@ export function breaksInside(node: Node, x: string, a: number, b: number): boole
   return dangers(node).some((part) => {
     const f = evaluator(part);
     let previous = NaN;
+    let largest = 0;
     for (let i = 1; i < steps; i += 1) {
       const value = f({ [x]: a + ((b - a) * i) / steps });
       if (value === 0 || (Number.isFinite(previous) && Math.sign(value) !== Math.sign(previous))) return true;
       previous = value;
+      if (Number.isFinite(value)) largest = Math.max(largest, Math.abs(value));
     }
-    return touchesZero((v) => f({ [x]: v }), a, b);
+    return touchesZero((v) => f({ [x]: v }), a, b, largest);
   });
 }
