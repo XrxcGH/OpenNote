@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
+use std::path::Path;
 use std::time::Duration;
 
 use super::*;
@@ -9,6 +10,7 @@ use crate::seams::Codec;
 use crate::store::compact::CompactionPlan;
 use crate::store::fs::Fs;
 use crate::store::page_store::tests::{draw, stroke_n, Harness};
+use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule};
 use crate::testing::sample::sample_page;
 
 fn files(h: &Harness) -> PageFiles<'_> {
@@ -96,6 +98,33 @@ fn rebuilds_a_missing_or_damaged_list() {
         .unwrap()
         .versions
         .is_empty());
+}
+
+#[test]
+fn a_list_that_cannot_be_read_is_not_rebuilt_over() {
+    let h = Harness::new();
+    let fs = FaultFs::new(DurabilityModel::Ntfs);
+    let f = PageFiles {
+        fs: &fs,
+        codec: &h.codec,
+        dir: &h.dir,
+    };
+    let mut parents: Vec<&Path> = h.dir.ancestors().filter(|p| p.parent().is_some()).collect();
+    parents.reverse();
+    for dir in parents {
+        fs.create_dir_durable(dir).unwrap();
+    }
+    let page = sample_page();
+    let bytes = h.codec.write_page(&page);
+    write_version(&f, &bytes, &page, VersionReason::Closed, Some("Draft".into())).unwrap();
+    fs.inject(FaultRule {
+        pattern: "versions.json".into(),
+        kind: FsErrorKind::Busy,
+        times: Some(1),
+    });
+    assert!(list_versions(&f, &Limits::default()).is_err());
+    let list = list_versions(&f, &Limits::default()).unwrap();
+    assert_eq!(list.versions[0].name.as_deref(), Some("Draft"));
 }
 
 #[test]

@@ -22,6 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Sync no longer deletes notes on your other devices when this device's notes folder is missing, emptied, or changed. A missing folder stops sync with an error, and an empty or different one is filled from sync again.
 - Syncing with a WebDAV server over HTTPS no longer closes OpenNote.
+- A scheduled backup goes on to the other notebooks when one fails, and a failed run is tried again within an hour instead of after a whole interval.
+- A list of notebooks, a settings file for backups and other app choices, or a page's version list that can't be read for a moment is no longer replaced with an empty or rebuilt one.
+- Settings and window state that can't be saved are tried again instead of being dropped.
+- Opening a file whose path has non-ASCII letters no longer closes the app.
+- A webhook no longer sends a page whose section was protected while the delivery waited.
+- Copies of attachments opened from a protected section are removed from the temporary folder when the section locks, unless they hold changes that were not saved back.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

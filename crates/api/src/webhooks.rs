@@ -2,7 +2,7 @@
 //! is added, changes, or gets a new tag.
 //!
 //! - Each hook goes to one `https` address the person typed, for the notebooks they picked.
-//!   A page in a locked section never sends anything.
+//!   A page in a locked section never sends anything, also one protected while its delivery waited.
 //!
 //! - Only the page's title, IDs, and an `opennote://` link leave the PC, unless the person ticks "Send the page's
 //!   text too".
@@ -257,6 +257,8 @@ struct Shared {
     log: Arc<AccessLog>,
     poster: Arc<dyn Poster>,
     backoff: Vec<Duration>,
+    /// Whether the page with this ID is locked now.
+    locked: Box<dyn Fn(&str) -> bool + Send + Sync>,
     notify: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -267,13 +269,15 @@ pub struct Dispatcher {
 }
 
 impl Dispatcher {
-    /// Starts the sender. `notify` runs after each log entry, so App permissions can refresh.
+    /// Starts the sender. `locked` is asked about a delivery's page right before each try. `notify` runs after each
+    /// log entry, so App permissions can refresh.
     pub fn start(
         grants: Arc<Grants>,
         secrets: Arc<dyn SecretStore>,
         log: Arc<AccessLog>,
         poster: Arc<dyn Poster>,
         backoff: Vec<Duration>,
+        locked: impl Fn(&str) -> bool + Send + Sync + 'static,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Dispatcher {
         let shared = Arc::new(Shared {
@@ -284,6 +288,7 @@ impl Dispatcher {
             log,
             poster,
             backoff,
+            locked: Box::new(locked),
             notify: Box::new(notify),
         });
         let worker = shared.clone();
@@ -474,6 +479,21 @@ fn run(shared: &Shared) {
         let Some(hook) = live else {
             continue;
         };
+        // Nor does a page whose section was protected meanwhile: the body holds its title, and maybe its text.
+        if (shared.locked)(&delivery.page_id) {
+            shared.log.add(
+                Entry::new(
+                    &format!("webhook:{}", delivery.hook),
+                    &delivery.name,
+                    "webhook.deliver",
+                    Outcome::Refused,
+                )
+                .target(&delivery.page_id, None)
+                .detail("not sent: the page is locked"),
+            );
+            (shared.notify)();
+            continue;
+        }
         delivery.url = hook.url;
         let result = send(shared, &delivery.hook, &delivery.url, &delivery.body);
         delivery.tries += 1;

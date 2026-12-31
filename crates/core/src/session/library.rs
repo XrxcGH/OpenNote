@@ -101,24 +101,43 @@ impl Default for LibraryFile {
 pub struct Library {
     path: PathBuf,
     file: LibraryFile,
+    /// Why the file couldn't be read, while it couldn't. Saving then would replace the person's list with less.
+    unreadable: Option<FsError>,
 }
 
 impl Library {
     /// Reads the library. A missing file gives an empty library. A damaged file is kept aside as
-    /// `library.json.damaged`, so a later save doesn't lose what a person could still recover by hand.
+    /// `library.json.damaged`, so a later save doesn't lose what a person could still recover by hand. A file that
+    /// can't be read gives an empty library that refuses to save until [`Library::reload_unread`] reads it.
     pub fn load(fs: &dyn Fs, data: &DataLayout) -> Library {
-        let path = data.root.join(LIBRARY_FILE);
+        Library::read(fs, data.root.join(LIBRARY_FILE))
+    }
+
+    /// Reads the file again if the last read failed.
+    pub fn reload_unread(&mut self, fs: &dyn Fs) {
+        if self.unreadable.is_some() {
+            *self = Library::read(fs, self.path.clone());
+        }
+    }
+
+    fn read(fs: &dyn Fs, path: PathBuf) -> Library {
+        let mut unreadable = None;
         let file = match fs.read(&path, MAX_LIBRARY_BYTES) {
             Ok(bytes) => match serde_json::from_slice::<LibraryFile>(&bytes) {
                 Ok(file) if file.version == LIBRARY_VERSION => file,
                 _ => {
-                    let _ = fs.write_derived(&data.root.join("library.json.damaged"), &bytes);
+                    let _ = fs.write_derived(&path.with_file_name("library.json.damaged"), &bytes);
                     LibraryFile::default()
                 }
             },
-            Err(_) => LibraryFile::default(),
+            Err(error) => {
+                if error.kind != FsErrorKind::NotFound {
+                    unreadable = Some(error);
+                }
+                LibraryFile::default()
+            }
         };
-        let mut library = Library { path, file };
+        let mut library = Library { path, file, unreadable };
         library.settle_rename(fs);
         library
     }
@@ -313,6 +332,9 @@ impl Library {
     }
 
     fn save(&self, fs: &dyn Fs) -> Result<(), CoreError> {
+        if let Some(error) = &self.unreadable {
+            return Err(CoreError::Fs(error.clone()));
+        }
         if let Some(dir) = self.path.parent() {
             ensure_dir_all(fs, dir)?;
         }
@@ -350,6 +372,7 @@ mod tests {
 
     use super::*;
     use crate::id::Id;
+    use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule};
     use crate::testing::MemFs;
 
     fn entry(n: u64) -> LibraryEntry {
@@ -447,6 +470,24 @@ mod tests {
         let library = Library::load(&fs, &data);
         assert!(library.entries().is_empty());
         assert_eq!(fs.get(Path::new("/data/library.json.damaged")).unwrap(), b"{broken");
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_never_replaced() {
+        let fs = FaultFs::new(DurabilityModel::Ntfs);
+        let data = DataLayout::new("/data");
+        Library::load(&fs, &data).add(&fs, entry(1), None).unwrap();
+        fs.inject(FaultRule {
+            pattern: LIBRARY_FILE.to_owned(),
+            kind: FsErrorKind::Busy,
+            times: Some(1),
+        });
+        let mut library = Library::load(&fs, &data);
+        assert!(library.add(&fs, entry(2), None).is_err());
+        assert_eq!(titles(&Library::load(&fs, &data)), ["Notebook 1"]);
+        library.reload_unread(&fs);
+        library.add(&fs, entry(2), None).unwrap();
+        assert_eq!(titles(&Library::load(&fs, &data)), ["Notebook 1", "Notebook 2"]);
     }
 
     #[test]

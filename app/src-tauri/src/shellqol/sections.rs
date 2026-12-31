@@ -24,6 +24,7 @@ use crate::{
     ipc::{IpcError, IpcResult},
     notes::from_core,
     notes::tree::Found,
+    page_extras::attach,
 };
 
 /// The longest password the calls take, in bytes.
@@ -101,7 +102,10 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
         "protect.lock" => {
             let id = node_id(args, "id")?;
             reopening(app, bridge, &id, |b, root, section| {
-                b.core.lock_section(root, section).map(|_| ())
+                let copies = attach::protected_copies(b, Some(section));
+                b.core.lock_section(root, section)?;
+                attach::remove_locked_copies(&copies);
+                Ok(())
             })
         }
         "protect.lockAll" => lock_all(app, bridge).map(|n| json!({ "ok": true, "notebooks": n })),
@@ -249,7 +253,11 @@ fn delete_pages(app: &AppHandle, bridge: &CoreBridge, args: &Value) -> IpcResult
 /// Locks every protected section. Returns how many notebooks closed and opened again.
 fn lock_all(app: &AppHandle, bridge: &CoreBridge) -> IpcResult<usize> {
     let pages = run_notes(app, bridge, |b| {
-        let reopened = b.core.lock_all_sections().map_err(from_core)?;
+        let copies = attach::protected_copies(b, None);
+        let locked = b.core.lock_all_sections();
+        // Also when one notebook failed: the others are locked.
+        attach::remove_locked_copies(&copies);
+        let reopened = locked.map_err(from_core)?;
         let mut pages = Vec::new();
         for root in &reopened {
             if let Some(book) = b.core.find_open(root).map(|n| n.id()) {
