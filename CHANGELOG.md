@@ -25,6 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.
 - In the statistics kit, the Open a file button no longer crowds the data box.
 - Equations in the worked steps of the tool kits have a little more room below them.
+- A page that can't be saved when it closes, for example because the disk is full, keeps its edits. Opening it again shows them, and OpenNote keeps trying to save. Before, it opened without them until the notebook was opened again, and saving it then could drop them for good.
+- A page with edits that can't be saved is no longer moved to another notebook or deleted. OpenNote reports the problem instead of leaving the edits behind.
+- When another program or device changed a page and its version can't be kept as a conflict copy, OpenNote no longer saves over it. It keeps your edits and tries again.
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
 - Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.

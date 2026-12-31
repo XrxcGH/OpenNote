@@ -244,8 +244,11 @@ impl NotebookHandle {
         pages
     }
 
-    /// Closes the open pages among `pages` in every window, each with a final save (spec 12.2, step 1).
-    pub(crate) fn close_pages(&self, pages: &[PageId]) {
+    /// Closes the open pages among `pages` in every window, each with a final save (spec 12.2, step 1). Fails if one
+    /// can't be saved, since what follows would take the page without its last edits.
+    pub(crate) fn close_pages(&self, pages: &[PageId]) -> Result<(), CoreError> {
+        // Every page saves before the first one closes, so a failure leaves them all open.
+        self.save_open(pages)?;
         let sessions: Vec<_> = self
             .inner
             .sessions()
@@ -253,13 +256,14 @@ impl NotebookHandle {
             .filter(|s| pages.contains(&s.id))
             .collect();
         for session in sessions {
-            let _ = session.finish(Why::Close);
+            session.close_saved()?;
         }
+        Ok(())
     }
 
     /// Deletes nodes to Trash after closing their open pages.
     pub(crate) fn delete_nodes(&self, nodes: &[NodeRef], reason: TrashReason) -> Result<Vec<TrashItemId>, CoreError> {
-        self.close_pages(&self.pages_under(nodes));
+        self.close_pages(&self.pages_under(nodes))?;
         self.change(true, |t| t.store.delete(nodes, reason))
     }
 
@@ -276,7 +280,7 @@ impl NotebookHandle {
         }
         self.inner.check_open()?;
         target.inner.check_open()?;
-        self.close_pages(&self.pages_under(&[node]));
+        self.close_pages(&self.pages_under(&[node]))?;
         let source_first = Arc::as_ptr(&self.inner) < Arc::as_ptr(&target.inner);
         let (mut source, mut dest) = if source_first {
             let a = self.inner.tree();
