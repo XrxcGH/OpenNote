@@ -60,12 +60,22 @@ interface Work {
 }
 
 const TABLE = standardFunctions('strict');
+const TRIG = new Set(['sin', 'cos', 'tan', 'sec', 'csc', 'cot']);
 /** Functions that give a result in the unit of their arguments, by working on the number as shown. */
 const SHOWN = new Set(['abs', 'floor', 'ceil', 'round', 'trunc']);
 const ROOTS: Readonly<Record<string, number>> = { sqrt: 2, cbrt: 3 };
 
 const plain = (si: number): Quantity => ({ si, dim: NO_DIMENSION, display: null });
 const isReading = (q: Quantity): boolean => q.display !== null && q.display.offset !== 0;
+
+const isFrequency = (dim: Dimension): boolean => sameDim(dim, [0, 0, -1, 0, 0]);
+
+/** The unit of an angle times or over a plain number, so 2 * 30 deg is still an angle. Angles have no dimension. */
+function angleOf(op: '*' | '/', left: Quantity, right: Quantity): Display | null {
+  const bare = (q: Quantity) => q.display === null && isPlain(q.dim);
+  if (bare(right)) return isPlain(left.dim) ? left.display : null;
+  return op === '*' && bare(left) && isPlain(right.dim) ? right.display : null;
+}
 
 function mismatch(node: Node): ExprError {
   return new ExprError('unit-mismatch', node.pos, undefined, { length: Math.max(1, node.end - node.start) });
@@ -130,7 +140,20 @@ class QuantityEvaluator {
     const value = this.eval(node.value);
     const { dim, display } = resolveUnit(node.unit, this.env.units);
     if (!sameDim(value.dim, dim)) throw mismatch(node);
-    return { si: value.si, dim, display };
+    const turns = isFrequency(dim) ? this.turns(value.display, display) : 1;
+    return { si: value.si * turns, dim, display };
+  }
+
+  /**
+   * Hz and rpm count turns each second, but rad/s and deg/s count radians each second, so a conversion from one
+   * kind to the other is a factor of 2 pi.
+   */
+  private turns(from: Display | null, to: Display): number {
+    const angular = (d: Display) => d.parts.some((p) => isPlain(this.env.units.find(p.name)?.dim ?? NO_DIMENSION));
+    const named = (d: Display) => d.parts.length === 1 && d.parts[0].power === 1;
+    if (from === null) return 1;
+    if (named(from) && angular(to)) return 2 * Math.PI;
+    return angular(from) && named(to) ? 1 / (2 * Math.PI) : 1;
   }
 
   private unary(node: UnaryNode): Quantity {
@@ -179,7 +202,7 @@ class QuantityEvaluator {
     const si = finite(operation(op, true, true)(left.si, right.si));
     const dim = addDims(left.dim, right.dim, divide ? -1 : 1);
     const parts = mergeParts(left.display?.parts ?? [], right.display?.parts ?? [], divide ? -1 : 1);
-    return { si, dim, display: this.showable(dim, parts) };
+    return { si, dim, display: this.showable(dim, parts) ?? (isPlain(dim) ? angleOf(op, left, right) : null) };
   }
 
   /** The display for a product, or null when no unit is left to show or the parts no longer match the dimension. */
@@ -212,6 +235,9 @@ class QuantityEvaluator {
     const fn = findFunction(TABLE, name);
     if (fn === undefined) return this.callName(name, args);
     if (args.length < fn.min || args.length > fn.max) throw new ExprError('arity', -1, name);
+    // 30 deg is held in radians, so a trig function reads it as radians whatever the angle mode is.
+    if (TRIG.has(name) && args[0].display !== null && isPlain(args[0].dim))
+      return plain(finite(fn.run([args[0].si], 'rad')));
     if (SHOWN.has(name)) return this.shown(fn.run, args[0], args.slice(1), owner);
     if (name === 'min' || name === 'max') return this.extreme(name, args, owner);
     if (name === 'hypot') return this.hypot(args, owner);

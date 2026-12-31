@@ -41,6 +41,14 @@ function group(source: string, at: number): [string, number] {
 export function latexToText(latex: string): string {
   let out = '';
   let i = 0;
+  // A name written against a letter or a digit would read as one word: a\sin is a sin, not arcsin.
+  const put = (word: string) => {
+    out += /[A-Za-z0-9]$/.test(out) ? ` ${word}` : word;
+  };
+  const putName = (word: string) => {
+    put(word);
+    if (/^[A-Za-z0-9]/.test(latex.slice(i))) out += ' ';
+  };
   while (i < latex.length) {
     const c = latex[i];
     if (c === '\\') {
@@ -56,12 +64,12 @@ export function latexToText(latex: string): string {
       } else if (name === 'sqrt') {
         if (latex[i] === '[') throw new Unsupported();
         const [inner, after] = group(latex, i);
-        out += `sqrt(${latexToText(inner)})`;
+        put(`sqrt(${latexToText(inner)})`);
         i = after;
       } else if (name === 'cdot' || name === 'times') out += '*';
       else if (name === 'div') out += '/';
-      else if (name === 'pi') out += 'pi';
-      else if (name in FUNCTIONS) out += FUNCTIONS[name];
+      else if (name === 'pi') putName('pi');
+      else if (name in FUNCTIONS) putName(FUNCTIONS[name]);
       else if (!IGNORED.has(name)) throw new Unsupported();
     } else if (c === '{') {
       const [inner, after] = group(latex, i);

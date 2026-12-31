@@ -121,7 +121,10 @@ export function firstPeak(r: SecondOrder): Peak | null {
   const horizon = 12 / slowest;
   const steps = 40_000;
   let previousT = 0;
-  let previous = r.slope(0);
+  // A starting slope of zero comes out as rounding noise of either sign, so it is judged by the response's own scale.
+  const still = 1e-9 * (Math.abs(r.xf - r.x0) * r.omega0 + Math.abs(r.dx0));
+  const start = r.slope(0);
+  let previous = Math.abs(start) <= still ? 0 : start;
   for (let i = 1; i <= steps; i++) {
     const t = (horizon * i) / steps;
     const slope = r.slope(t);

@@ -135,6 +135,52 @@ describe('Rotate 90 degrees on the lasso bar', () => {
   });
 });
 
+describe('a text box under the lasso', () => {
+  const block = { id: 'b', type: 'text', frame: { x: 784, y: 502 } };
+  const boxHost = {
+    ...host,
+    viewport: { get: () => null },
+    layer: {
+      get: () => ({
+        blocks: () => [block],
+        block: () => block,
+        upsert: () => undefined,
+        view: () => ({ element: document.createElement('div'), measure: () => ({ x: 784, y: 502, w: 114, h: 160 }) }),
+      }),
+      subscribe: () => () => undefined,
+    },
+  } as unknown as InkHost;
+
+  it('turns about its center and stays upright on Rotate 90 degrees, and still moves with an arrow key', async () => {
+    document.body.append(chrome);
+    const transform = vi.fn((..._args: unknown[]) => Promise.resolve(true));
+    const moving = {
+      ...surface,
+      transform,
+      endPreview: () => undefined,
+      index: { all: () => [], query: () => [] },
+    } as unknown as InkSurface;
+    selection = { blocks: ['b'], strokes: [], lasso: [] };
+    const frame = attachSelectionFrame(boxHost, moving);
+    const framed = async (call: number) => {
+      await vi.waitFor(() => expect(transform).toHaveBeenCalledTimes(call + 1));
+      const edits = transform.mock.calls[call]![2] as { frame: { x: number; y: number } }[];
+      return edits[0]!.frame;
+    };
+    chrome.querySelector<HTMLButtonElement>('[data-ink-action="rotate"]')!.click();
+    const turned = await framed(0);
+    expect(turned.x).toBeCloseTo(784);
+    expect(turned.y).toBeCloseTo(502);
+    chrome
+      .querySelector<HTMLElement>('[data-ink-move]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(await framed(1)).toEqual({ x: 785, y: 502 });
+    frame.stop();
+    chrome.remove();
+    selection = { blocks: [], strokes: [] };
+  });
+});
+
 describe('a text box selected alone (Beta 6, owner bugs 5 and 8)', () => {
   const box = document.createElement('div');
   const boxHost = {

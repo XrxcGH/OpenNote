@@ -584,7 +584,15 @@ class FrameView implements SelectionFrame {
       const block = layer?.block(id);
       const f = block?.frame;
       if (!block || f?.x === undefined || f.y === undefined || block.lock) return [];
-      const [a, , , d, e, fy] = matrix;
+      const [a, b, c, d, e, fy] = matrix;
+      // A turn carries the box's center round and leaves the box upright, at its own size.
+      if (b !== 0 || c !== 0) {
+        const size = layer?.view(id)?.measure();
+        const [halfW, halfH] = [(f.w ?? size?.w ?? 0) / 2, (f.h ?? size?.h ?? 0) / 2];
+        const [cx, cy] = [f.x + halfW, f.y + halfH];
+        const turned = { ...f, x: a * cx + c * cy + e - halfW, y: b * cx + d * cy + fy - halfH };
+        return [{ edit: 'moveBlock', block: id, frame: turned }];
+      }
       // A text box that takes its width from its text gets one when it is resized.
       const w = f.w ?? (a !== 1 && block.type === 'text' ? layer?.view(id)?.measure().w : undefined);
       const next = { ...f, x: a * f.x + e, y: d * f.y + fy, ...(w !== undefined ? { w: w * a } : {}) };

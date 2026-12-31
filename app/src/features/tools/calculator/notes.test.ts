@@ -120,6 +120,21 @@ describe('the calculator unit table as a unit system', () => {
   });
 });
 
+describe('angle units', () => {
+  it('are angles inside trig functions, whatever the angle mode', () => {
+    expect(answers(['sin(30 deg) =', 'sin(30) =', 'cos(2 * 30 deg) ='])).toEqual(['0.5', '0.5', '0.5']);
+    expect(evaluateNotes(['sin(30 deg) ='], { angle: 'rad' })[0]).toMatchObject({ text: '0.5' });
+  });
+
+  it('counts radians in rad/s and turns in rpm and Hz', () => {
+    expect(answers(['60 rpm in rad/s =', '60 rpm in Hz =', '10 rad/s * 3 s ='])).toEqual([
+      '6.28318530718 rad/s',
+      '1 Hz',
+      '30',
+    ]);
+  });
+});
+
 describe('long lines', () => {
   it('reads a long run of equals signs in linear time and refuses a question over the length limit', () => {
     const started = performance.now();
@@ -193,6 +208,11 @@ describe('names and units', () => {
       'function',
       '12',
     ]);
+  });
+
+  it('reads the unit after a number when the name it matches has a unit of its own', () => {
+    expect(answers(['m = 80 kg', 'd = 5 m'])).toEqual(['80 kg', '5 m']);
+    expect(answers(['x = 3', '5 x ='])).toEqual(['3', '15']);
   });
 
   it('reads a one-letter unit only in its own case, and longer names in any case', () => {

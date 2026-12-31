@@ -19,6 +19,7 @@ export const smart = {
     emptySide: 'There is nothing on one side of the equals sign in “{near}”. Write it, then try again.',
     unchanged: 'It is already as simple as this action can make it.',
     none: 'No real solution was found between -1000 and 1000.',
+    identity: 'This is true for every value of the letter where both sides are defined.',
     letters: 'Solve needs an equation with exactly one letter in it.',
   },
   grapher: {

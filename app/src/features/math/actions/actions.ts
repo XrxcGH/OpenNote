@@ -22,7 +22,7 @@ import { Unsupported, latexToText, treeToLatex } from './convert';
 
 export type ActionResult =
   | { ok: true; latex: string }
-  | { ok: false; reason: 'unsupported' | 'unchanged' | 'none' | 'letters' }
+  | { ok: false; reason: 'unsupported' | 'unchanged' | 'none' | 'letters' | 'identity' }
   | { ok: false; reason: 'unfinished' | 'unclosed' | 'emptySide'; near: string };
 
 const CONSTANTS = new Set(['pi', 'e', 'tau', 'phi']);
@@ -123,6 +123,24 @@ function rootLatex(value: number): string {
     if (Math.abs(value - p / q) < 1e-7) return `${p < 0 ? '-' : ''}\\frac{${Math.abs(p)}}{${q}}`;
   }
   return String(Number(value.toPrecision(6)));
+}
+
+/** The most solutions written after an equation; a periodic one has hundreds in range. */
+const MOST_ROOTS = 10;
+const SAMPLES = [-987.6, -12.3, -1.17, -0.43, 0.37, 1.23, 2.94, 17.9, 456.7];
+
+/** True when the two sides agree wherever both have a value, at three or more of the sample points. */
+function isIdentity(left: string, right: string): boolean {
+  const [l, r] = [compileExpression(left), compileExpression(right)];
+  if (!l.ok || !r.ok) return false;
+  let agreed = 0;
+  for (const x of SAMPLES) {
+    const [a, b] = [l.expression.evaluate(x), r.expression.evaluate(x)];
+    if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+    if (Math.abs(a - b) > 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))) return false;
+    agreed += 1;
+  }
+  return agreed >= 3;
 }
 
 /** The equations of a system: rows of cases, aligned, or a list split by \\ or semicolons. Null for one equation. */
@@ -243,9 +261,16 @@ export function solveLatex(latex: string): ActionResult {
   const text = sides.right ? `(${source(sides.left)})-(${source(sides.right)})` : source(sides.left);
   const compiled = compileExpression(text);
   if (!compiled.ok) return unsupported;
+  if (isIdentity(source(sides.left), sides.right ? source(sides.right) : '0')) return { ok: false, reason: 'identity' };
   const found = findRoots((x) => compiled.expression.evaluate(x));
   if (found.length === 0) return { ok: false, reason: 'none' };
-  const answer = found.map((value) => `${name} = ${rootLatex(value)}`).join(',\\ ');
+  // The ones nearest zero are the ones worth writing.
+  const shown = [...found]
+    .sort((a, b) => Math.abs(a) - Math.abs(b))
+    .slice(0, MOST_ROOTS)
+    .sort((a, b) => a - b);
+  const more = found.length > shown.length ? ',\\ \\ldots' : '';
+  const answer = shown.map((value) => `${name} = ${rootLatex(value)}`).join(',\\ ') + more;
   return { ok: true, latex: `${latex.trim()} \\quad\\Rightarrow\\quad ${answer}` };
 }
 
@@ -277,7 +302,7 @@ export function liveAnswer(latex: string): string | null {
   const source = (node: Node) =>
     formatExpression(node).replace(new RegExp(`(?<![A-Za-z])${name}(?![A-Za-z])`, 'g'), 'x');
   const compiled = compileExpression(`(${source(sides.left)})-(${source(sides.right)})`);
-  if (!compiled.ok) return null;
+  if (!compiled.ok || isIdentity(source(sides.left), source(sides.right))) return null;
   const found = findRoots((x) => compiled.expression.evaluate(x), { steps: 4000, limit: 4 });
   if (found.length === 0) return null;
   return found.map((value) => `${name} = ${rootText(value)}`).join(', ');

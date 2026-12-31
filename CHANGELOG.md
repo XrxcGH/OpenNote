@@ -26,6 +26,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Borders, fields, the protected page bar and its error message use the theme's colors. Before, some borders and backgrounds were missing or plain.
 - With the dark theme and "Always paper white", the page title and other text on the page can be read again.
 - With a Windows contrast theme, filled buttons such as Done, Import and Empty Trash, and the selected calendar day, show their labels.
+- Simplify keeps the multiplied exponent of a power of a power, so (e^x)^2 is e^(2x), and the square root of x^2 is |x|.
+- Simplify no longer takes a minus sign out of a square root or other even root, so the square root of -4 is not -2.
+- Simplify no longer reads a letter written before a function as part of its name, such as a sin x as arcsin x.
+- A definite integral across a point where the function is unbounded, such as 1/(x-3)^2 from 1 to 4, no longer gives a number.
+- In math lines, sin(30 deg) is 0.5, and converting between rpm and rad/s includes the factor of 2 pi.
+- In math lines, a number followed by a unit stays a unit when a variable of the same name has its own unit, so 5 m is 5 meters after m = 80 kg.
+- Solve on an equation that is always true says so instead of freezing the page, and it lists at most ten solutions.
+- The parallel RLC circuit tool shows its peak current again instead of 0 A.
+- Rotate 90 degrees on a lassoed text box or picture keeps it in place and upright instead of moving it away.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

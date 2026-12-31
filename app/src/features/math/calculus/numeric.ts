@@ -1,7 +1,7 @@
 // Numbers for the calculus tools: evaluating a tree at a point, checking an antiderivative by its slope, integrating
 // numerically, and reading a decimal back as a familiar exact value (a fraction, a multiple of pi, a square root).
 // Every exact answer the tools give is checked here against a number worked out another way first.
-import { build, compileNode } from '../../../core/expr';
+import { build, compileNode, findRoots } from '../../../core/expr';
 import type { Compiled, Node } from '../../../core/expr';
 import { TABLE } from '../grapher/dialect';
 
@@ -171,6 +171,18 @@ function dangers(node: Node, out: Node[] = []): Node[] {
 }
 
 /**
+ * True when f reaches zero strictly inside (a, b), even without changing sign, as (x - 3)^2 does at 3.
+ * shortcut: findRoots calls anything under 1e-7 zero, so a denominator that only comes that close, such as
+ * x^2 + 1e-8, counts too; scale the tolerance to the function if that ever matters.
+ */
+function touchesZero(f: (x: number) => number, a: number, b: number): boolean {
+  const [middle, half] = [(a + b) / 2, (b - a) / 2];
+  if (!(half > 0)) return false;
+  const roots = findRoots((u) => f(middle + u), { range: half, steps: 4000 });
+  return roots.some((u) => half - Math.abs(u) > 1e-6 * half);
+}
+
+/**
  * True when the function has a pole or a gap strictly between the ends: some denominator, log inside, or cosine
  * under tan changes sign or reaches zero there. The ends themselves are left to the limits.
  */
@@ -184,6 +196,6 @@ export function breaksInside(node: Node, x: string, a: number, b: number): boole
       if (value === 0 || (Number.isFinite(previous) && Math.sign(value) !== Math.sign(previous))) return true;
       previous = value;
     }
-    return false;
+    return touchesZero((v) => f({ [x]: v }), a, b);
   });
 }

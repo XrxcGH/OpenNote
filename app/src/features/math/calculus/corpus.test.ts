@@ -185,11 +185,16 @@ describe('questions that have no answer', () => {
     ['lim_(x→0) 1/x =', 'noLimit'],
     ['Σ_(n=1)^∞ 1/n =', 'diverges'],
     ['∫_-1^1 1/x dx =', 'undefinedOnInterval'],
+    ['∫_1^4 1/(x-3)^2 dx =', 'undefinedOnInterval'],
     ['∫_1^∞ 1/x dx =', 'diverges'],
   ])('%s says %s', (source, reason) => {
     const found = calculusAnswer(source, { mode: 'text' })!;
     expect(found.solved.ok).toBe(false);
     expect(found.solved.ok ? '' : found.solved.reason).toBe(reason);
+  });
+
+  it('still works out an improper integral that converges', () => {
+    expect(solved('∫_0^1 1/sqrt(x) dx =').answer.text).toBe('2');
   });
 
   it('leaves ordinary lines and equations alone', () => {

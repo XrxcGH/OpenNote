@@ -3,7 +3,8 @@
 // terms are collected, powers of the same base are joined (x^2 * x is x^3, e^x * e^(2x) is e^(3x)), fractions
 // cancel (2x / (2x) is 1), and functions of plain numbers that have a familiar exact value fold (sin(pi/6) is 1/2).
 // A number times a sum is spread over the sum; other products of sums stay as they are, so nothing grows by itself.
-// Like most computer algebra, it treats letters as ordinary positive numbers: (x^2)^(1/2) is x.
+// Like most computer algebra, it treats letters as ordinary positive numbers, except where an even power hides the
+// sign: (x^2)^(1/2) is |x|.
 import { build, formatExpression, fractions } from '../../../core/expr';
 import type { Node, Rational } from '../../../core/expr';
 import { foldCall } from './exact';
@@ -160,12 +161,13 @@ function pullPower(value: bigint, k: number): [bigint, bigint] {
   return [out, rest];
 }
 
-/** A positive fraction to a fractional power, with what is exact taken out: sqrt(12/9) is 2 sqrt(3) / 3. */
+/** A fraction to a fractional power, with what is exact taken out: sqrt(12/9) is 2 sqrt(3) / 3. A negative one only
+ * comes here for a whole or an odd root. */
 function powerOfCoefficient(coef: Rational, q: Rational): Term {
   if (R.isInteger(q)) return { coef: R.powInt(coef, q.n), factors: [] };
   const k = Number(q.d);
   const magnitude = q.n < 0n ? -q.n : q.n;
-  let out = coef.n < 0n ? R.neg(ONE) : ONE;
+  let out = coef.n < 0n && magnitude % 2n === 1n ? R.neg(ONE) : ONE;
   const parts: Factor[] = [];
   for (const [value, side] of [
     [R.abs(coef).n, 1n],
@@ -185,14 +187,25 @@ function power(form: Form, q: Rational): Form {
   if (isOne(q)) return form;
   if (form.length > 1) return [{ coef: ONE, factors: [factor(toNode(form), q)] }];
   const [term] = form;
-  const raised: Term = {
-    coef: ONE,
-    factors: term.factors.map((f) => ({
-      ...f,
-      exp: isRational(f.exp) ? R.mul(f.exp, q) : (constantOf(norm(build.mul(f.exp, rationalNode(q)))) ?? f.exp),
-    })),
-  };
+  // An even root of a negative number is not real, so nothing is taken out of it: sqrt(-4), sqrt(-x).
+  if (term.coef.n < 0n && q.d % 2n === 0n) return [{ coef: ONE, factors: [factor(toNode(form), q)] }];
+  const raised: Term = { coef: ONE, factors: term.factors.map((f) => raiseFactor(f, q)) };
   return addForms([], [multiplyTerms(powerOfCoefficient(term.coef, q), raised)]);
+}
+
+const isPositive = (base: Node) =>
+  (base.type === 'num' && base.value > 0) || (base.type === 'name' && (base.name === 'e' || base.name === 'pi'));
+
+/** (b^u)^q for one factor. */
+function raiseFactor(f: Factor, q: Rational): Factor {
+  if (!isRational(f.exp)) {
+    const joined = norm(build.mul(f.exp, rationalNode(q)));
+    return { ...f, exp: constantOf(joined) ?? toNode(joined) };
+  }
+  const exp = R.mul(f.exp, q);
+  // An even power hides the sign, so an odd result needs the absolute value.
+  const hidesSign = f.exp.n % 2n === 0n && exp.n % 2n !== 0n && !isPositive(f.base);
+  return hidesSign ? factor(build.call('abs', f.base), exp) : { ...f, exp };
 }
 
 function raise(base: Form, exponent: Node): Form {
