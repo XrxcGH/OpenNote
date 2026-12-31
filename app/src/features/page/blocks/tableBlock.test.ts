@@ -6,7 +6,9 @@
 // checks-disable-file modifiability: one describe block per feature
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { executeCommand } from '../../../commands/registry';
 import type { TableData } from '../../../editor/schema/specs';
 import { readBrowserSelection } from '../../../editor/keySelection';
@@ -386,7 +388,8 @@ describe('a click the editor has not read yet', () => {
       editor.view.dispatch(editor.state.tr.insertText(text, $from.start(), $from.end()));
     };
     enter(1, 1, '=1+1');
-    click(editor, 0, 0);
+    // Not the first cell: just after focus, ProseMirror takes a move there without a press for the browser's reset.
+    click(editor, 2, 0);
     readBrowserSelection(editor.view);
     await vi.waitFor(() => expect(results()).toEqual(['2']));
 
@@ -396,6 +399,16 @@ describe('a click the editor has not read yet', () => {
     vi.advanceTimersByTime(200);
     expect(caret(editor)).toEqual([2, 2]);
     expect(results()).toEqual(['2', '4']);
+  });
+
+  it('is kept when a tool of the table adds its plugin', async () => {
+    const { editor } = await tablePage();
+    const mark = ({ doc }: Editor['state']) =>
+      DecorationSet.create(doc, [Decoration.node(0, doc.content.size, { class: 'added' })]);
+    click(editor, 2, 2);
+    editor.registerPlugin(new Plugin({ props: { decorations: mark } }));
+    expect(editor.view.dom.querySelector('.added')).not.toBeNull();
+    expect(caret(editor)).toEqual([2, 2]);
   });
 
   it('is kept when new data arrives', async () => {

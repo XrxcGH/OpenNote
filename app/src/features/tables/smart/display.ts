@@ -243,8 +243,9 @@ export function displayPlugin(): Plugin<DisplayState> {
     },
     // The editor may already have focus when this is added, and no focus event will say so.
     view(view) {
+      // In this task, so no click can come between and be lost to the redraw.
       if (view.hasFocus())
-        setTimeout(() => !view.isDestroyed && view.dispatch(view.state.tr.setMeta(displayState, true)));
+        queueMicrotask(() => !view.isDestroyed && view.dispatch(view.state.tr.setMeta(displayState, true)));
       return {};
     },
     props: {

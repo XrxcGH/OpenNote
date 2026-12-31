@@ -256,21 +256,26 @@ describe('the measuring pass in an editor', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('keeps a click the editor has not read yet when it draws again', () => {
+  // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
+  const click = (cell: number) =>
+    document.getSelection()!.collapse(view!.dom.querySelectorAll('td')[cell].querySelector('p'), 0);
+  const caretCell = () => view!.state.selection.$from.index(1) * 3 + view!.state.selection.$from.index(2);
+
+  it('keeps a click the editor has not read yet when the sheet settings change', () => {
+    const { sent } = mount();
+    view!.focus();
+    click(4);
+    refreshSheetRender(view!);
+    expect(sent.at(-1)?.getMeta(sheetRenderKey)).toEqual({ refresh: true });
+    expect(caretCell()).toBe(4);
+  });
+
+  it('keeps a click the editor has not read yet when it measures', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     let width = 100;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect(width) as DOMRect);
-    const { sent, root } = mount();
+    const { sent } = mount();
     view!.focus();
-    // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
-    const click = (cell: number) =>
-      document.getSelection()!.collapse(root.querySelectorAll('td')[cell].querySelector('p') ?? null, 0);
-    const caretCell = () => view!.state.selection.$from.index(1) * 3 + view!.state.selection.$from.index(2);
-
-    click(4);
-    refreshSheetRender(view!);
-    expect(caretCell()).toBe(4);
-
     for (let i = 0; i < 6; i += 1) vi.advanceTimersToNextFrame();
     sent.length = 0;
     width = 140;
