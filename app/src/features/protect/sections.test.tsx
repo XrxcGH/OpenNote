@@ -20,6 +20,7 @@ import {
   startSectionLocks,
   unlockSection,
   unlockedSections,
+  switchVersion,
 } from './sections';
 
 const SECTION = '01m3sa12426sg32pmtyffjaqs1' as NodeId;
@@ -218,6 +219,17 @@ describe('a protected section changed on two devices', () => {
     expect(calls.filter(([name]) => name === 'protect.removeVersion').map(([, args]) => args)).toEqual([
       { id: SECTION, name: '.sealed-conflict-99aa' },
     ]);
+  });
+
+  it('says why it does not switch to a version with a key of its own, and where that version is', async () => {
+    await renderApp();
+    const section = seed('locked');
+    shell((name) => {
+      if (name === 'protect.switchVersion') throw Object.assign(new Error('other'), { code: 'otherKey' });
+      return ok(name);
+    });
+    expect(await switchVersion(section, '.sealed-conflict-1a2b3c4d')).toBe(false);
+    expect(await screen.findByText(/Nothing was deleted: .* in \.sealed-conflict-1a2b3c4d\./)).toBeTruthy();
   });
 
   it('shows nothing when sync kept no other version', async () => {

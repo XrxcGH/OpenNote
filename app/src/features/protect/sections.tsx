@@ -560,8 +560,11 @@ export async function switchVersion(section: NodeSummary, name: string): Promise
   try {
     await shellCall('protect.switchVersion', { id: section.id, name });
   } catch (error) {
-    const why = codeOf(error) === 'otherKey' ? 'storage.sections.versionOtherKey' : 'storage.sections.versionFailed';
-    showToast({ message: t(why, { title }), tone: 'danger' });
+    const message =
+      codeOf(error) === 'otherKey'
+        ? t('storage.sections.versionOtherKey', { title, name })
+        : t('storage.sections.versionFailed', { title });
+    showToast({ message, tone: 'danger' });
     return false;
   }
   await refresh(section);

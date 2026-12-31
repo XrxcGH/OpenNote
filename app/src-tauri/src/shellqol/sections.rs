@@ -40,7 +40,7 @@ fn error_of(error: ProtectError) -> IpcError {
         ProtectError::NotProtected => IpcError::new("notProtected", "The section isn't protected."),
         ProtectError::Locked => IpcError::new("locked", "Unlock the section first."),
         ProtectError::Waiting => IpcError::new("waiting", "Changes to a page still wait to be recovered."),
-        ProtectError::OtherKey => IpcError::new("otherKey", "The other version has a password of its own."),
+        ProtectError::OtherKey => IpcError::new("otherKey", "The other version has a key of its own."),
         ProtectError::Damaged => IpcError::new("damaged", "The protected section's files are damaged."),
         ProtectError::Fs(e) => IpcError::new("io", format!("{:?}", e.kind)),
         ProtectError::Core(e) => from_core(e),

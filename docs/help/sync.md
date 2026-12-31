@@ -39,7 +39,7 @@ Sync never throws away text.
 - **A page.** If the same page changed on two devices before they synced, both versions are kept. The page shows "This page was also changed on another device. Compare the versions," and you choose which to keep, or keep both as separate pages. The time each device's clock gave the save decides which version opens as the page, so if one device's clock is wrong, check both versions before you choose.
 - **Section and notebook lists** merge on their own.
 - **An ordinary file** changed on two devices keeps both copies, one named `(conflicted copy)`. Two files whose names differ only in capital letters, such as `Todo.txt` and `todo.txt`, can't sit side by side in a Windows folder, so the second becomes a `(conflicted copy)` too.
-- **A password-protected section** changed on two devices keeps both versions, and shows "This protected section was changed on two devices." Choose Switch to the other version to look at it; the one you had is kept, so you can switch back. Then remove the version you don't want.
+- **A password-protected section** changed on two devices keeps both versions, and shows "This protected section was changed on two devices." Choose Switch to the other version to look at it; the one you had is kept, so you can switch back. Then remove the version you don't want. If both devices protected the section before they synced, only one of the two passwords opens it. The other version stays in the section's folder with its own key, and a later version of OpenNote will open it. Don't remove it until then. To avoid this, update OpenNote on every device before you protect a section.
 - **A delete.** An edit always wins over a delete made on a device that hadn't seen it.
 
 ## Pause, preview, and Work offline

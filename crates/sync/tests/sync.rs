@@ -713,16 +713,16 @@ fn write_header(d: &Device, bytes: &[u8], change: impl Fn(&mut serde_json::Value
     d.write(&section_path(), &write_section(&file));
 }
 
-/// Both devices protect the section before they sync, each with its own password. `old` is one that runs a version
-/// from before key IDs.
-fn protected_on_both(old: Option<usize>) -> Vec<Device> {
+/// Both devices protect the section before they sync, the second with this password. `old` is one that runs a
+/// version from before key IDs.
+fn protected_on_both(password: &str, old: Option<usize>) -> Vec<Device> {
     let (d, _) = protected_on_the_first();
     d[1].write(
         &format!("{}/page.json", page_dir(1)),
         &page(1, "Edited", 2, &[1], 2_000, &[]),
     );
     sealed_fs(&d[1])
-        .protect(&section_folder(&d[1]), &SectionId(id(1)).to_string(), OTHER_PASS)
+        .protect(&section_folder(&d[1]), &SectionId(id(1)).to_string(), password)
         .expect("protects");
     if let Some(old) = old {
         let bytes = d[old].read(&section_path()).expect("section.json");
@@ -777,7 +777,7 @@ fn assert_kept_version_opens(d: &Device, password: &str) {
 #[test]
 fn a_section_both_devices_protected_opens_with_one_password_and_keeps_the_other_version() {
     for (first, old) in [(0, None), (1, None), (0, Some(0)), (1, Some(0))] {
-        let d = protected_on_both(old);
+        let d = protected_on_both(OTHER_PASS, old);
         settle_from(&d, first);
         for device in &d {
             assert_protected(device);
@@ -788,10 +788,38 @@ fn a_section_both_devices_protected_opens_with_one_password_and_keeps_the_other_
 }
 
 #[test]
+fn a_section_both_devices_protected_with_the_same_password_keeps_the_other_version_too() {
+    let d = protected_on_both(PASS, None);
+    settle_from(&d, 0);
+    assert!(d.iter().all(|device| opens(device, PASS)));
+    assert_kept_version_opens(&d[1], PASS);
+}
+
+#[test]
+fn protecting_again_while_another_device_edits_keeps_each_key_with_its_version() {
+    let edited = page(1, "Edited", 2, &[1], 2_000, &[]);
+    for first in [0, 1] {
+        let (d, fs) = protected_on_the_first();
+        settle(&d, 3);
+        let (dir, section) = (section_folder(&d[1]), SectionId(id(1)).to_string());
+        let theirs = sealed_fs(&d[1]);
+        theirs.unlock(&dir, &section, passphrase()).expect("unlocks");
+        let path = dir.join(PageId(id(1)).to_string()).join("page.json");
+        theirs.replace_durable(&path, &edited).expect("edits");
+        let own = section_folder(&d[0]);
+        fs.unprotect(&own).expect("removes protection");
+        fs.protect(&own, &section, OTHER_PASS).expect("protects again");
+        settle_from(&d, first);
+        let won = winner(&d);
+        assert_kept_version_opens(&d[0], [OTHER_PASS, PASS][won]);
+    }
+}
+
+#[test]
 fn a_header_an_older_version_put_beside_the_wrong_sealed_files_is_put_right() {
     // Which device's sealed files stay depends on their random bytes. This needs the first one's.
     let mut tries = std::iter::repeat_with(|| {
-        let d = protected_on_both(None);
+        let d = protected_on_both(OTHER_PASS, None);
         let own = d[1].read(&section_path()).expect("section.json");
         d[0].engine.sync().expect("syncs");
         d[1].engine.sync().expect("syncs");

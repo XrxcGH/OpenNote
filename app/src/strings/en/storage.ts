@@ -146,7 +146,7 @@ export const storage = {
     protectTitle: 'Protect “{title}” with a password?',
     protectBody:
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
-      'The section is encrypted on this PC and in your notes folder. Its pages open only after you unlock it, and they stay out of search, recent pages, and backups in plain text. If you forget the password, nobody can open the section, not even OpenNote. Protecting also deletes, for good, the readable copies of its pages (page.md and ink.svg), their page history with every named and kept version, and their recovery files on this PC.',
+      'The section is encrypted on this PC and in your notes folder. Its pages open only after you unlock it, and they stay out of search, recent pages, and backups in plain text. If you forget the password, nobody can open the section, not even OpenNote. Protecting also deletes, for good, the readable copies of its pages (page.md and ink.svg), their page history with every named and kept version, and their recovery files on this PC. If you use this notebook on other devices too, update OpenNote on all of them first.',
     password: 'Password',
     confirm: 'Type the password again',
     tooShort: 'Use at least 8 characters.',
@@ -197,12 +197,14 @@ export const storage = {
     switchVersion: 'Switch to the other version',
     removeVersion: 'Remove the other version',
     removeVersionTitle: 'Remove the other version of “{title}”?',
-    removeVersionBody: "The version you aren't using is deleted here and on the devices this one syncs with.",
+    removeVersionBody:
+      "The version you aren't using is deleted here and on the devices this one syncs with. It can hold pages that this one doesn't have.",
     versionSwitched: '“{title}” now has the other version. Unlock it to see its pages.',
     versionRemoved: 'The other version of “{title}” was removed.',
     versionFailed: "Couldn't change the versions of “{title}”.",
     versionOtherKey:
-      'The other version of “{title}” has its own password, and this version of OpenNote can’t open it yet. Keep it for a later one.',
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      'The other version of “{title}” has a key of its own, so OpenNote can’t switch to it yet. A later version can. Nothing was deleted: it stays in the section’s folder, in {name}.',
     unprotectTitle: 'Remove protection from “{title}”?',
     unprotectBody:
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
