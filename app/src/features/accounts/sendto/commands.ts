@@ -16,7 +16,16 @@ import { pickOne } from '../ui/prompts';
 import type { Choice } from '../ui/prompts';
 import { changedSince, copiesDue, copiesOf, copyOf, loadCopies, rememberCopy } from './copies';
 import { boxDestination } from './box';
-import { accountOf, CONNECTOR, isOtherAccount, mayUpdate, NAMES, protectionOf, warnProtected } from './guard';
+import {
+  accountOf,
+  CONNECTOR,
+  isOtherAccount,
+  mayUpdate,
+  missingFrom,
+  NAMES,
+  protectionOf,
+  warnProtected,
+} from './guard';
 import { driveDestination } from './drive';
 import { dropboxDestination } from './dropbox';
 import { onedriveDestination } from './onedrive';
@@ -203,7 +212,7 @@ export async function sendTo(service: SendService, preset?: { format: SendFormat
         folderName: folder.name,
       });
       const done = t('accounts.sendTo.done', { name: copy.name, service: name, folder: folder.name });
-      const message = local.leftOut ? `${done} ${t('accounts.sendTo.leftOut.sent', { names: local.leftOut })}` : done;
+      const message = [done, ...(await missingFrom(local, commandContext('palette').notes, node))].join(' ');
       showToast({ message });
       announce(message);
     } finally {

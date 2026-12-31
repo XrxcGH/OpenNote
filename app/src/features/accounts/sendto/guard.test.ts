@@ -6,7 +6,7 @@ import { createFakeConnectors, refreshConnectors } from '../../connectors';
 import { createFakeAccountsHost } from '../fakeHost';
 import { syncCopies, updateCopy } from './commands';
 import { loadCopies } from './copies';
-import { protectionOf } from './guard';
+import { missingFrom, protectionOf } from './guard';
 import { leftOutPages } from './render';
 import type { SentCopy } from './types';
 
@@ -103,6 +103,14 @@ describe('a copy of protected notes', () => {
     expect(await protectionOf(notes, book.id)).toBeNull();
     protect(section.id, 'locked');
     expect(await protectionOf(notes, book.id)).toBe('locked');
+  });
+
+  it('is named when a sent notebook has a locked section', async () => {
+    const { notes, book, section } = await rig('b@example.com');
+    const file = { file: 'f', name: 'B.docx', mime: 'm' };
+    expect(await missingFrom(file, notes, book.id)).toEqual([]);
+    protect(section.id, 'locked');
+    expect(await missingFrom(file, notes, book.id)).toEqual([expect.stringContaining('Locked sections were left out')]);
   });
 });
 

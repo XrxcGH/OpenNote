@@ -7,7 +7,7 @@ import { confirm, showToast } from '../../../ui';
 import { connectorsStore, refreshConnectors } from '../../connectors';
 import { isConnected, tellNotConnected } from '../run';
 import { rememberCopy } from './copies';
-import type { SentCopy } from './types';
+import type { LocalFile, SentCopy } from './types';
 
 export const NAMES = {
   drive: 'Google Drive',
@@ -57,6 +57,13 @@ export async function protectionOf(notes: NotesService, node: NodeId): Promise<'
   }
   if (found.has('locked')) return 'locked';
   return found.has('unlocked') ? 'unlocked' : null;
+}
+
+/** What the file that was sent is missing, as sentences for the message about it. */
+export async function missingFrom(local: LocalFile, notes: NotesService, node: NodeId): Promise<string[]> {
+  const missing = local.leftOut ? [t('accounts.sendTo.leftOut.sent', { names: local.leftOut })] : [];
+  if ((await protectionOf(notes, node)) === 'locked') missing.push(t('accounts.sendTo.leftOut.locked'));
+  return missing;
 }
 
 /** Says, once for a copy, that it is no longer updated and that the old file can still be read. */

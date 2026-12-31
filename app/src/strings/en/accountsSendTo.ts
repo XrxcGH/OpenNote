@@ -45,6 +45,7 @@ export const accountsSendTo = {
   leftOut: {
     kept: 'Some pages couldn’t be exported, including {names}, so the copy of “{name}” was left as it was.',
     sent: 'Some pages couldn’t be exported, including {names}.',
+    locked: 'Locked sections were left out. Unlock them first to send their pages.',
     more: '{count} more',
   },
   auto: {
