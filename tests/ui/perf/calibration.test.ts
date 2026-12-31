@@ -61,6 +61,8 @@ describe('the first paint budget', () => {
     assert.equal(paintBudget(1.25), FIRST_PAINT_MS * 1.25 * 1.125);
     assert.equal(paintBudget(1.5), FIRST_PAINT_MS * 1.5 * SLOW_RUNNER_PAINT_ALLOWANCE);
     assert.equal(paintBudget(3), FIRST_PAINT_MS * 3 * SLOW_RUNNER_PAINT_ALLOWANCE);
+    // No step at 1.5: two runners of nearly the same speed get nearly the same limit.
+    assert.ok(paintBudget(1.51) - paintBudget(1.49) < 10);
   });
 
   it('still fails a table that opens twice as slowly, at any scale', () => {
