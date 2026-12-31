@@ -13,7 +13,9 @@ use crate::model::TrashOrigin;
 use crate::session::notebook::NotebookHandle;
 use crate::store::fs::Fs;
 use crate::store::sealed::crypto::SALT;
-use crate::store::sealed::{at_rest, crypto, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_DIR};
+use crate::store::sealed::{
+    at_rest, crypto, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_DIR, SEALED_HEADER,
+};
 
 impl Core {
     fn sealed_fs(&self) -> Result<Arc<dyn Fs>, ProtectError> {
@@ -296,11 +298,16 @@ impl Core {
 
     /// Makes a kept version the section's own. The section locks first; its current sealed files become a kept
     /// version in turn, so both stay and the person can switch back.
+    /// shortcut: a version with another key is refused; switch the header too once people can type its password.
     pub fn switch_sealed_conflict(&self, notebook: &Path, section: SectionId, name: &str) -> Result<(), ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
         if !self.sealed_conflicts(notebook, section)?.iter().any(|n| n == name) {
             return Err(ProtectError::NotProtected);
+        }
+        let files = at_rest(fs.as_ref()).read_dir(&dir.join(name))?;
+        if files.iter().any(|f| f.name.starts_with(SEALED_HEADER)) {
+            return Err(ProtectError::OtherKey);
         }
         self.lock_section(notebook, section)?;
         let suffix: String = crypto::random::<4>()?.iter().map(|b| format!("{b:02x}")).collect();

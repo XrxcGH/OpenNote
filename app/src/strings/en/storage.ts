@@ -201,6 +201,8 @@ export const storage = {
     versionSwitched: '“{title}” now has the other version. Unlock it to see its pages.',
     versionRemoved: 'The other version of “{title}” was removed.',
     versionFailed: "Couldn't change the versions of “{title}”.",
+    versionOtherKey:
+      'The other version of “{title}” has its own password, and this version of OpenNote can’t open it yet. Keep it for a later one.',
     unprotectTitle: 'Remove protection from “{title}”?',
     unprotectBody:
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal

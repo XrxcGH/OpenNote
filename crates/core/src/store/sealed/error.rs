@@ -26,6 +26,9 @@ pub enum ProtectError {
     /// The section must be unlocked first.
     #[error("the section is locked")]
     Locked,
+    /// The kept version was sealed with another key than the section's.
+    #[error("the other version has a key of its own")]
+    OtherKey,
     /// The sealed files aren't whole.
     #[error("the protected section's files are damaged")]
     Damaged,

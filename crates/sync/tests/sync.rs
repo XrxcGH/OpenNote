@@ -704,6 +704,109 @@ fn removing_protection_while_another_device_edits_a_page_keeps_the_edit_openable
     }
 }
 
+const OTHER_PASS: &str = "staple battery horse correct";
+
+/// Writes `section.json` with its key header changed.
+fn write_header(d: &Device, bytes: &[u8], change: impl Fn(&mut serde_json::Value)) {
+    let mut file = read_section(bytes, &Limits::default()).expect("reads");
+    change(file.encryption.as_mut().expect("a key header"));
+    d.write(&section_path(), &write_section(&file));
+}
+
+/// Both devices protect the section before they sync, each with its own password. `old` is one that runs a version
+/// from before key IDs.
+fn protected_on_both(old: Option<usize>) -> Vec<Device> {
+    let (d, _) = protected_on_the_first();
+    d[1].write(
+        &format!("{}/page.json", page_dir(1)),
+        &page(1, "Edited", 2, &[1], 2_000, &[]),
+    );
+    sealed_fs(&d[1])
+        .protect(&section_folder(&d[1]), &SectionId(id(1)).to_string(), OTHER_PASS)
+        .expect("protects");
+    if let Some(old) = old {
+        let bytes = d[old].read(&section_path()).expect("section.json");
+        write_header(&d[old], &bytes, |header| {
+            header.as_object_mut().expect("an object").remove("key_id");
+        });
+    }
+    d
+}
+
+fn opens(d: &Device, password: &str) -> bool {
+    let id = SectionId(id(1)).to_string();
+    sealed_fs(d)
+        .prepare_unlock(&section_folder(d), &id, Secret::Password(password))
+        .is_ok()
+}
+
+/// Which device's password opens the section, on both devices.
+fn winner(d: &[Device]) -> usize {
+    let found: Vec<usize> = [PASS, OTHER_PASS]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, password)| d.iter().all(|device| opens(device, password)))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(found.len(), 1, "one password opens the section on both devices");
+    found[0]
+}
+
+/// Puts the kept version in the section's place with the header kept beside it, and opens it.
+fn assert_kept_version_opens(d: &Device, password: &str) {
+    let dir = section_folder(d);
+    let names = |at: &std::path::Path, start: &str| -> Vec<std::path::PathBuf> {
+        let entries = std::fs::read_dir(at).expect("lists");
+        let paths = entries.map(|e| e.expect("an entry").path());
+        paths
+            .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(start)))
+            .collect()
+    };
+    let kept = names(&dir, ".sealed-conflict-");
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let headers = names(&kept[0], "header-");
+    assert_eq!(headers.len(), 1, "{headers:?}");
+    let header = serde_json::from_slice(&std::fs::read(&headers[0]).expect("reads")).expect("a header");
+    let bytes = d.read(&section_path()).expect("section.json");
+    write_header(d, &bytes, |current| *current = header.clone());
+    std::fs::rename(dir.join(".sealed"), dir.join("set-aside")).expect("moves");
+    std::fs::rename(&kept[0], dir.join(".sealed")).expect("moves");
+    assert!(opens(d, password), "the other version opens with its own password");
+}
+
+#[test]
+fn a_section_both_devices_protected_opens_with_one_password_and_keeps_the_other_version() {
+    for (first, old) in [(0, None), (1, None), (0, Some(0)), (1, Some(0))] {
+        let d = protected_on_both(old);
+        settle_from(&d, first);
+        for device in &d {
+            assert_protected(device);
+        }
+        let won = winner(&d);
+        assert_kept_version_opens(&d[0], [OTHER_PASS, PASS][won]);
+    }
+}
+
+#[test]
+fn a_header_an_older_version_put_beside_the_wrong_sealed_files_is_put_right() {
+    // Which device's sealed files stay depends on their random bytes. This needs the first one's.
+    let mut tries = std::iter::repeat_with(|| {
+        let d = protected_on_both(None);
+        let own = d[1].read(&section_path()).expect("section.json");
+        d[0].engine.sync().expect("syncs");
+        d[1].engine.sync().expect("syncs");
+        (opens(&d[1], PASS), d, own)
+    });
+    let (_, d, own) = tries.by_ref().take(30).find(|(first, ..)| *first).expect("a try");
+    // The second device's merge keeps its own header, as an older version's could, and the first one hasn't seen it.
+    d[1].write(&section_path(), &own);
+    d[1].engine.sync().expect("syncs");
+    assert!(!opens(&d[1], PASS) && !opens(&d[1], OTHER_PASS), "neither opens now");
+    settle_from(&d, 0);
+    assert_eq!(winner(&d), 0);
+    assert_kept_version_opens(&d[1], OTHER_PASS);
+}
+
 #[test]
 fn a_key_header_goes_with_sealed_files_that_were_removed() {
     let (_, d) = pair();

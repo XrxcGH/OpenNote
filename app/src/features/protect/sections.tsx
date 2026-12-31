@@ -559,8 +559,9 @@ export async function switchVersion(section: NodeSummary, name: string): Promise
   const title = titleOf(section);
   try {
     await shellCall('protect.switchVersion', { id: section.id, name });
-  } catch {
-    showToast({ message: t('storage.sections.versionFailed', { title }), tone: 'danger' });
+  } catch (error) {
+    const why = codeOf(error) === 'otherKey' ? 'storage.sections.versionOtherKey' : 'storage.sections.versionFailed';
+    showToast({ message: t(why, { title }), tone: 'danger' });
     return false;
   }
   await refresh(section);

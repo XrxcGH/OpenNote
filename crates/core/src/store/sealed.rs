@@ -44,6 +44,15 @@ pub const SEALED_DIR: &str = ".sealed";
 /// The start of a folder's name beside [`SEALED_DIR`] that keeps another version of the section's sealed files,
 /// which sync wrote when two devices changed the section before syncing (ADR 0049).
 pub const SEALED_CONFLICT: &str = ".sealed-conflict-";
+
+/// The start of a file's name in a kept version's folder that holds the `encryption` header of another key, which
+/// opens that version. Sync writes it when two devices each protected the section.
+pub const SEALED_HEADER: &str = "header-";
+
+/// The ID of the content key that a section's `encryption` header holds. A header from before beta 16 has none.
+pub fn key_id(header: &Value) -> Option<&str> {
+    header.get("key_id").and_then(Value::as_str)
+}
 pub(crate) const MANIFEST: &str = "manifest";
 /// The key in `section.json`'s `encryption` header that says the section is open in memory. It is never written.
 pub const UNLOCKED: &str = "unlocked";

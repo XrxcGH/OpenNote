@@ -294,6 +294,15 @@ fn a_version_sync_kept_of_a_protected_section_can_be_switched_to_and_removed() {
     );
     assert!(f.core.switch_sealed_conflict(&f.root, f.section, "../escape").is_err());
 
+    // A version that another device sealed with its own key is refused, and nothing moves.
+    let header = dir.join(".sealed-conflict-aa11").join("header-1a2b3c4d");
+    std::fs::write(&header, b"{}").unwrap();
+    let refused = f
+        .core
+        .switch_sealed_conflict(&f.root, f.section, ".sealed-conflict-aa11");
+    assert!(matches!(refused, Err(ProtectError::OtherKey)), "{refused:?}");
+    std::fs::remove_file(&header).unwrap();
+
     // Switching locks the section, and the kept version, without the later edit, opens with the same password.
     f.core
         .switch_sealed_conflict(&f.root, f.section, ".sealed-conflict-aa11")
