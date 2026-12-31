@@ -572,7 +572,10 @@ class TableView implements InnerView {
             handle.update(this.current);
           }
         },
-        (error) => console.error('table extra failed', def.id, error),
+        (error) => {
+          // An extra that loads after its table is gone has no editor to attach to.
+          if (!this.gone) console.error('table extra failed', def.id, error);
+        },
       );
     }
   }

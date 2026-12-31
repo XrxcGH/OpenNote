@@ -276,6 +276,30 @@ describe('table extras', () => {
     }
   });
 
+  it('reports an extra that fails, but not one that loads after its table is gone', async () => {
+    const fail: ((error: Error) => void)[] = [];
+    const attach = () => new Promise<never>((_, reject) => fail.push(reject));
+    const stop = [
+      tableExtras.register({ id: 'test.early', attach }),
+      tableExtras.register({ id: 'test.late', attach }),
+    ];
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failures = () => logged.mock.calls.filter(([text]) => text === 'table extra failed').map(([, id]) => id);
+    try {
+      const { page } = await tablePage();
+      await vi.waitFor(() => expect(fail).toHaveLength(2));
+      fail[0](new Error('early'));
+      await vi.waitFor(() => expect(failures()).toEqual(['test.early']));
+      await page.destroy();
+      fail[1](new Error('late'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(failures()).toEqual(['test.early']);
+    } finally {
+      logged.mockRestore();
+      stop.forEach((undo) => undo());
+    }
+  });
+
   it('tells every extra about the data an extra wrote, so a second extra plans from it', async () => {
     let writer: TableExtraHost | undefined;
     const seen: unknown[] = [];
