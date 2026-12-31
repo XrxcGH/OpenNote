@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page, PlaywrightWorkerArgs, TestInfo } from '@playwright/test';
-import { limitOf } from '../hostedLimits';
+import { limitOf, warnOverTarget } from '../hostedLimits';
 import { CONDITIONS, openFixture } from './conditions';
 import type { Condition } from './conditions';
 import { installKeyTimer, percentile, readKeys, recordKeys } from './keyTimer';
@@ -151,11 +151,7 @@ function check(result: ConditionResult): void {
       `max ${ms(result.painted.max)}; script p95 ${ms(result.script.p95)}; long frames ${result.longFrames}`,
   );
   const limit = limitOf(result.id, PAINTED_BUDGET_MS);
-  if (result.painted.p95 > PAINTED_BUDGET_MS && result.painted.p95 <= limit) {
-    console.log(
-      `${result.id}: over the ${ms(PAINTED_BUDGET_MS)} target, within the ${ms(limit)} limit for GitHub's machines`,
-    );
-  }
+  warnOverTarget(result.id, result.painted.p95, PAINTED_BUDGET_MS, 'ms');
   if (gate) expect(result.painted.p95, 'painted p95').toBeLessThanOrEqual(limit);
   const baselinePath = process.env.OPENNOTE_TYPING_BASELINE;
   if (baselinePath && existsSync(baselinePath)) {

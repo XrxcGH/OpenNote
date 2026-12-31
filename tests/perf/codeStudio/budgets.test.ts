@@ -263,6 +263,7 @@ test('the limits for GitHub machines apply only when asked, only to the listed c
     assert.equal(limitOf(id, row.original, {}), row.original, id);
     assert.equal(limitOf(id, row.original, hosted), row.limit, id);
     assert.ok(row.worst > row.original, `${id} did not miss`);
+    assert.ok(row.why, `${id} has no reason`);
     assert.ok(row.limit >= row.worst && row.limit <= row.worst * 1.1, `${id}: ${row.limit} for ${row.worst}`);
   }
   for (const gate of GATES) {

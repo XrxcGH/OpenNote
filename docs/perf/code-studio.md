@@ -13,7 +13,7 @@ The code studio has one budget for each thing a person can feel: opening it, typ
 
 The `code-studio-perf` job in `.github/workflows/nightly.yml` runs the check that every gate can fail, the browser gates, the Node gates, and the model benchmark, on `ubuntu-latest` (4 cores). It keeps the JSON results for 90 days. A failure opens or updates the nightly issue. A hosted runner catches large regressions. The numbers that count are the reference laptop's.
 
-On GitHub's machines two gates miss their budgets, so the nightly job holds them to limits of their own (`OPENNOTE_PERF_LIMITS=github-hosted`, `tests/perf/hostedLimits.ts`). The budgets are **not met** there, and they stay the budgets everywhere else. Each limit is at most 10 percent above the worst of the seven nights from 2026-12-25 to 12-31.
+On GitHub's machines two gates miss their budgets, so the nightly job holds them to limits of their own (`OPENNOTE_PERF_LIMITS=github-hosted`, `tests/perf/hostedLimits.ts`). The budgets are **not met** there, and they stay the budgets everywhere else. Each limit is at most 10 percent above the worst of the eight runs from 2026-12-25 to 12-31. A miss within its limit shows as a warning on the run's page.
 
 | Gate        | Budget  | Worst night           | Nightly limit |
 | ----------- | ------- | --------------------- | ------------- |

@@ -138,7 +138,7 @@ The burst stays at the edge. At 30 keys a second, each key comes about two ticks
 
 ### Limits for GitHub's machines
 
-The 16 ms target is **not met** on GitHub's machines. From 2026-12-25 to 12-31 the nightly missed it every night in the burst and both studio conditions, and on some nights in four others. Since then the nightly holds these conditions to limits of their own (`OPENNOTE_PERF_LIMITS=github-hosted`, `tests/perf/hostedLimits.ts`), each at most 10 percent above the worst of those seven nights. Every other condition, and every run elsewhere, keeps 16 ms.
+The 16 ms target is **not met** on GitHub's machines. From 2026-12-25 to 12-31 the nightly missed it every night in the burst and both studio conditions, and on some nights in four others. Since then the nightly holds these conditions to limits of their own (`OPENNOTE_PERF_LIMITS=github-hosted`, `tests/perf/hostedLimits.ts`), each at most 10 percent above the worst of those eight runs. A miss within its limit shows as a warning on the run's page. Every other condition, and every run elsewhere, keeps 16 ms.
 
 | Condition | Worst painted p95 | Night | Nightly limit |
 |---|---|---|---|
@@ -147,7 +147,7 @@ The 16 ms target is **not met** on GitHub's machines. From 2026-12-25 to 12-31 t
 | table | 16.7 | 2026-12-30 | 18.3 |
 | spelling | 16.4 | 2026-12-26 | 18.0 |
 | burst | 17.9 | 2026-12-30 | 19.6 |
-| studio | 18.1 | 2026-12-25 | 19.9 |
+| studio | 18.4 | 2026-12-30 | 20.2 |
 | studio.console | 18.3 | 2026-12-28 | 20.1 |
 
 ## Long table scroll frames
