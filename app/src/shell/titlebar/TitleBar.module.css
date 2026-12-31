@@ -23,8 +23,17 @@
   /* The compact caption bar holds only the drag area and the caption buttons. The buttons win: when the window is
      narrower than the drag area's 200 DIP minimum plus them (large text, no Windows zoom), the drag area shrinks
      and the buttons stay in view (walk 12, T1-E03-10). */
-  .titleBar[data-variant='compact'] > [data-app-region='drag'] {
+  .titleBar[data-variant='compact'] > [data-app-region='drag'],
+  .titleBar[data-variant='setup'] > [data-app-region='drag'] {
     min-inline-size: 0;
+  }
+
+  /* Setup has no overflow menu: at a narrow window or large text its name gives way too. */
+  .titleBar[data-variant='setup'] > .appName {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .logo {

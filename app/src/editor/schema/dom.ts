@@ -8,6 +8,7 @@ import type { ListDefinitions } from '../paragraph/numbering';
 import { applyBlockMarks } from '../render/blocks';
 import { PARA_NODES } from '../paragraph/attributes';
 import { directionDom } from '../paragraph/directionDom';
+import { itemText, taskElements } from '../render/taskItem';
 
 export interface StaticOptions {
   /**
@@ -66,6 +67,22 @@ function serializerFor(schema: Schema, options: StaticOptions): DOMSerializer {
   return serializer;
 }
 
+/** Draws each task's checkbox, which the editor's node view replaces with a working one. */
+function drawTasks(doc: PMNode, into: HTMLElement): void {
+  // Both are in document order, so the nth task node is the nth task element.
+  const items = into.querySelectorAll<HTMLElement>('li[data-checked]');
+  let next = 0;
+  doc.descendants((node) => {
+    if (node.type.name !== 'listItem' || node.attrs.checked === null) return;
+    const { box } = taskElements(items[next++]);
+    box.checked = node.attrs.checked === true;
+    box.setAttribute('aria-label', itemText(node));
+    // Not `disabled`, which grays the box and would change its look when the editor mounts.
+    box.setAttribute('aria-disabled', 'true');
+    box.addEventListener('click', (event) => event.preventDefault());
+  });
+}
+
 /** Replaces the children of `into` with the document's static DOM. */
 export function renderStatic(
   doc: PMNode,
@@ -78,6 +95,8 @@ export function renderStatic(
   into.replaceChildren(fragment);
   // Border groups, list labels, and scaled words need the whole document, so they come after the serializer.
   applyBlockMarks(doc, into, lists);
+  // After the block marks, which need an item's children to match its node's one to one.
+  drawTasks(doc, into);
   // The editor keeps an empty line below a last equation (extensions/math.ts), so the static view has it too, and the
   // page reads the same and keeps its height when the editor mounts.
   if (doc.lastChild?.type.name === 'mathBlock') {

@@ -198,6 +198,21 @@ describe('the title bar with the custom frame (shell.customFrame, ADR 0017)', ()
     expect(bar().getAttribute('data-app-region')).toBe('drag');
   });
 
+  it('keeps the setup bar’s Close inside a 400 px window', async () => {
+    await setViewport(400, 700);
+    try {
+      await renderApp({
+        boot: { ...customFrame, firstRun: true, state: { setup: { status: 'notStarted' } } },
+      });
+      act(() => navigate({ view: 'setup', step: 'welcome' }));
+      const close = () => document.querySelector<HTMLElement>('[data-variant="setup"] [data-caption="close"]');
+      await expect.poll(() => close()).toBeTruthy();
+      expect(close()!.getBoundingClientRect().right).toBeLessThanOrEqual(400);
+    } finally {
+      await setViewport(1280, 800);
+    }
+  });
+
   it('gives the compact layout a thin bar of only the caption buttons above the app bar', async () => {
     const { container } = await renderApp({ sizeClass: 'compact', boot: customFrame });
     const bar = banner();

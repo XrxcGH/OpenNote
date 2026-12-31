@@ -20,6 +20,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- To-do items show their check box right away, not only after you click into the text, and screen readers can find it.
+- In a narrow window, the title bar during setup keeps Maximize and Close in view.
+- In a narrow window, the keyboard shortcuts dialog no longer breaks "None" into one letter per line.
+- Borders, fields, the protected page bar and its error message use the theme's colors. Before, some borders and backgrounds were missing or plain.
+- With the dark theme and "Always paper white", the page title and other text on the page can be read again.
+- With a Windows contrast theme, filled buttons such as Done, Import and Empty Trash, and the selected calendar day, show their labels.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

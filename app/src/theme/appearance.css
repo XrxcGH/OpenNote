@@ -67,3 +67,11 @@
     }
   }
 }
+
+/* "Always paper white" gives the page light tokens (tokens.css), but its inherited text color is still the dark
+   theme's until it is read again here. */
+@layer base {
+  :root[data-page-color='paper'] [data-region='page'] {
+    color: var(--color-text-primary);
+  }
+}

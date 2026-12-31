@@ -21,6 +21,22 @@ describe('static DOM', () => {
     expect([...into.children].map((child) => child.tagName)).toEqual(['DIV', 'P']);
   });
 
+  it('draws each task with its checkbox, which cannot be toggled before the editor mounts', () => {
+    const into = document.createElement('div');
+    renderStatic(parseTextBlock('- [ ] open\n- [x] done\n  - [x] nested\n- plain'), into);
+    const boxes = [...into.querySelectorAll<HTMLInputElement>('li[data-checked] > span > input[type="checkbox"]')];
+    expect(boxes.map((box) => [box.getAttribute('aria-label'), box.checked])).toEqual([
+      ['open', false],
+      ['done', true],
+      ['nested', true],
+    ]);
+    boxes[0].click();
+    expect(boxes[0].checked).toBe(false);
+    expect(boxes[0].getAttribute('aria-disabled')).toBe('true');
+    expect(into.querySelectorAll('input')).toHaveLength(3);
+    expect(into.textContent).toBe('opendonenestedplain');
+  });
+
   it('renders in slices and stops when aborted', async () => {
     const items = ['one', 'two', 'three'].map((text) => ({
       doc: parseTextBlock(text),

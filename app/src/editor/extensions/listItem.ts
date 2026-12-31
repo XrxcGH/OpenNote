@@ -3,22 +3,21 @@
 // each ordered list's Markdown start number at the number its first item shows (R-LIST-3).
 //
 // A task item's node view puts a native checkbox in the item's marker box, named by the item's text, and leaves
-// the item's content in a block of its own. It looks like the static `toDOM` rendering, whose marker draws the same
-// box, so mounting an editor moves nothing.
+// the item's content in a block of its own. The static render builds the same elements (render/taskItem.ts), so
+// mounting an editor moves nothing.
 import type { Editor, Extensions } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { liftListItem, splitListItem } from '@tiptap/pm/schema-list';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { NodeView, ViewMutationRecord } from '@tiptap/pm/view';
-import { t } from '../../strings/t';
 import type { EditorHost } from '../host';
 import { META_COMMAND, META_REMOTE } from '../meta';
 import { carriedParaAttrs } from '../paragraph/carry';
 import { readLists, shownStarts } from '../paragraph/numbering';
 import type { ListDefinitions } from '../paragraph/numbering';
+import { itemText, taskElements } from '../render/taskItem';
 import { ListItem } from '../schema/nodes';
-import styles from './content.module.css';
 
 const LISTS = new Set(['bulletList', 'orderedList']);
 
@@ -175,11 +174,6 @@ function listStartsPlugin(): Plugin<StartsState> {
   });
 }
 
-/** The words of an item, for its checkbox's name. */
-function itemText(node: PMNode): string {
-  return node.firstChild?.textContent.trim() || t('editor.list.emptyTask');
-}
-
 class TaskItemView implements NodeView {
   dom: HTMLLIElement;
   contentDOM: HTMLElement;
@@ -192,23 +186,15 @@ class TaskItemView implements NodeView {
     private getPos: () => number | undefined,
   ) {
     this.dom = document.createElement('li');
-    this.dom.className = styles.task;
-    const marker = document.createElement('span');
-    marker.className = styles.taskBox;
-    marker.contentEditable = 'false';
+    const { marker, box, body } = taskElements(this.dom);
     this.marker = marker;
-    this.box = document.createElement('input');
-    this.box.type = 'checkbox';
-    this.box.tabIndex = -1;
+    this.box = box;
+    this.contentDOM = body;
     this.box.addEventListener('change', () => this.toggle());
     // In touch density the marker's hit area is 44 px around the 1 em box (content.module.css): a tap on it toggles.
     marker.addEventListener('click', (event) => {
       if (event.target === marker) this.box.click();
     });
-    marker.append(this.box);
-    this.contentDOM = document.createElement('div');
-    this.contentDOM.className = styles.taskBody;
-    this.dom.append(marker, this.contentDOM);
     this.render();
   }
 

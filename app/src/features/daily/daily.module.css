@@ -135,3 +135,22 @@
     outline-offset: var(--size-focus-ring-offset);
   }
 }
+
+@layer forced {
+  @media (forced-colors: active) {
+    .day[data-selected='true'] {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .day[data-selected='true'] .number {
+      border-block-end-color: currentColor;
+    }
+
+    .day[data-selected='true']:focus-visible {
+      outline-color: CanvasText;
+    }
+  }
+}
