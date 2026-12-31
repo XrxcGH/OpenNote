@@ -194,6 +194,8 @@
 
   .math {
     overflow-x: auto;
+    /* Some equations reach a few pixels below their line: room for them, so the box doesn't scroll up and down. */
+    padding-block-end: var(--space-2);
     color: var(--color-text-primary);
   }
 
@@ -228,6 +230,10 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+
+  .field > .buttons {
+    margin-block-start: var(--space-1);
   }
 
   .group {
