@@ -33,6 +33,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A text file opened as a page keeps its lines and characters, and a saved file keeps its line endings and last newline.
 - A change made to an opened file while OpenNote was closed is no longer overwritten. When the page and the file both changed, neither is written over.
 - Typing on a page linked to a file is saved even if you leave the page or close OpenNote right away.
+- Sorting a table with formulas now gives the right numbers. A formula that moves with its row has its references moved as far, as in Excel, in Sort and in saved views.
+- A circle drawn around content is no longer lost when you leave the page, close OpenNote, or press Undo within a second.
+- One Undo brings back one pass of the eraser, not every erasure made in a row.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

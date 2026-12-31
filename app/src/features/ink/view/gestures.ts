@@ -29,6 +29,8 @@ interface Pending {
   readonly endAt: number;
   readonly timer: ReturnType<typeof setTimeout>;
   readonly surface: InkSurface;
+  /** Takes the circle off the sync queue's flush list. */
+  readonly untrack: (() => void) | undefined;
 }
 
 /** What the pen did, as the gesture detectors need it. */
@@ -50,14 +52,21 @@ export function createGestures(host: InkHost) {
 
   const locked = (block: string) => host.layer.get()?.block(block)?.lock !== undefined;
 
-  const commit = async (): Promise<void> => {
+  /** Ends the wait and hands back the circle, once: the timer, a flush, and a tap can each ask for it. */
+  const release = (): Pending | null => {
     const held = pending;
     pending = null;
-    if (!held) return;
+    if (!held) return null;
     clearTimeout(held.timer);
+    held.untrack?.();
     held.surface.endPreview();
     held.surface.clearLive();
-    await held.surface.add(held.strokes);
+    return held;
+  };
+
+  const commit = async (): Promise<void> => {
+    const held = release();
+    if (held) await held.surface.add(held.strokes);
   };
 
   const erased = (count: number) => {
@@ -91,10 +100,7 @@ export function createGestures(host: InkHost) {
           travelPx: pen.travelPx,
         };
         if (pen.strokes.length === 1 && first && matchCircleTap(waiting.loop, waiting.endAt, tap)) {
-          pending = null;
-          clearTimeout(waiting.timer);
-          waiting.surface.endPreview();
-          waiting.surface.clearLive();
+          release();
           // The circle goes away with the selection it made: it was the way to ask for it.
           host.select({ strokes: waiting.strokesIn, blocks: waiting.blocksIn }, { announce: true });
           return true;
@@ -132,6 +138,14 @@ export function createGestures(host: InkHost) {
           endAt: pen.endAt,
           timer: setTimeout(() => void commit(), CIRCLE_WAIT_MS),
           surface,
+          // A page switch, exit, or undo within the wait adds the circle first, so it is not lost.
+          untrack: host.queue.get()?.track?.({
+            block: '',
+            pending: () => pending !== null,
+            flush: commit,
+            composing: () => false,
+            compositionDone: () => Promise.resolve(),
+          }),
         };
         return true;
       }

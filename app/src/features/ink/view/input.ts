@@ -609,7 +609,8 @@ async function finish(
     if (ids.length === 0) return;
     surface.hide(ids);
     const ok = await surface.send(
-      { edits: [{ edit: 'removeStrokes', strokes: ids }], coalesce: { kind: 'erase', target: 'ink' } },
+      // Its own target for each pass, so one Undo brings back one pass.
+      { edits: [{ edit: 'removeStrokes', strokes: ids }], coalesce: { kind: 'erase', target: newId() } },
       () => surface.show(gone),
     );
     if (ok) announce(t('ink.announce.erased', { count: ids.length }));
@@ -626,7 +627,7 @@ async function finish(
         ...surface.placementEdits(tx.added),
       ],
       strokes: tx.added.length > 0 ? surface.records(tx.added) : undefined,
-      coalesce: { kind: 'erase' as const, target: 'ink' },
+      coalesce: { kind: 'erase' as const, target: newId() },
     };
     await surface.send(batch, () => {
       surface.hide(tx.added.map((s) => s.id));

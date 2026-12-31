@@ -51,6 +51,14 @@ export interface InkQueue {
   send(batch: EditBatch): Promise<TxnAck>;
   undo(): Promise<void>;
   redo(): Promise<void>;
+  /** What the page's queue flushes before another edit, an undo, a page switch, and exit. */
+  track?(handle: {
+    block: string;
+    pending(): boolean;
+    flush(): Promise<void>;
+    composing(): boolean;
+    compositionDone(): Promise<void>;
+  }): () => void;
   /** Hears each undo and redo frame once it is applied. */
   onStep?(listener: (frame: AppliedFrame) => void): () => void;
 }

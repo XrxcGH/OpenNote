@@ -54,7 +54,10 @@ const plain = (markdown: string) => markdown.replace(/\\(.)/g, '$1');
 const gridOf = (data: TableData): Grid => ({
   header: data.header,
   columnIds: data.columns.map((column) => column.id),
-  texts: data.rows.map((row) => data.columns.map((column) => plain(row.cells[column.id].markdown))),
+  // A bold cell reads as its text, as in the app.
+  texts: data.rows.map((row) =>
+    data.columns.map((column) => plain(row.cells[column.id].markdown.replace(/^\*\*(.*)\*\*$/, '$1'))),
+  ),
 });
 
 interface Fake {
@@ -116,6 +119,11 @@ describe('shiftFormula', () => {
 
   it('leaves text in quotes, column names, and function names alone', () => {
     expect(shiftFormula('"A1"&[Price]&LOG10(A1)', 1, 0)).toBe('"A1"&[Price]&LOG10(A2)');
+  });
+
+  it('writes #REF! for only what leaves the table, when asked to', () => {
+    expect(shiftFormula('A2+A1+$A$1', -1, 0, '#REF!')).toBe('A1+#REF!+$A$1');
+    expect(shiftFormula('SUM(A1:A3)', -1, 0, '#REF!')).toBe('SUM(#REF!)');
   });
 
   it('refuses to leave the table', () => {
@@ -210,6 +218,40 @@ describe('the typed table', () => {
   it('hides the rows a filter leaves out', () => {
     const smart: SmartData = { ...EMPTY_SMART, filters: [{ column: 'qty', op: 'gt', value: '2' }] };
     expect(buildModel(gridOf(dataOf(TEXT)), smart, EN_US).shown).toEqual([1, 2]);
+  });
+});
+
+describe('sorting formulas', () => {
+  const rows = [TEXT[0], ['a', '300', '', '=B1*2'], ['b', '100', '', '=B2*2'], ['c', '200', '', '=B3*2']];
+  const values = (table: Fake) => table.inst.model().table.rows.map((row) => row.cells[3].value);
+
+  it('moves each formula with its row, ascending and descending', async () => {
+    const table = fake(rows);
+    await sortColumn(table.inst, 1, false);
+    expect(column(table.data(), 3)).toEqual(['=B1*2', '=B2*2', '=B3*2']);
+    expect(values(table)).toEqual([200, 400, 600]);
+    await sortColumn(table.inst, 1, true);
+    expect(column(table.data(), 3)).toEqual(['=B1*2', '=B2*2', '=B3*2']);
+    expect(values(table)).toEqual([600, 400, 200]);
+  });
+
+  it('keeps pinned rows and marks, and writes #REF! above row 1', async () => {
+    const table = fake([TEXT[0], ['a', '3', '', '=B1*$B$1'], ['b', '2', '', ''], ['c', '1', '', '=B2+B4']]);
+    table.data().rows[1].cells.total.markdown = String.raw`**\=B1\*$B$1**`;
+    await sortColumn(table.inst, 1, false);
+    const [first, , last] = column(table.data(), 3);
+    expect(first).toBe('=#REF!+B2');
+    expect(last).toContain('=B3*$B$1');
+    expect(table.data().rows[3].cells.total.markdown.startsWith('**')).toBe(true);
+  });
+
+  it('moves them when a saved view sorts', async () => {
+    const table = fake(rows, undefined, undefined, {
+      ...EMPTY_SMART,
+      saved: [{ id: 'v', name: 'Low first', filters: [], sort: { column: 'qty' } }],
+    });
+    await applyView(table.inst, 'v');
+    expect(values(table)).toEqual([200, 400, 600]);
   });
 });
 
