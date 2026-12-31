@@ -29,13 +29,14 @@ mod error;
 mod fs_impl;
 mod manifest;
 mod section;
+mod take_in;
 #[cfg(test)]
 mod tests;
 
 pub use crypto::{SealError, Secret};
 pub use error::ProtectError;
 use fs_impl::MemFile;
-use manifest::{is_blob_name, plain_rel, Manifest};
+use manifest::{plain_rel, Manifest};
 use section::{with_encryption, OpenState, Unlocked};
 
 /// The hidden folder of a protected section's sealed files.
@@ -140,6 +141,7 @@ impl SealedFs {
     /// section becomes protected, then the plain files are removed. Readable copies (`page.md`, `ink.svg`) and
     /// history are dropped, as spec 5.7 keeps none for encrypted sections. A crash before that moment leaves the
     /// section plain; after it, the plain leftovers are removed at the next unlock and never read meanwhile.
+    /// Blobs left behind stay: they are sealed, and only cost space.
     /// Returns the plain files and folders that couldn't be removed, which are still readable.
     pub fn protect(&self, dir: &Path, section: &str, password: &str) -> Result<Vec<PathBuf>, ProtectError> {
         if self.public_header(dir)?.is_some() {
@@ -218,8 +220,8 @@ impl SealedFs {
     }
 
     /// Removes everything in a protected section's folder but `section.json`, `.sealed`, and the other versions of
-    /// `.sealed` that sync kept, and blobs the manifest doesn't name. Returns what couldn't be removed, such as a
-    /// file another program holds open; the next unlock tries again.
+    /// `.sealed` that sync kept. Only for protecting, which has just sealed all of it. Returns what couldn't be
+    /// removed, such as a file another program holds open; the next unlock tries again.
     fn remove_plain(&self, dir: &Path) -> Vec<PathBuf> {
         let Ok(entries) = self.inner.read_dir(dir) else {
             return vec![dir.to_path_buf()];
@@ -279,31 +281,16 @@ impl SealedFs {
         })))
     }
 
-    /// Unlocks a prepared section, once its notebook is closed. Plain leftovers of protecting it, and blobs its
-    /// manifest doesn't name, are removed first. The manifest is the one on disk now: if it can't be read, no
-    /// blob is removed.
+    /// Unlocks a prepared section, once its notebook is closed. What is plain in its folder is taken in and
+    /// removed first (see `take_in`). If the manifest on disk can't be read, the folder stays as it is. Blobs
+    /// the manifest doesn't name stay too: a sync tool may bring a newer manifest that names them.
     pub fn install(&self, prepared: Prepared) {
         let unlocked = prepared.0;
         if self.find(&unlocked.dir).is_some() {
             return;
         }
-        let dir = unlocked.dir.clone();
-        let current = unlocked.refresh(self.inner.as_ref(), &mut unlocked.state()).is_ok();
-        let named: BTreeSet<String> = unlocked
-            .state()
-            .manifest
-            .files
-            .values()
-            .map(|e| e.blob.clone())
-            .collect();
-        self.remove_plain(&dir);
-        if let Some(Ok(blobs)) = current.then(|| self.inner.read_dir(&dir.join(SEALED_DIR))) {
-            for blob in blobs
-                .iter()
-                .filter(|b| is_blob_name(&b.name) && !named.contains(&b.name))
-            {
-                let _ = self.inner.remove_file(&dir.join(SEALED_DIR).join(&blob.name));
-            }
+        if unlocked.refresh(self.inner.as_ref(), &mut unlocked.state()).is_ok() {
+            self.take_in(&unlocked);
         }
         self.take_back(&unlocked);
         self.keys
@@ -427,11 +414,12 @@ impl SealedFs {
             // Still protected, so what this wrote mustn't stay readable.
             if matches!(self.public_header(dir), Ok(Some(_))) {
                 for (path, is_dir) in made.iter().rev() {
-                    let _ = if *is_dir {
-                        self.inner.remove_dir_all(path)
+                    // A folder goes only once empty: it may hold the copy `keep_plain` made.
+                    if *is_dir {
+                        self.remove_if_empty(path);
                     } else {
-                        self.inner.remove_file(path)
-                    };
+                        let _ = self.inner.remove_file(path);
+                    }
                 }
             }
             return Err(error);
@@ -461,8 +449,12 @@ impl SealedFs {
         for rel in files.iter().filter(|r| r.as_str() != SECTION_JSON) {
             let bytes = open.read(self.inner.as_ref(), rel)?;
             let path = open.path_of(rel);
-            if matches!(self.inner.metadata(&path), Err(e) if e.kind == FsErrorKind::NotFound) {
-                made.push((path.clone(), false));
+            match self.inner.read(&path, u64::MAX) {
+                Err(e) if e.kind == FsErrorKind::NotFound => made.push((path.clone(), false)),
+                Err(e) => return Err(e.into()),
+                // A plain file that wasn't taken in, such as a page still arriving, is kept beside this one.
+                Ok(theirs) if theirs != *bytes.as_slice() => self.keep_plain(open, rel, &theirs)?,
+                Ok(_) => {}
             }
             self.inner.replace_durable(&path, &bytes)?;
         }

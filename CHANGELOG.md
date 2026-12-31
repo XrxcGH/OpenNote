@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A page with edits that can't be saved is no longer moved to another notebook or deleted. OpenNote reports the problem instead of leaving the edits behind.
 - When another program or device changed a page and its version can't be kept as a conflict copy, OpenNote no longer saves over it. It keeps your edits and tries again.
 - When a sync tool brings another device's changes to a protected section that is unlocked here, saving no longer writes over them. If both devices changed the same page, the other version is kept as a conflict copy.
+- A protected section changed on two devices before they synced no longer loses pages. Syncing keeps its key, so it still opens with its password. Unlocking it seals the pages that the other device added or edited instead of deleting them, and no longer deletes encrypted files that are still arriving. If one device removes protection while the other changes the section, the section stays protected, and you can remove protection again.
 - Locking a protected section no longer loses edits that can't be saved. The section stays unlocked and OpenNote says so. When Windows locks or the PC sleeps, one notebook that fails no longer keeps the sections of other notebooks unlocked.
 - After you protect a section, OpenNote says how many items in Trash still hold readable copies of its pages, and offers to delete them for good.
 - "Keep theirs" and restoring a version no longer replace your text when a copy of it can't be kept in page history.

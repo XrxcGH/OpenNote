@@ -2124,7 +2124,7 @@ The rule is general. Any file in a page folder whose name starts with `page` and
 
 ### 14.3 Copies of tree files
 
-Copies of `section.json` and `notebook.json` are merged without asking. The result is the union of the entries by ID. For an entry that both copies have, the fields come from the copy whose `changed` time is later. Device clocks can disagree, so the worst case is a wrong cached title, order, color, or pin, which the person can see and fix. No content can be lost, because pages and sections exist as folders (section 18.3). The copy is kept in `.opennote/conflicts/` for 30 days.
+Copies of `section.json` and `notebook.json` are merged without asking. The result is the union of the entries by ID. For an entry that both copies have, the fields come from the copy whose `changed` time is later. Device clocks can disagree, so the worst case is a wrong cached title, order, color, or pin, which the person can see and fix. No content can be lost, because pages and sections exist as folders (section 18.3). The copy is kept in `.opennote/conflicts/` for 30 days. When only one copy of `section.json` has `encryption`, the merged file keeps it, unless the section's sealed files were removed (ADR 0042).
 
 ### 14.4 Duplicate IDs
 

@@ -26,6 +26,8 @@ Protecting, unlocking, locking, and removing protection close the notebook and o
 
 A sync tool may replace the manifest while the section is unlocked, so every change reads it again first and builds on what is on disk. A file that changed there and wasn't read before a write is kept: a page's as a conflict copy, any other beside itself.
 
+Another device may add or edit plain files before it learns that the section was protected. Unlocking seals what the sealed set lacks before it removes anything plain: a new page is listed, and another revision of a page becomes its conflict copy. A page that can't be read whole stays as it is. Blobs the manifest doesn't name stay, because a newer manifest may still be on its way.
+
 Protecting seals every file of the section, loose files and `.damaged/` copies included. It drops `page.md`, `ink.svg`, and page history, and deletes the journals and recovery files of its pages on this PC. It is refused while a journal of one of them still waits to be recovered. Recovery never writes into a protected section that isn't unlocked. A readable file that can't be removed is reported, and the next unlock tries again for the section's folder and journals, not for the `recovery/` folder. Removing protection that fails part way removes the plain files it wrote.
 
 Protecting doesn't purge Trash, which may hold readable copies of the section's pages. The interface says how many items do and offers to delete them.

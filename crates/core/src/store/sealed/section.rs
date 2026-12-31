@@ -112,12 +112,7 @@ impl Unlocked {
             next.dirs.insert(conflicts.clone());
             format!("{conflicts}/{revision}.json")
         } else {
-            let (stem, ext) = rel
-                .rsplit_once('.')
-                .filter(|(stem, ext)| !stem.is_empty() && !stem.ends_with('/') && !ext.contains('/'))
-                .map_or((rel, String::new()), |(stem, ext)| (stem, format!(".{ext}")));
-            let short = theirs.blob.get(..8).unwrap_or(&theirs.blob);
-            format!("{stem} (conflicted copy {short}){ext}")
+            conflicted_name(rel, theirs.blob.get(..8).unwrap_or(&theirs.blob))
         };
         next.files.entry(other).or_insert_with(|| theirs.clone());
     }
@@ -195,7 +190,7 @@ impl Unlocked {
         }
         // A kept version still names the old blob.
         let old = old.filter(|o| !next.files.values().any(|e| e.blob == o.blob));
-        // A failed write may still have replaced the manifest, so the new blob stays; unlocking removes it if unnamed.
+        // A failed write may still have replaced the manifest, so the new blob stays; unnamed, it only costs space.
         self.write_manifest(inner, &next)?;
         st.manifest = next;
         st.unseen.remove(rel);
@@ -278,6 +273,15 @@ impl Unlocked {
             .filter_map(|d| PageId::parse(d).ok())
             .collect()
     }
+}
+
+/// Where the other version of a file goes: `notes (conflicted copy 1a2b3c4d).txt`.
+pub(super) fn conflicted_name(rel: &str, short: &str) -> String {
+    let (stem, ext) = rel
+        .rsplit_once('.')
+        .filter(|(stem, ext)| !stem.is_empty() && !stem.ends_with('/') && !ext.contains('/'))
+        .map_or((rel, String::new()), |(stem, ext)| (stem, format!(".{ext}")));
+    format!("{stem} (conflicted copy {short}){ext}")
 }
 
 /// The `encryption` header a sealed `section.json` holds.
