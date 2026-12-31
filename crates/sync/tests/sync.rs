@@ -719,6 +719,8 @@ fn a_moved_notes_folder_keeps_syncing_edits_and_deletes() {
     d[0].folder = "moved".into();
     fs::rename(old, d[0].root()).expect("moves");
     d[0].restart(Arc::new(store.clone()));
+    // The first round after the move records the new folder; a delete before it would come back.
+    settle(&d, 1);
     d[0].write("Bio/a.txt", b"edited after the move");
     d[0].remove("Bio/b.txt");
     settle(&d, 3);
@@ -770,10 +772,59 @@ fn a_state_from_before_the_folder_was_recorded_still_loads() {
     json.as_object_mut().expect("object").remove("folder");
     fs::write(&path, serde_json::to_vec(&json).expect("json")).expect("writes");
     assert!(d[0].engine.state().expect("loads").folder.is_empty());
+    // The folder may be another one, so the first round deletes nothing. After it, deletes work again.
+    d[0].remove("Bio/a.txt");
+    settle(&d, 3);
+    assert!(d[1].read("Bio/a.txt").is_some());
+    assert_eq!(d[0].files(), d[1].files());
+    assert!(!d[0].engine.state().expect("state").folder.is_empty(), "recorded now");
     d[0].remove("Bio/a.txt");
     settle(&d, 3);
     assert_eq!(d[1].read("Bio/a.txt"), None);
-    assert!(!d[0].engine.state().expect("state").folder.is_empty(), "recorded now");
+}
+
+#[test]
+fn another_folder_chosen_before_the_folder_was_recorded_deletes_nothing() {
+    let (store, mut d) = synced_pair();
+    let before = d[1].files();
+    let path = d[0].dir.path().join("state.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&path).expect("state")).expect("json");
+    json.as_object_mut().expect("object").remove("folder");
+    fs::write(&path, serde_json::to_vec(&json).expect("json")).expect("writes");
+    // The new folder holds one of the known paths, unchanged.
+    let old = d[0].root().join("Bio/a.txt");
+    d[0].folder = "other".into();
+    fs::create_dir_all(d[0].root().join("Bio")).expect("makes");
+    fs::rename(old, d[0].root().join("Bio/a.txt")).expect("moves");
+    d[0].restart(Arc::new(store.clone()));
+    settle(&d, 3);
+    assert_eq!(d[1].files(), before);
+    assert_eq!(d[0].files(), before);
+}
+
+#[test]
+fn a_new_notebook_with_an_old_name_in_an_emptied_folder_deletes_nothing() {
+    let (_, d) = synced_pair();
+    for path in NOTES {
+        d[0].remove(path);
+    }
+    d[0].write("Bio/a.txt", b"a new notebook");
+    settle(&d, 3);
+    for path in ["Bio/b.txt", "Bio/c.txt"] {
+        assert_eq!(d[1].read(path).as_deref(), Some(path.as_bytes()));
+    }
+    assert_eq!(d[0].files(), d[1].files());
+}
+
+#[test]
+fn a_round_says_how_many_pages_came_back() {
+    let (_, d) = pair();
+    let p = page_dir(1);
+    d[0].write(&format!("{p}/page.json"), &page(1, "One", 1, &[], 1_000, &[]));
+    settle(&d, 2);
+    d[0].remove(&format!("{p}/page.json"));
+    assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 1);
+    assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 0);
 }
 
 #[test]

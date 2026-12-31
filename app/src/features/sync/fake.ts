@@ -15,7 +15,7 @@ export interface FakeSyncOptions {
 }
 
 const EMPTY: Summary = { upload: [], download: [], delete: [], conflicts: [], bytesUp: 0, bytesDown: 0 };
-const IDLE: SyncStatus = { state: 'off', lastSync: null, errorCode: null, error: null, conflicts: 0 };
+const IDLE: SyncStatus = { state: 'off', lastSync: null, errorCode: null, error: null, conflicts: 0, restored: 0 };
 const PASSPHRASE = 'correct horse battery';
 const RECOVERY = 'TEST-ONLY-FAKE-0000-1111-2222-3333-4444-5555-6666-7777-8888-9999';
 const DAY = 86_400_000;

@@ -156,6 +156,8 @@ pub struct Summary {
     pub delete: Vec<String>,
     /// Versions kept side by side.
     pub conflicts: Vec<Conflict>,
+    /// How many pages of `download` were here before and come back, because the folder is not the one sync knew.
+    pub restored: usize,
     /// Bytes to send, before encryption.
     pub bytes_up: u64,
     /// Bytes to bring in.

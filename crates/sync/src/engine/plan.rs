@@ -42,7 +42,10 @@ impl Engine {
         }
         let scanned = local::scan(&self.root)?;
         let start_over = self.must_start_over(&state, &scanned);
+        let mut lacked: HashSet<String> = HashSet::new();
         if start_over {
+            let live = state.files.iter().filter(|(_, k)| k.entry.live());
+            lacked = live.map(|(path, _)| path.clone()).collect();
             state.start_over();
         }
         let incoming = self.incoming(&state, start_over)?;
@@ -73,6 +76,8 @@ impl Engine {
         };
         let uploads = uploads(&state, &incoming.heads, &local_manifest, &pending, &mut summary);
         let actions = actions(&merged, &local_manifest, &mut summary);
+        let back = summary.download.iter().filter(|path| path.ends_with("/page.json"));
+        summary.restored = back.filter(|path| lacked.contains(*path)).count();
         let publish = digest(&merged.entries) != state.published || incoming.own_max > state.generation;
         Ok(Plan {
             summary,
@@ -91,8 +96,10 @@ impl Engine {
         })
     }
 
-    /// Whether the folder is no longer the one the state describes, so what it lacks was not deleted: none of the
-    /// known files is there, even under a new name, or the person chose another folder that doesn't hold all of them.
+    /// Whether the folder is no longer the one the state describes, so what it lacks was not deleted: files are missing
+    /// and none that is there is unchanged, even under a new name, or the person chose another folder. A state from a
+    /// version that didn't record the folder may describe another one, so it counts as moved. The worst a wrong answer
+    /// here does is bring deleted files back; a wrong "no" would delete notes on every device.
     fn must_start_over(&self, state: &LocalState, scanned: &[(String, Fingerprint)]) -> bool {
         let known: Vec<&String> = state
             .files
@@ -100,21 +107,20 @@ impl Engine {
             .filter(|(_, k)| k.entry.live())
             .map(|(path, _)| path)
             .collect();
-        let present = known
+        if known
             .iter()
-            .filter(|path| scanned.binary_search_by(|(p, _)| p.cmp(path)).is_ok())
-            .count();
-        let moved = !state.folder.is_empty() && !same_folder(&state.folder, &self.folder());
-        if known.is_empty() || present == known.len() {
+            .all(|path| scanned.binary_search_by(|(p, _)| p.cmp(path)).is_ok())
+        {
             return false;
         }
-        // Renaming the only notebook moves every path, but the pages in it keep their size and time.
-        let renamed = || {
+        // Paths alone don't tell: a new notebook in an emptied folder can have an old one's name, and renaming the
+        // only notebook moves every path. The files the person didn't touch keep their size and time.
+        let untouched = || {
             let prints: HashSet<(u64, i128)> = scanned.iter().map(|(_, p)| (p.size, p.mtime)).collect();
             let mut live = state.files.values().filter(|k| k.entry.live());
             live.any(|k| k.print.is_some_and(|p| prints.contains(&(p.size, p.mtime))))
         };
-        moved || (present == 0 && !renamed())
+        !same_folder(&state.folder, &self.folder()) || !untouched()
     }
 
     /// The highest count of this device's own changes that anything it will merge already used, per path.
