@@ -607,26 +607,39 @@ fn protecting_on_one_device_and_renaming_on_another_keeps_the_key_and_every_page
 }
 
 #[test]
-fn a_page_added_while_another_device_protected_the_section_is_sealed_at_unlock() {
+fn pages_added_and_edited_while_another_device_protected_the_section_are_all_kept() {
+    let edited = page(1, "Edited", 3, &[1], 3_000, &[]);
     for first in [0, 1] {
         let (d, _) = protected_on_the_first();
-        d[1].write(
-            &section_path(),
-            &section(&[(1, "One", 1_000), (2, "Two", 2_000)], 2_000),
-        );
+        let two_pages = section(&[(1, "One", 1_000), (2, "Two", 2_000)], 2_000);
+        d[1].write(&section_path(), &renamed(&two_pages));
         d[1].write(
             &format!("{}/page.json", page_dir(2)),
             &page(2, "Two", 2, &[], 2_000, &[]),
         );
+        d[1].write(&format!("{}/page.json", page_dir(1)), &edited);
         settle_from(&d, first);
-        assert_protected(&d[0]);
-        let (_, pages) = open_section(&d[0]);
+        for device in &d {
+            assert_protected(device);
+        }
+        let (title, pages) = open_section(&d[0]);
+        assert_eq!(title, "Renamed");
         assert_eq!(pages, BTreeSet::from([PageId(id(1)), PageId(id(2))]));
-        assert_eq!(
-            d[0].read(&format!("{}/page.json", page_dir(2))),
-            None,
-            "no plain copy stays"
-        );
+        for n in [1, 2] {
+            let plain = d[0].read(&format!("{}/page.json", page_dir(n)));
+            assert_eq!(plain, None, "no plain copy of page {n} stays");
+        }
+        // The other device gets the sealed pages, and the edit is there as the page's other version.
+        settle_from(&d, 0);
+        let (_, pages) = open_section(&d[1]);
+        assert_eq!(pages, BTreeSet::from([PageId(id(1)), PageId(id(2))]));
+        let (fs, dir) = (sealed_fs(&d[1]), section_folder(&d[1]));
+        fs.unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
+            .expect("unlocks");
+        let conflicts = dir.join(PageId(id(1)).to_string()).join(".conflicts");
+        let kept = fs.read_dir(&conflicts).expect("the other version is kept");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs.read(&conflicts.join(&kept[0].name), 1 << 20).expect("reads"), edited);
     }
 }
 
