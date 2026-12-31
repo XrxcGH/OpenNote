@@ -184,7 +184,7 @@ const roomKept = new WeakMap<HTMLElement, number>();
 
 /**
  * Tools below the table would cover the block after it (a second table, whose cells could not be clicked), so the
- * table keeps their room below it while they show. `tall` is the tools' height, 0 when they are hidden.
+ * table keeps their room below it while they show. `tall` is the tools' height in page pixels, 0 when hidden.
  */
 function keepRoomBelow(tools: HTMLElement, tall: number): void {
   const block = tools.offsetParent instanceof HTMLElement ? tools.offsetParent : tools.parentElement?.parentElement;
@@ -219,8 +219,11 @@ function useRoomBelow(wrap: { current: HTMLDivElement | null }) {
       const owner = node.offsetParent;
       const long = owner instanceof HTMLElement && owner.getBoundingClientRect().height > window.innerHeight;
       toggleAttr(node, 'data-above', long);
-      const tall = node.getBoundingClientRect().height;
-      keepRoomBelow(node, tall);
+      // The rectangle is in screen pixels and the margin in page pixels, which the page's zoom scales.
+      const zoom = parseFloat(getComputedStyle(node).getPropertyValue('--page-zoom')) || 1;
+      keepRoomBelow(node, node.getBoundingClientRect().height / zoom);
+      // The layout height, which zoom alone does not change, so zooming never scrolls the view.
+      const tall = node.offsetHeight;
       // A second row that loads after the first showed makes the tools taller: show them whole again (walk 12 VA-10).
       if (tall > shownTall + 0.5 && !long) node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       shownTall = tall;
@@ -230,8 +233,13 @@ function useRoomBelow(wrap: { current: HTMLDivElement | null }) {
     if (typeof ResizeObserver === 'undefined') return undefined;
     const watch = new ResizeObserver(place);
     watch.observe(node);
+    // Zoom changes no layout box, so the viewport's own --page-zoom is watched too (viewport.ts applyZoom).
+    const viewport = node.closest('[style*="--page-zoom"]');
+    const zoomWatch = new MutationObserver(place);
+    if (viewport) zoomWatch.observe(viewport, { attributes: true, attributeFilter: ['style'] });
     return () => {
       watch.disconnect();
+      zoomWatch.disconnect();
       keepRoomBelow(node, 0);
     };
   }, [wrap]);

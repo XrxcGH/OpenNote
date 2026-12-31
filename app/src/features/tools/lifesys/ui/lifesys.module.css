@@ -120,6 +120,14 @@
     font-size: var(--type-small-size);
   }
 
+  /* Grows with its text so short data needs no scroll bar of its own. */
+  @supports (field-sizing: content) {
+    textarea.input {
+      field-sizing: content;
+      max-block-size: 20rem;
+    }
+  }
+
   .fileButton {
     justify-self: start;
   }

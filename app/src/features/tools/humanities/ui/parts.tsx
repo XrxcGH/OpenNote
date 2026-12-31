@@ -2,7 +2,7 @@
 // insert buttons. Each control has a visible label, works from the keyboard, and reads as text.
 import '../text';
 import { useId, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { t } from '../../../../strings/t';
 import type { MessageKey } from '../../../../strings/t';
 import { Button, announce } from '../../../../ui';
@@ -98,7 +98,12 @@ export function Field(props: {
     <label className={wide || (rows ?? 1) > 1 ? `${styles.field} ${styles.wide}` : styles.field}>
       <span>{label}</span>
       {(rows ?? 1) > 1 ? (
-        <textarea {...shared} rows={rows} onChange={(event) => onChange(event.target.value)} />
+        <textarea
+          {...shared}
+          rows={rows}
+          style={{ '--rows': rows } as CSSProperties}
+          onChange={(event) => onChange(event.target.value)}
+        />
       ) : (
         <input
           {...shared}

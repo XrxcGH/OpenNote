@@ -86,6 +86,15 @@
     border-radius: var(--radius-sm);
   }
 
+  /* Grows with its text so short data needs no scroll bar of its own. */
+  @supports (field-sizing: content) {
+    .field textarea {
+      field-sizing: content;
+      min-block-size: calc(var(--rows) * 1lh + 2 * var(--space-1) + 2px);
+      max-block-size: 20rem;
+    }
+  }
+
   .field textarea {
     resize: vertical;
   }

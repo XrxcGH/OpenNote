@@ -3,8 +3,8 @@
 // is: focus stays in the box, Up and Down move through the results, and Enter opens the page. Matches are bold as
 // well as colored.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { isEnabled } from '../../app/flags';
 import { commandContext } from '../../commands/registry';
 import type { SearchHit, SearchResponse, Snippet, TagNode } from '../../services/search/types';
@@ -353,6 +353,31 @@ function SearchInput({ inputRef, value, listId, active, open, onChange, onKeyDow
   );
 }
 
+/** A window too short for the filters and the results at once, such as 820 x 620. */
+const SHORT = '(max-height: 44rem)';
+
+function useShortWindow(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const media = window.matchMedia(SHORT);
+      media.addEventListener('change', changed);
+      return () => media.removeEventListener('change', changed);
+    },
+    () => window.matchMedia(SHORT).matches,
+  );
+}
+
+/** In a short window the filters fold away, so the results fit under the box and the panel does not scroll. */
+function Foldable({ fold, children }: { fold: boolean; children: ReactNode }) {
+  if (!fold) return children;
+  return (
+    <details className={styles.fold}>
+      <summary>{t('search.panel.filters')}</summary>
+      <div className={styles.folded}>{children}</div>
+    </details>
+  );
+}
+
 export default function SearchPanel({ query: initial = '', onClose }: SearchPanelProps) {
   const [text, setText] = useState(initial);
   const [filters, setFilters] = useState<PanelFilters>(NO_FILTERS);
@@ -363,6 +388,7 @@ export default function SearchPanel({ query: initial = '', onClose }: SearchPane
   const tags = useTags();
   const listId = `${useId().replace(/:/g, '')}-results`;
   useCountAnnouncement(response, loading);
+  const short = useShortWindow();
   const set = (patch: Partial<PanelFilters>) => setFilters((before) => ({ ...before, ...patch }));
   const fromSaved = (saved: SavedSearch) => {
     setText(saved.text);
@@ -384,7 +410,7 @@ export default function SearchPanel({ query: initial = '', onClose }: SearchPane
       initialFocus={input}
       onDismiss={onClose}
     >
-      <div className={styles.panel} data-scope="palette">
+      <div className={short ? `${styles.panel} ${styles.short}` : styles.panel} data-scope="palette">
         <SearchInput
           inputRef={input}
           value={text}
@@ -396,15 +422,17 @@ export default function SearchPanel({ query: initial = '', onClose }: SearchPane
         />
         <p className={styles.help}>{t('search.panel.help')}</p>
         <Notes response={response} />
-        <FilterBar filters={filters} tags={tags} set={set} />
-        <SavedBar current={{ name: '', text, ...filters }} onPick={fromSaved} />
-        {isEnabled('search.replace') && (
-          <div className={styles.saved}>
-            <Button variant="quiet" onClick={() => openReplace(text)}>
-              {t('qolSearch.replace.open')}
-            </Button>
-          </div>
-        )}
+        <Foldable fold={short}>
+          <FilterBar filters={filters} tags={tags} set={set} />
+          <SavedBar current={{ name: '', text, ...filters }} onPick={fromSaved} />
+          {isEnabled('search.replace') && (
+            <div className={styles.saved}>
+              <Button variant="quiet" onClick={() => openReplace(text)}>
+                {t('qolSearch.replace.open')}
+              </Button>
+            </div>
+          )}
+        </Foldable>
         <div className={styles.body}>
           <div className={styles.resultsColumn}>
             <Results

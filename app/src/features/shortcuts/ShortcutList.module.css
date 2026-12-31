@@ -52,18 +52,23 @@
   }
 
   /* Positioned, so the visually hidden table heads stay inside the scroller instead of stretching the dialog. In a
-     short window the height leaves room for the rest of the dialog, which takes 344 px. The title bar takes 40 and
+     short window the height leaves room for the rest of the dialog, which takes 352 px. The title bar takes 40 and
      the dialog layer's padding 32. The dialog's padding with its border takes 50, its title 28, and its
-     description 22. The filter row takes 76, the Close button 32, and four 16 px gaps 64. The scroll padding
+     description 22. The filter row takes 76, the Close button 32 and its margin 8, and four 16 px gaps 64. At touch
+     size the title bar, the filter field, and the button are taller, 32 px in all. The scroll padding
      brings a control that Tab reaches below the fold in with room for its focus ring. */
   .scroll {
     position: relative;
     display: grid;
     gap: var(--space-6);
-    max-block-size: min(55vh, calc(100dvh - 344px));
+    max-block-size: min(55vh, calc(100dvh - 352px));
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: var(--space-3);
+  }
+
+  :global(:root[data-density='touch']) .scroll {
+    max-block-size: min(55vh, calc(100dvh - 384px));
   }
 
   .scroll:focus-visible {

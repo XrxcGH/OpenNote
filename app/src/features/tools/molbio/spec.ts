@@ -20,6 +20,8 @@ export interface Field {
   options?: readonly FieldOption[];
   /** A fact about the input shown under the field. */
   hint?: MolKey;
+  /** A long one-line value, such as a primer, takes the whole row. */
+  wide?: boolean;
   /** The field shows only for some choices in the other fields. */
   when?: (values: Values) => boolean;
 }

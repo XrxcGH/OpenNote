@@ -83,6 +83,16 @@
     resize: vertical;
   }
 
+  /* Grows with its text so short data needs no scroll bar of its own. */
+  @supports (field-sizing: content) {
+    .area {
+      field-sizing: content;
+      inline-size: 100%;
+      min-block-size: calc(var(--rows) * 1lh + 2 * var(--space-2) + 2px);
+      max-block-size: 20rem;
+    }
+  }
+
   .actions {
     display: flex;
     justify-content: flex-end;

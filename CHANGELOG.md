@@ -27,6 +27,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Equations in the worked steps of the tool kits have a little more room below them.
 - Tabs and buttons in the tool kits, the Code studio, the graph view and the periodic table have more space between them, so they are easier to hit.
 - With touch, small check boxes, tabs, sliders and pickers in the kits, the Code studio, the graph block and several dialogs are full size. The Translate dialog's two pickers look like the app's other pickers.
+- A table's tools stay full size when the page is zoomed out, and no longer run past the edge of a landscape page.
+- Text boxes in the tool kits grow with what you type, up to a limit, instead of scrolling after a few lines.
+- In a short window, search shows its results without scrolling the whole panel. The filters fold into one row until you open them.
+- The command palette and the keyboard shortcuts dialog no longer show two scroll bars in a short window.
+- The print preview no longer cuts 2 px off the sheet, and two-line titles in the page gallery are no longer cut.
+- The days in the daily calendar and the menus in the table format bar are 4 px apart.
+- Moving the pointer from one button to the next shows the next tooltip at once.
+- Opening a page keeps keyboard focus on its title when another page was already open. Before, focus could be lost.
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
 - Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.

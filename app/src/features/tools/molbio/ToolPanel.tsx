@@ -50,7 +50,7 @@ function FieldInput({ field, value, onChange }: { field: Field; value: string; o
     );
   }
   return (
-    <div className={field.kind === 'area' ? `${styles.field} ${styles.wide}` : styles.field}>
+    <div className={field.kind === 'area' || field.wide ? `${styles.field} ${styles.wide}` : styles.field}>
       <label htmlFor={id}>{say(field.label)}</label>
       {control}
       {field.hint ? (

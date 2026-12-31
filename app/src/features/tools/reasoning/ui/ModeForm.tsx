@@ -1,6 +1,6 @@
 // One mode of a reasoning tool: labeled fields, then the answer, which follows what is typed. The answer is worked
 // out from a deferred copy of the fields, so typing stays smooth while a large table is built.
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState, type CSSProperties } from 'react';
 import { loadStored, saveStored } from '../../ui/storage';
 import { ResultDetails, ResultView } from './ResultView';
 import { say } from './say';
@@ -67,6 +67,7 @@ function Control({
         id={id}
         className={`${styles.input} ${styles.area}`}
         rows={field.rows ?? 4}
+        style={{ '--rows': field.rows ?? 4 } as CSSProperties}
         value={value}
         spellCheck={false}
         aria-describedby={help}

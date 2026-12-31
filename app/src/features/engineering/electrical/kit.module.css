@@ -76,6 +76,15 @@
     min-block-size: 8rem;
   }
 
+  /* Grows with its text so short data needs no scroll bar of its own. */
+  @supports (field-sizing: content) {
+    .area {
+      field-sizing: content;
+      inline-size: 100%;
+      max-block-size: 20rem;
+    }
+  }
+
   .problem {
     margin: 0;
     padding: var(--space-3);
