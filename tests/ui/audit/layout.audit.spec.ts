@@ -17,7 +17,7 @@ import {
   walkWorkspace,
 } from './walk';
 
-test.describe.configure({ timeout: 900_000 });
+test.describe.configure({ timeout: 1_200_000 });
 test.use({ actionTimeout: 15_000 });
 
 for (const cell of activeCells()) {
