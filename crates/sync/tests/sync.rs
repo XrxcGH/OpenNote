@@ -544,9 +544,17 @@ fn passphrase() -> Secret<'static> {
     Secret::Password(PASS)
 }
 
+/// Two devices that share a file these tests leave alone, as a real notebook has. Without one, protecting its only
+/// section changes every file, and sync takes the folder for another one.
+fn pair_with_a_file() -> Vec<Device> {
+    let (_, d) = pair();
+    d[0].write("Bio/notebook.json", b"{}");
+    d
+}
+
 /// Two devices with one section of one page, which the first has just protected and not yet synced.
 fn protected_on_the_first() -> (Vec<Device>, SealedFs) {
-    let (_, d) = pair();
+    let d = pair_with_a_file();
     d[0].write(&section_path(), &section(&[(1, "One", 1_000)], 1_000));
     d[0].write(
         &format!("{}/page.json", page_dir(1)),
@@ -852,7 +860,7 @@ fn a_header_an_older_version_put_beside_the_wrong_sealed_files_is_put_right() {
 
 #[test]
 fn a_key_header_goes_with_sealed_files_that_were_removed() {
-    let (_, d) = pair();
+    let d = pair_with_a_file();
     let protected = |title: &str, changed| {
         let mut file = read_section(&section(&[], changed), &Limits::default()).expect("reads");
         file.title = title.into();
