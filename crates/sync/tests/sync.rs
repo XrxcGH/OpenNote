@@ -713,6 +713,14 @@ fn write_header(d: &Device, bytes: &[u8], change: impl Fn(&mut serde_json::Value
     d.write(&section_path(), &write_section(&file));
 }
 
+/// Makes the key header one from a version before key IDs.
+fn remove_key_id(d: &Device) {
+    let bytes = d.read(&section_path()).expect("section.json");
+    write_header(d, &bytes, |header| {
+        header.as_object_mut().expect("an object").remove("key_id");
+    });
+}
+
 /// Both devices protect the section before they sync, the second with this password. `old` is one that runs a
 /// version from before key IDs.
 fn protected_on_both(password: &str, old: Option<usize>) -> Vec<Device> {
@@ -725,10 +733,7 @@ fn protected_on_both(password: &str, old: Option<usize>) -> Vec<Device> {
         .protect(&section_folder(&d[1]), &SectionId(id(1)).to_string(), password)
         .expect("protects");
     if let Some(old) = old {
-        let bytes = d[old].read(&section_path()).expect("section.json");
-        write_header(&d[old], &bytes, |header| {
-            header.as_object_mut().expect("an object").remove("key_id");
-        });
+        remove_key_id(&d[old]);
     }
     d
 }
@@ -798,8 +803,11 @@ fn a_section_both_devices_protected_with_the_same_password_keeps_the_other_versi
 #[test]
 fn protecting_again_while_another_device_edits_keeps_each_key_with_its_version() {
     let edited = page(1, "Edited", 2, &[1], 2_000, &[]);
-    for first in [0, 1] {
+    for (first, old) in [(0, false), (1, false), (0, true), (1, true)] {
         let (d, fs) = protected_on_the_first();
+        if old {
+            remove_key_id(&d[0]);
+        }
         settle(&d, 3);
         let (dir, section) = (section_folder(&d[1]), SectionId(id(1)).to_string());
         let theirs = sealed_fs(&d[1]);

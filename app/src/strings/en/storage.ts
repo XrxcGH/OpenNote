@@ -193,7 +193,8 @@ export const storage = {
     lockedPaneHelp: 'Unlock it to see its pages.',
     twoVersions: 'This protected section was changed on two devices.',
     twoVersionsHelp:
-      'Sync kept both versions. Switch to the other one to look at it. The one you see now is kept, so you can switch back.',
+      // checks-disable-next-line length: one notice kept whole
+      'Sync kept both versions and deleted nothing. The other one is beside this one in the section’s folder. Switch to look at it, and you can switch back. If your password isn’t accepted, try the one set on the other device.',
     switchVersion: 'Switch to the other version',
     removeVersion: 'Remove the other version',
     removeVersionTitle: 'Remove the other version of “{title}”?',
