@@ -444,6 +444,8 @@ fn names(list: &[&str]) -> std::collections::BTreeSet<String> {
 #[test]
 fn sealed_blobs_deleted_by_a_second_reseal_do_not_come_back() {
     let (_, d) = pair();
+    // As in every notebook: a file the re-seals don't touch shows that the folder was not emptied.
+    d[0].write("Bio/notebook.json", b"{}");
     d[0].write(&format!("{SEALED}/manifest"), b"sealed manifest one");
     d[0].write(&format!("{SEALED}/aaaa"), b"blob a");
     settle(&d, 2);
@@ -474,6 +476,7 @@ fn sealed_blobs_deleted_by_a_second_reseal_do_not_come_back() {
 #[test]
 fn a_protected_section_changed_on_two_devices_keeps_both_whole() {
     let (_, d) = pair();
+    d[0].write("Bio/notebook.json", b"{}");
     d[0].write(&format!("{SEALED}/manifest"), b"base manifest");
     d[0].write(&format!("{SEALED}/aaaa"), b"blob a");
     settle(&d, 2);
@@ -822,7 +825,10 @@ fn a_round_says_how_many_pages_came_back() {
     let p = page_dir(1);
     d[0].write(&format!("{p}/page.json"), &page(1, "One", 1, &[], 1_000, &[]));
     settle(&d, 2);
-    d[0].remove(&format!("{p}/page.json"));
+    // The page's history too: any known file left would mean the folder was not emptied.
+    for path in d[0].files().keys() {
+        d[0].remove(path);
+    }
     assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 1);
     assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 0);
 }
