@@ -58,7 +58,8 @@ describe('the scale', () => {
 describe('the first paint budget', () => {
   it('is 250 ms on the laptop, scaled on a slower machine, with room on a much slower one', () => {
     assert.equal(paintBudget(1), FIRST_PAINT_MS);
-    assert.equal(paintBudget(1.5), FIRST_PAINT_MS * 1.5);
+    assert.equal(paintBudget(1.25), FIRST_PAINT_MS * 1.25 * 1.125);
+    assert.equal(paintBudget(1.5), FIRST_PAINT_MS * 1.5 * SLOW_RUNNER_PAINT_ALLOWANCE);
     assert.equal(paintBudget(3), FIRST_PAINT_MS * 3 * SLOW_RUNNER_PAINT_ALLOWANCE);
   });
 

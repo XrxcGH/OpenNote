@@ -12,7 +12,8 @@ export const REFERENCE_BENCHMARK_MS = 60;
 export const FIRST_PAINT_MS = 250;
 /**
  * The first paint is not all script: loading the table's code, layout, and the compositor do not slow in step with the
- * calibration benchmark. On a runner several times slower than the laptop, the budget gets this much extra room.
+ * calibration benchmark. The budget gets extra room that grows evenly from none at the laptop's speed to this much on a
+ * machine 1.5 times slower, and stays there. A step at 1.5 failed runners just below it and passed slower ones.
  */
 export const SLOW_RUNNER_PAINT_ALLOWANCE = 1.25;
 /** The scroll frames' budget, in ms, at the 99th percentile. */
@@ -42,7 +43,7 @@ export function scaleOf(benchmarks: readonly number[]): number {
 
 /** The first paint's budget at `scale`, in ms. */
 export function paintBudget(scale: number): number {
-  return FIRST_PAINT_MS * scale * (scale > 1.5 ? SLOW_RUNNER_PAINT_ALLOWANCE : 1);
+  return FIRST_PAINT_MS * scale * (1 + (SLOW_RUNNER_PAINT_ALLOWANCE - 1) * Math.min(1, (scale - 1) / 0.5));
 }
 
 /** The rank-based percentile `p` of `values`, as the typing benchmark reads it. */
