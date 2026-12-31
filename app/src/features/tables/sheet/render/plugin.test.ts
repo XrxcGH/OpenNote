@@ -274,8 +274,8 @@ describe('the measuring pass in an editor', () => {
     for (let i = 0; i < 6; i += 1) vi.advanceTimersToNextFrame();
     sent.length = 0;
     width = 140;
-    refreshSheetRender(view!);
-    view!.dispatch(view!.state.tr.insertText('x'));
+    // The first cell's text runs over the next one, so its row is measured again after it changes.
+    view!.dispatch(view!.state.tr.insertText('x', 4));
     click(8);
     vi.advanceTimersToNextFrame();
     expect(sent.some((tr) => tr.getMeta(sheetRenderKey)?.measured)).toBe(true);

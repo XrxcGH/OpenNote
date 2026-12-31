@@ -373,7 +373,9 @@ describe('a click the editor has not read yet', () => {
   };
   const caret = ({ state }: Editor) => [state.selection.$from.index(1), state.selection.$from.index(2)];
 
-  it('is kept when formula results arrive', async () => {
+  it('is kept when formula results arrive', { timeout: 30_000 }, async () => {
+    // The code that calculates can take longer to load than waitFor waits.
+    await import('../../tables');
     const { editor } = await tablePage();
     const results = () =>
       [...editor.view.dom.querySelectorAll<HTMLElement>('[data-shown]')].map((c) => c.dataset.shown);
