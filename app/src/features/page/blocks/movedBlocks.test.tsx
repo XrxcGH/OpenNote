@@ -1,6 +1,7 @@
 // The block layer keeps a block as it was when the page opened. Moving a block, replacing in it, or cutting it must
 // work from what the block holds now.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { startUpSettled } from '../../../boot/startUp';
 import type { PagesClient } from '../../../platform/types';
 import { newTableData } from '../../../editor/table/mapping';
 import type { TableData } from '../../../editor/schema/specs';
@@ -46,6 +47,8 @@ blockRenderers.register({
 });
 
 afterEach(async () => {
+  // A table's extras load after its editor shows, and need the page until they are ready.
+  await startUpSettled();
   await cleanupPages();
   toastStore.set({ current: null, queue: [] });
   props = null;
@@ -152,7 +155,7 @@ describe('what reads the page', () => {
     page.mounted.pool.reload(TEXT);
     page.mounted.objects.select([TEXT], { focus: true });
     page.mounted.objects.command('delete');
-    expect(page.sent().at(-1)?.edits).toEqual([{ edit: 'setText', block: TEXT, markdown: '' }]);
+    await vi.waitFor(() => expect(page.sent().at(-1)?.edits).toEqual([{ edit: 'setText', block: TEXT, markdown: '' }]));
   });
 });
 
