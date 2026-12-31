@@ -52,7 +52,7 @@ export const HOSTED_LIMITS: Readonly<Record<string, HostedLimit>> = {
     original: 16,
     worst: 18.4,
     on: '2026-12-30',
-    limit: 20.2,
+    limit: 19.9,
     why: "CodeMirror's own parse and view update. It is within 16 ms on the laptop.",
   },
   'studio.console': {

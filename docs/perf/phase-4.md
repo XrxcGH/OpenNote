@@ -147,7 +147,7 @@ The 16 ms target is **not met** on GitHub's machines. From 2026-12-25 to 12-31 t
 | table | 16.7 | 2026-12-30 | 18.3 |
 | spelling | 16.4 | 2026-12-26 | 18.0 |
 | burst | 17.9 | 2026-12-30 | 19.6 |
-| studio | 18.4 | 2026-12-30 | 20.2 |
+| studio | 18.4 | 2026-12-30 | 19.9 |
 | studio.console | 18.3 | 2026-12-28 | 20.1 |
 
 ## Long table scroll frames
