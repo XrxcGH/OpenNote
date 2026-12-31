@@ -6,6 +6,8 @@ import { META_AUTO_CHANGE, META_COMMAND } from '../../../editor/meta';
 import { PageServiceError } from '../../../services/pages/types';
 import { t } from '../../../strings/t';
 import { showToast } from '../../../ui/toast';
+// eslint-disable-next-line opennote/feature-boundaries -- the test adds the suggestion plugin itself
+import { suggestingPlugin } from '../../review/extension';
 import { setPrefs } from '../qol/prefs';
 import { exitHook } from './queue';
 import { blockId, caretAtEnd, syncPage, syncRig } from './testSync';
@@ -269,6 +271,15 @@ describe('a change the core refuses', () => {
     expect(rig.queue.hasUnsent()).toBe(false);
   });
 
+  it('says so when edits that go on their own are refused', async () => {
+    const rig = await syncRig(syncPage(['One', 'Two']));
+    vi.mocked(showToast).mockClear();
+    vi.spyOn(rig.page, 'send').mockRejectedValueOnce(new PageServiceError('coreBusy', 'The core is busy.'));
+    rig.queue.appendToNextBatch(B, [{ edit: 'moveBlock', block: A, frame: { y: 10 } }]);
+    await tick(150);
+    expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ id: 'page-sync-not-kept', tone: 'danger' }));
+  });
+
   it('keeps the window open on exit while a refused change is unsent, until Close anyway', async () => {
     const rig = await syncRig(syncPage(['Hello']));
     caretAtEnd(rig.editors.get(A)!);
@@ -303,5 +314,48 @@ describe('typed hashtags', () => {
     rig.type(A, '#todo ');
     await tick(300);
     expect(rig.sent().flatMap((batch) => batch.edits.map((edit) => edit.edit))).toEqual(['spliceText']);
+  });
+});
+
+describe('a flush of everything', () => {
+  it('waits for a batch that is queued but not yet with the core', async () => {
+    const rig = await syncRig(syncPage(['Hello']));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const send = rig.page.send.bind(rig.page);
+    vi.spyOn(rig.page, 'send').mockImplementationOnce(async (batch) => {
+      await held;
+      return send(batch);
+    });
+    caretAtEnd(rig.editors.get(A)!);
+    rig.type(A, '!');
+    await tick(150);
+    let done = false;
+    const flushed = rig.queue.flushAll('exit').then(() => (done = true));
+    await tick(0);
+    expect(done).toBe(false);
+    release();
+    await flushed;
+    expect((await rig.held()).blocks[0].data.markdown).toBe('Hello!');
+  });
+});
+
+describe('suggesting mode', () => {
+  it('saves a paste with its suggestion mark', async () => {
+    const rig = await syncRig(syncPage(['Hello']));
+    const editor = rig.editors.get(A)!;
+    editor.registerPlugin(
+      suggestingPlugin(() => true, {
+        author: () => 'Avery Quinn',
+        newId: () => '01m3sbsgg0000000000000s001',
+        now: () => '2026-11-07T09:00:00.000Z',
+        authorOf: () => null,
+        stage: () => undefined,
+      }),
+    );
+    caretAtEnd(editor);
+    editor.view.dispatch(editor.state.tr.insertText(' there').setMeta('uiEvent', 'paste'));
+    await tick(0);
+    expect((await rig.held()).blocks[0].data.markdown).toContain('data-ins="01m3sbsgg0000000000000s001"');
   });
 });

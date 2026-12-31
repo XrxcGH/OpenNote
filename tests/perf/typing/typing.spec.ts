@@ -6,6 +6,8 @@
 // Environment:
 // - OPENNOTE_TYPING_GATE=1 fails a condition whose painted p95 is over 16 ms: the exit gate and the nightly run on
 //   the reference laptop. Script per key is reported against its 4.5 ms budget.
+// - OPENNOTE_PERF_LIMITS=github-hosted holds the conditions listed in ../hostedLimits.ts to their limits for GitHub's
+//   machines instead: the nightly run there.
 // - OPENNOTE_TYPING_THROTTLE=calibrated (or a number) slows the CPU to the reference laptop, as Phase 2's perf
 //   project does, for runs on faster or slower machines.
 // - OPENNOTE_TYPING_BASELINE=<typing.json from main> fails a condition whose painted p95 is more than 10% worse.
@@ -15,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page, PlaywrightWorkerArgs, TestInfo } from '@playwright/test';
+import { limitOf, warnOverTarget } from '../hostedLimits';
 import { CONDITIONS, openFixture } from './conditions';
 import type { Condition } from './conditions';
 import { installKeyTimer, percentile, readKeys, recordKeys } from './keyTimer';
@@ -147,7 +150,9 @@ function check(result: ConditionResult): void {
     `${result.id.padEnd(12)} painted p50 ${ms(result.painted.p50)}, p95 ${ms(result.painted.p95)}, ` +
       `max ${ms(result.painted.max)}; script p95 ${ms(result.script.p95)}; long frames ${result.longFrames}`,
   );
-  if (gate) expect(result.painted.p95, 'painted p95').toBeLessThanOrEqual(PAINTED_BUDGET_MS);
+  const limit = limitOf(result.id, PAINTED_BUDGET_MS);
+  warnOverTarget(result.id, result.painted.p95, PAINTED_BUDGET_MS, 'ms');
+  if (gate) expect(result.painted.p95, 'painted p95').toBeLessThanOrEqual(limit);
   const baselinePath = process.env.OPENNOTE_TYPING_BASELINE;
   if (baselinePath && existsSync(baselinePath)) {
     const baseline = (JSON.parse(readFileSync(baselinePath, 'utf8')) as { conditions: ConditionResult[] }).conditions;

@@ -4,13 +4,18 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use super::Core;
-use crate::error::CoreError;
-use crate::id::SectionId;
+use crate::error::{CoreError, FsErrorKind};
+use crate::id::{Id, PageId, SectionId, TrashItemId};
+use crate::model::TrashOrigin;
+use crate::session::notebook::NotebookHandle;
 use crate::store::fs::Fs;
 use crate::store::sealed::crypto::SALT;
-use crate::store::sealed::{at_rest, crypto, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_DIR};
+use crate::store::sealed::{
+    at_rest, crypto, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_DIR, SEALED_HEADER,
+};
 
 impl Core {
     fn sealed_fs(&self) -> Result<Arc<dyn Fs>, ProtectError> {
@@ -39,17 +44,25 @@ impl Core {
         Ok(self.ctx().fs.sealed().map_or(Protection::None, |s| s.protection(&dir)))
     }
 
-    /// Closes the notebook, runs `op`, and opens it again, whatever `op` returned.
+    /// Closes the notebook, runs `op`, and opens it again, whatever `op` returned. Does nothing but fail if a page
+    /// can't be saved.
     fn closed<T>(&self, notebook: &Path, op: impl FnOnce() -> Result<T, ProtectError>) -> Result<T, ProtectError> {
         let open = self.writable_open(notebook)?;
-        open.close()?;
+        save_and_close(&open)?;
         let result = op();
         self.open_notebook(notebook)?;
         result
     }
 
-    /// Protects a plain section with a password, and leaves it unlocked.
-    pub fn protect_section(&self, notebook: &Path, section: SectionId, password: &str) -> Result<(), ProtectError> {
+    /// Protects a plain section with a password, leaves it unlocked, and removes the recovery files of its pages
+    /// on this PC. Returns the readable files that couldn't be removed. Refuses while changes to one of its pages
+    /// still wait to be recovered.
+    pub fn protect_section(
+        &self,
+        notebook: &Path,
+        section: SectionId,
+        password: &str,
+    ) -> Result<Vec<PathBuf>, ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
         let sealed = fs.sealed().ok_or(ProtectError::NotProtected)?;
@@ -57,14 +70,24 @@ impl Core {
             return Err(ProtectError::Already);
         }
         let id = section.to_string();
+        let open = self.writable_open(notebook)?;
+        let pages = section_pages(&open, section)?;
+        if pages.iter().any(|p| open.inner.deferred().contains_key(p)) {
+            return Err(ProtectError::Waiting);
+        }
+        let data = &self.ctx().data;
+        let recovery = [data.journal_dir(&open.inner.key()), data.recovery_dir()];
         // The notebook closes, which locks its other protected sections; they open again after.
         let others = self.unlocked_in(notebook);
         self.closed(notebook, || {
-            sealed.protect(&dir, &id, password)?;
+            let mut left = sealed.protect(&dir, &id, password)?;
+            // Every edit these hold is saved, and now sealed. A journal thread may still be closing one.
+            let _ = self.ctx().backend.flush_journals(Duration::from_secs(2));
+            left.extend(remove_readable(fs.as_ref(), &recovery, &pages));
             for prepared in others {
                 sealed.install(prepared);
             }
-            Ok(())
+            Ok(left)
         })
     }
 
@@ -95,10 +118,20 @@ impl Core {
                 sealed.install(other);
             }
             Ok(())
-        })
+        })?;
+        // Journals that couldn't be removed when the section was protected go now, once recovery has saved what
+        // they held. A notebook that opened read-only recovered nothing.
+        if let Ok(open) = self.writable_open(notebook) {
+            let mut pages = section_pages(&open, section)?;
+            pages.retain(|p| !open.inner.deferred().contains_key(p));
+            let journals = self.ctx().data.journal_dir(&open.inner.key());
+            remove_readable(fs.as_ref(), &[journals], &pages);
+        }
+        Ok(())
     }
 
-    /// Locks a section. Its open pages are saved and closed. Returns whether it was unlocked.
+    /// Locks a section. Its open pages are saved and closed. Returns whether it was unlocked. If a page can't be
+    /// saved, this fails, and the section stays unlocked with its pages open, so no edit is lost.
     pub fn lock_section(&self, notebook: &Path, section: SectionId) -> Result<bool, ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
@@ -114,7 +147,7 @@ impl Core {
         let open = self
             .find_open(notebook)
             .ok_or_else(|| CoreError::NotFound(format!("open notebook {}", notebook.display())))?;
-        open.close()?;
+        save_and_close(&open)?;
         for other in others {
             sealed.install(other);
         }
@@ -123,25 +156,59 @@ impl Core {
     }
 
     /// Locks every protected section of every open notebook, as when Windows locks or sleeps. Returns the
-    /// notebooks that closed and opened again.
-    pub fn lock_all_sections(&self) -> Result<Vec<PathBuf>, CoreError> {
+    /// notebooks that closed and opened again. A notebook that fails doesn't stop the others: it goes into
+    /// `failed`, and the first error is returned once every section is locked.
+    pub fn lock_all_sections(&self, failed: &mut Vec<PathBuf>) -> Result<Vec<PathBuf>, CoreError> {
         let Some(sealed) = self.ctx().fs.sealed() else {
             return Ok(Vec::new());
         };
         let dirs = sealed.unlocked();
         let mut reopened = Vec::new();
+        let mut first_error = None;
         for open in self.notebooks() {
             let root = open.path().to_path_buf();
             if !dirs.iter().any(|d| d.starts_with(&root)) {
                 continue;
             }
-            open.close()?;
-            self.open_notebook(&root)?;
-            reopened.push(root);
+            if let Err(error) = open.close() {
+                failed.push(root.clone());
+                first_error.get_or_insert(error);
+            }
+            match self.open_notebook(&root) {
+                Ok(_) => reopened.push(root),
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
         }
         // Anything left, as of a notebook that closed some other way, goes too.
         sealed.lock_all();
-        Ok(reopened)
+        first_error.map_or(Ok(reopened), Err)
+    }
+
+    /// The Trash items, in every open notebook, that still hold readable copies of a section's pages: pages deleted
+    /// from it, and the originals of moves. Protecting a section leaves them, so the person is asked about them.
+    /// A deleted section group is listed whole.
+    pub fn section_trash_copies(
+        &self,
+        notebook: &Path,
+        section: SectionId,
+    ) -> Result<Vec<(PathBuf, TrashItemId)>, CoreError> {
+        let mut ids: Vec<Id> = vec![section.0];
+        if let Some(open) = self.find_open(notebook) {
+            let tree = open.inner.tree();
+            ids.extend(tree.store.section(section)?.file.pages.iter().map(|e| e.id.0));
+        }
+        let mut found = Vec::new();
+        for open in self.notebooks().into_iter().filter(|n| !n.is_backup()) {
+            for item in open.trash()? {
+                let from_it = matches!(&item.origin, TrashOrigin::Pages { section: s, .. } if *s == section);
+                if from_it || item.contents.iter().any(|c| ids.contains(c)) {
+                    found.push((open.path().to_path_buf(), item.id));
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// Writes an unlocked section back as plain files and removes its protection.
@@ -231,11 +298,16 @@ impl Core {
 
     /// Makes a kept version the section's own. The section locks first; its current sealed files become a kept
     /// version in turn, so both stay and the person can switch back.
+    /// shortcut: a version with another key is refused; switch the header too once people can type its password.
     pub fn switch_sealed_conflict(&self, notebook: &Path, section: SectionId, name: &str) -> Result<(), ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
         if !self.sealed_conflicts(notebook, section)?.iter().any(|n| n == name) {
             return Err(ProtectError::NotProtected);
+        }
+        let files = at_rest(fs.as_ref()).read_dir(&dir.join(name))?;
+        if files.iter().any(|f| f.name.starts_with(SEALED_HEADER)) {
+            return Err(ProtectError::OtherKey);
         }
         self.lock_section(notebook, section)?;
         let suffix: String = crypto::random::<4>()?.iter().map(|b| format!("{b:02x}")).collect();
@@ -262,6 +334,50 @@ impl Core {
         at_rest(fs.as_ref()).remove_dir_all(&dir.join(name))?;
         Ok(())
     }
+}
+
+/// The pages a section lists.
+fn section_pages(open: &NotebookHandle, section: SectionId) -> Result<Vec<PageId>, CoreError> {
+    let tree = open.inner.tree();
+    Ok(tree.store.section(section)?.file.pages.iter().map(|e| e.id).collect())
+}
+
+/// Removes from `dirs` the journals and recovery files of these pages, which are readable. Returns what couldn't
+/// be removed. Only the disk is touched: journals in memory stay.
+fn remove_readable(fs: &dyn Fs, dirs: &[PathBuf], pages: &[PageId]) -> Vec<PathBuf> {
+    let disk = at_rest(fs);
+    let owners: Vec<String> = pages.iter().map(|p| format!("{p}-")).collect();
+    let mut left = Vec::new();
+    for dir in dirs {
+        let entries = match disk.read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind == FsErrorKind::NotFound => continue,
+            Err(_) => {
+                left.push(dir.clone());
+                continue;
+            }
+        };
+        for entry in entries.iter().filter(|e| !e.is_dir) {
+            // A temporary file a crash left starts with `~`.
+            let name = entry.name.trim_start_matches('~');
+            if !owners.iter().any(|owner| name.starts_with(owner.as_str())) {
+                continue;
+            }
+            let path = dir.join(&entry.name);
+            if matches!(disk.remove_file(&path), Err(e) if e.kind != FsErrorKind::NotFound) {
+                left.push(path);
+            }
+        }
+    }
+    left
+}
+
+/// Saves every open page of a notebook, then closes it. A page that can't be saved stops this before anything
+/// closes, so its edits stay.
+fn save_and_close(open: &NotebookHandle) -> Result<(), CoreError> {
+    let pages: Vec<PageId> = open.inner.sessions().iter().map(|s| s.id).collect();
+    open.close_pages(&pages)?;
+    open.clone().close()
 }
 
 /// Whether a folder name is a kept version of sealed files: the prefix and then letters and digits only.

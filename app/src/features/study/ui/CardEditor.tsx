@@ -157,6 +157,8 @@ export function CardEditor({ card, onSave, onCancel }: Props) {
       front: front.trim(),
       back: back.trim(),
       ...(card?.origin ? { origin: card.origin } : {}),
+      // Pictures from an imported card have no field here; keep them.
+      ...(card?.images ? { images: card.images } : {}),
     };
     onSave(
       kind === 'choice'

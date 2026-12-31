@@ -1,7 +1,7 @@
 // The fields a statistics tool is made of: a table of data (pasted, or opened from a CSV or TSV file on this
 // device), columns picked from it by name, numbers, choices, and free text such as a model formula. Each field is
 // labeled, says what it takes, and marks a problem in words beside it.
-import { useId, useRef } from 'react';
+import { useId, useRef, type CSSProperties } from 'react';
 import { Button, announce } from '../../../../ui';
 import { useFileRead } from '../../subjects/ui/fileRead';
 import { columnNames, parseTable } from '../kit/data';
@@ -58,6 +58,7 @@ function DataInput(props: FieldProps) {
         id={id}
         className={`${styles.input} ${styles.textarea}`}
         rows={field.type === 'data' ? field.rows : 6}
+        style={{ '--rows': field.type === 'data' ? field.rows : 6 } as CSSProperties}
         value={text}
         spellCheck={false}
         aria-invalid={problem ? true : undefined}
@@ -178,6 +179,7 @@ export function FieldInput(props: FieldProps) {
           id={id}
           className={`${styles.input} ${styles.textarea}`}
           rows={field.rows}
+          style={{ '--rows': field.rows } as CSSProperties}
           value={text}
           spellCheck={false}
           aria-invalid={problem ? true : undefined}

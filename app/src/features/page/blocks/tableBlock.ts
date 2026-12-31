@@ -24,6 +24,7 @@ import {
 } from '../../../editor/commands/tables';
 import type { CellAt, TableBook, TableChange, TableOp } from '../../../editor/commands/tables';
 import { createBlockEditor } from '../../../editor/extensions/kit';
+import { readBrowserSelection } from '../../../editor/keySelection';
 import { META_REMOTE } from '../../../editor/meta';
 import { renderStatic, staticOptions } from '../../../editor/schema/dom';
 import type { TableData } from '../../../editor/schema/specs';
@@ -40,7 +41,7 @@ import type { StaticPool } from '../pool/pool';
 import { blockLaidOut } from '../seams/geometry';
 import { acceptRemoteText, attachTableSync } from '../sync';
 import type { TableSyncHandle } from '../sync';
-import { applyMergePatch } from '../../../platform/mergePatch';
+import { applyMergePatch, composeMergePatch } from '../../../platform/mergePatch';
 import { domFitInputs } from '../tables/fitInputs';
 import { loadSheetApi, sheetApi } from '../tables/lazySheet';
 import { tableExtras } from '../tables/extras';
@@ -125,6 +126,8 @@ class TableView implements InnerView {
   private readonly toolbarHost: HTMLElement;
   private readonly pool: Partial<StaticPool> & BlockRenderContext['pool'];
   private data: TableData;
+  /** The data the page last handed over. A move or a lock hands the same again, which lacks what was typed since. */
+  private given: BlockJson['data'];
   private editor: Editor | null = null;
   private sync: TableSyncHandle | null = null;
   private toolbar: Root | null = null;
@@ -144,6 +147,7 @@ class TableView implements InnerView {
     private readonly ctx: BlockRenderContext,
   ) {
     this.data = normalizeTableData(current.data);
+    this.given = current.data;
     this.pool = ctx.pool as Partial<StaticPool> & BlockRenderContext['pool'];
     element.classList.add(styles.block, tableStyles.wrapper);
     placeBlock(element, current);
@@ -257,7 +261,8 @@ class TableView implements InnerView {
     let out = extra;
     for (const handle of this.extras) {
       const more = handle.withEdit?.(data, out);
-      if (more) out = { ...out, ...more };
+      // Both may patch `sheet` (formats and formula results), so the patches join at every level.
+      if (more) out = composeMergePatch(out, more) as Record<string, unknown>;
     }
     return out;
   }
@@ -270,6 +275,11 @@ class TableView implements InnerView {
   ): Promise<unknown> {
     const { header, columns, rows } = next;
     const block = this.current.id;
+    // The other tables show their change too, or their next typing sends their old rows over it.
+    for (const one of also) {
+      const other = this.ctx.blocks?.().find((candidate) => candidate.id === one.block);
+      if (other) this.ctx.local?.({ ...other, data: applyMergePatch(other.data, one.data) });
+    }
     return this.ctx.sync.send({
       edits: [
         { edit: 'patchBlock', block, data: { header, columns, rows, ...this.withExtras(next, extra) } },
@@ -563,7 +573,10 @@ class TableView implements InnerView {
             handle.update(this.current);
           }
         },
-        (error) => console.error('table extra failed', def.id, error),
+        (error) => {
+          // An extra that loads after its table is gone has no editor to attach to.
+          if (!this.gone) console.error('table extra failed', def.id, error);
+        },
       );
     }
   }
@@ -663,9 +676,14 @@ class TableView implements InnerView {
   }
 
   update(next: BlockJson): void {
-    this.current = next;
+    // New data draws the table again with the caret where the editor has it, so read a click it has not read yet.
+    if (this.editor) readBrowserSelection(this.editor.view);
+    const same = next.data === this.given;
+    this.given = next.data;
+    this.current = same ? { ...next, data: this.current.data } : next;
     placeBlock(this.element, next);
-    for (const extra of this.extras) extra.update(next);
+    for (const extra of this.extras) extra.update(this.current);
+    if (same) return;
     const incoming = normalizeTableData(next.data);
     if (sameTableData(incoming, this.latest()) && JSON.stringify(this.spansFor(incoming)) === this.spanKey) return;
     const caret = this.editor ? this.caretCell() : null;

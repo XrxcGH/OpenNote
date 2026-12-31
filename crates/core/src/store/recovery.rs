@@ -2,12 +2,15 @@
 //!
 //! Recovery reads every generation up to its end rule and loads `page.json`. Then it finds the anchor: the
 //! latest generation whose base is the revision on disk, or the latest `SaveBegin` or `Closed` record for it.
-//! With an anchor it replays the records after it. Without one it rebuilds this device's version from the oldest base
-//! snapshot and keeps whatever is on disk as well. Generations are deleted only after a confirmed save, so a
+//! With an anchor it replays the records after it. Without one, a version on disk that another device built on the
+//! last saved revision stays, if no edit followed that save. Otherwise it rebuilds this device's version from the
+//! oldest base snapshot and keeps whatever is on disk as well. Generations are deleted only after a confirmed save, so a
 //! crash during recovery simply repeats it.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
+
+use serde_json::Value;
 
 use crate::error::{CoreError, FsError, FsErrorKind};
 use crate::fail_point;
@@ -18,8 +21,9 @@ use crate::session::events::{DeferReason, RecoveryOutcome};
 use crate::store::fs::{FolderIdentity, Fs};
 use crate::store::journal::format::HeaderMeta;
 use crate::store::journal::reader::{JournalGen, JournalRecord};
-use crate::store::layout::NotebookLayout;
+use crate::store::layout::{NotebookLayout, SECTION_JSON};
 use crate::store::page_store::{ensure_dir, LoadError, LoadedPage, PageStore};
+use crate::store::sealed::is_unlocked;
 use crate::time::Clock;
 
 mod finish;
@@ -149,6 +153,11 @@ fn recover(
     let (located, loaded) = still_current(ctx, page, early, loaded);
     let read = read?;
     drop(locks);
+    // A protected section's pages are written only while it is unlocked, or they would land as plain files.
+    let home = located.clone().or_else(|| read.section_dir(ctx.layout, page));
+    if home.as_deref().and_then(Path::parent).is_some_and(|s| shut(ctx, s)) {
+        return Err(defer(DeferReason::PageUnavailable));
+    }
     for (path, bytes, move_file) in &read.quarantine {
         quarantine(ctx, path, bytes, *move_file)?;
     }
@@ -172,6 +181,17 @@ fn recover(
     };
     free_later((read, loaded));
     Ok(outcome)
+}
+
+/// Whether `section` is a protected section that isn't unlocked, or one whose `section.json` can't be read now.
+fn shut(ctx: &RecoverCtx<'_>, section: &Path) -> bool {
+    match ctx.fs.read(&section.join(SECTION_JSON), 64 * 1024 * 1024) {
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
+            .ok()
+            .and_then(|v| v.get("encryption").filter(|e| e.is_object()).cloned())
+            .is_some_and(|e| !is_unlocked(Some(&e))),
+        Err(err) => err.kind != FsErrorKind::NotFound,
+    }
 }
 
 /// Frees the generations or pages on another thread. Freeing thousands of decoded records or strokes takes a
@@ -216,7 +236,8 @@ fn check_writable(loaded: &LoadedPage) -> Result<(), Stop> {
     }
 }
 
-/// Step 6: with an anchor for the revision on disk, replays the records after it. `None` without an anchor.
+/// Step 6: with an anchor for the revision on disk, replays the records after it. Without one, forgets a journal
+/// the disk has moved past, or returns `None` to rebuild.
 fn anchored(
     ctx: &RecoverCtx<'_>,
     read: &Read,
@@ -224,7 +245,11 @@ fn anchored(
     dir: &Path,
 ) -> Result<Option<RecoveryOutcome>, Stop> {
     let Some((from, anchor)) = anchor_for(read, loaded) else {
-        return Ok(None);
+        return if built_on(read, loaded) {
+            forget(ctx, read).map(Some)
+        } else {
+            Ok(None)
+        };
     };
     let records = after_anchor(&read.records(from), anchor);
     if !records.iter().any(|record| record.is_edit()) {
@@ -282,6 +307,27 @@ fn anchor_for(read: &Read, loaded: &LoadedPage) -> Option<(usize, u64)> {
         }
     }
     best.map(|(anchor, index)| (index, anchor))
+}
+
+/// Whether the version on disk descends from the journal's last saved revision, and no edit follows that save.
+/// Another device then built on this device's saved page, so the journal holds nothing the disk lacks.
+fn built_on(read: &Read, loaded: &LoadedPage) -> bool {
+    let records = || read.generations.iter().flat_map(|(_, g)| g.records.iter());
+    let saved = read
+        .generations
+        .iter()
+        .map(|(_, g)| (g.header.anchor, g.header.base))
+        .chain(records().filter_map(|record| match record {
+            JournalRecord::SaveBegin {
+                revision, through_seq, ..
+            } => Some((*through_seq, *revision)),
+            JournalRecord::Closed { revision, seq, .. } => Some((*seq, *revision)),
+            _ => None,
+        }))
+        .max_by_key(|(through, _)| *through);
+    saved.is_some_and(|(through, revision)| {
+        loaded.page.revision.ancestors.contains(&revision) && !records().any(|r| r.seq() > through && r.is_edit())
+    })
 }
 
 /// Nothing to replay: the generations go only if the newest boot they record is not this one (spec 20.9).

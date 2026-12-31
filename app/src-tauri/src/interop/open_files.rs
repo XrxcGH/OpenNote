@@ -5,7 +5,8 @@
 //! person's own choice of that file, so each grants access to that one path. The interface can then read the file,
 //! write it back, and watch it for outside edits, and nothing else: a path that was never granted is refused, and
 //! only `.md`, `.markdown`, and `.txt` files are read or written. The pages linked to files are listed in
-//! `opened_files.json` in the app's data folder, so a link, and its grant, outlive a restart.
+//! `opened_files.json` in the app's data folder, so a link, and its grant, outlive a restart. It also keeps what each
+//! link last saw of its file, so the interface notices a change made while OpenNote was closed.
 //!
 //! A write goes to a temporary file beside the original first and then replaces it, so a crash never leaves half a
 //! file. It is refused when the file changed since the interface last read it, so an outside edit is never lost.
@@ -175,6 +176,8 @@ pub(super) fn read(args: PathArgs) -> IpcResult<Value> {
         "text": decoded.text,
         "modified": modified(&path)?,
         "markdown": extension(&path) != "txt",
+        // False when writing the text back would drop a byte order mark or change the encoding.
+        "plain": decoded.text.as_bytes() == bytes.as_slice(),
     }))
 }
 
@@ -240,6 +243,16 @@ pub(super) fn stat(args: PathArgs) -> IpcResult<Value> {
 #[derive(Default, Serialize, Deserialize)]
 struct Links {
     pages: BTreeMap<String, String>,
+    /// Apart from `pages`, so that older versions of OpenNote still read the file.
+    #[serde(default)]
+    seen: BTreeMap<String, Seen>,
+}
+
+/// The file as a link last read or wrote it: when it had changed, and the interface's hash of its text.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Seen {
+    modified: i64,
+    hash: String,
 }
 
 fn links_path(data: &Path) -> PathBuf {
@@ -271,7 +284,8 @@ fn load_links(data: &Path) {
 /// Every page linked to a file.
 pub(super) fn list(data: &Path) -> IpcResult<Value> {
     load_links(data);
-    Ok(json!({ "pages": read_links(data).pages }))
+    let links = read_links(data);
+    Ok(json!({ "pages": links.pages, "seen": links.seen }))
 }
 
 #[derive(Deserialize)]
@@ -279,6 +293,7 @@ pub(super) struct LinkArgs {
     page: String,
     /// The file, or `None` to take the link away.
     path: Option<String>,
+    seen: Option<Seen>,
 }
 
 /// Links a page to a granted file, or takes the link away.
@@ -300,10 +315,15 @@ pub(super) fn link(data: &Path, args: LinkArgs) -> IpcResult<Value> {
             if links.pages.len() >= MAX_LINKS && !links.pages.contains_key(&args.page) {
                 return Err(IpcError::invalid("page", "Too many pages are linked to files."));
             }
+            match args.seen.filter(|seen| seen.hash.len() <= 64) {
+                Some(seen) => links.seen.insert(args.page.clone(), seen),
+                None => links.seen.remove(&args.page),
+            };
             links.pages.insert(args.page, display(&found));
         }
         None => {
             links.pages.remove(&args.page);
+            links.seen.remove(&args.page);
         }
     }
     fs::create_dir_all(data).map_err(IpcError::from)?;
@@ -370,6 +390,10 @@ mod tests {
         let read_back = read(PathArgs { path: notes.clone() }).expect("reads");
         assert_eq!(read_back["text"], "# Notes\n\nHello\n");
         assert_eq!(read_back["markdown"], true);
+        assert_eq!(read_back["plain"], true);
+        let marked = file(dir.path(), "Marked.md", "\u{feff}hi\n");
+        grant(Path::new(&marked)).expect("granted");
+        assert_eq!(read(PathArgs { path: marked }).expect("reads")["plain"], false);
         assert!(read(PathArgs { path: other }).is_err(), "another file stays closed");
         let sneaky = format!("{}\\..\\Other.md", dir.path().join("x").display());
         assert!(read(PathArgs { path: sneaky }).is_err());
@@ -445,16 +469,22 @@ mod tests {
             LinkArgs {
                 page: "p1".into(),
                 path: Some(notes.clone()),
+                seen: Some(Seen {
+                    modified: 5,
+                    hash: "abc".into(),
+                }),
             },
         )
         .expect("links");
         let listed = list(&data).expect("lists");
         assert!(listed["pages"]["p1"].as_str().is_some_and(|p| p.ends_with("Linked.md")));
+        assert_eq!(listed["seen"]["p1"], json!({ "modified": 5, "hash": "abc" }));
         assert!(link(
             &data,
             LinkArgs {
                 page: "../x".into(),
-                path: None
+                path: None,
+                seen: None
             }
         )
         .is_err());
@@ -463,11 +493,21 @@ mod tests {
             LinkArgs {
                 page: "p1".into(),
                 path: None,
+                seen: None,
             },
         )
         .expect("unlinks");
         assert!(list(&data).expect("lists")["pages"]
             .as_object()
             .is_some_and(|m| m.is_empty()));
+    }
+
+    #[test]
+    fn links_saved_by_an_older_version_still_load() {
+        let dir = tempfile::tempdir().expect("a folder");
+        fs::write(links_path(dir.path()), r#"{"pages":{"p1":"C:\\Notes\\a.md"}}"#).expect("saved");
+        let links = read_links(dir.path());
+        assert_eq!(links.pages.len(), 1);
+        assert!(links.seen.is_empty());
     }
 }

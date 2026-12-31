@@ -113,7 +113,14 @@
     position: absolute;
     inset-block-start: 100%;
     inset-inline-start: 0;
-    max-inline-size: 100%;
+    /* The page is drawn scaled by --page-zoom: below 100% the tools are scaled back up, so their targets stay full
+       size. Their width then counts in screen pixels, within the column as drawn and the page's view. */
+    scale: max(1, calc(1 / var(--page-zoom, 1)));
+    transform-origin: 0 0;
+    max-inline-size: min(
+      calc(100% * min(1, var(--page-zoom, 1))),
+      calc((100cqi - var(--flow-start, 0px) * var(--page-zoom, 1) - var(--space-3)) / max(1, var(--page-zoom, 1)))
+    );
     z-index: var(--layer-page-chrome);
     display: none;
     flex-direction: column;
@@ -126,6 +133,15 @@
     inset-block-start: auto;
     inset-block-end: 100%;
     padding-block: 0 var(--space-1);
+    transform-origin: 0 100%;
+  }
+
+  .toolbarWrap:dir(rtl) {
+    transform-origin: 100% 0;
+  }
+
+  .toolbarWrap[data-above]:dir(rtl) {
+    transform-origin: 100% 100%;
   }
 
   .wrapper[data-current] .toolbarWrap {

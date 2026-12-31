@@ -2,7 +2,7 @@
 //! so with a conflict event; these calls list the open conflicts, give both versions as text for a side-by-side
 //! view, and resolve one by keeping this version, the other, or both as separate pages.
 
-use opennote_core::{session::page::ConflictChoice, PageId, RevisionId};
+use opennote_core::{model::ReadOnlyReason, session::page::ConflictChoice, CoreError, PageId, RevisionId};
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
@@ -33,9 +33,18 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
             let revision =
                 RevisionId::parse(&revision).map_err(|error| IpcError::invalid("revision", &error.to_string()))?;
             let choice: ConflictChoice = arg(args, "choice")?;
-            handle.resolve_conflict(revision, choice).map_err(core_error)?;
+            handle.resolve_conflict(revision, choice).map_err(resolve_error)?;
             Ok(json!({ "ok": true }))
         }
         _ => Err(IpcError::invalid("name", "isn't a conflict call")),
+    }
+}
+
+/// Why a conflict couldn't be resolved, with a code of its own when handwriting can't be read.
+fn resolve_error(error: CoreError) -> IpcError {
+    match error {
+        CoreError::ReadOnly(ReadOnlyReason::WaitingForSync) => IpcError::new("inkMissing", "Ink hasn't arrived."),
+        CoreError::ReadOnly(ReadOnlyReason::DamagedInk { .. }) => IpcError::new("inkDamaged", "Ink is damaged."),
+        error => core_error(error),
     }
 }

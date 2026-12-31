@@ -1,13 +1,14 @@
 // Password-protected sections (A1-39, A2-16, A4-47). The dialogs send what the person typed and say plainly when
 // it's wrong. A locked section's pane offers the way in. Sections lock again after the chosen time and when the
 // person leaves them. Their pages stay out of recent pages, and the settings are kept.
+// checks-disable-file modifiability: one describe block per feature
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { resetFakeShell, setFakeShell } from '../../platform/shellqol';
+import { emitFakeShellEvent, resetFakeShell, setFakeShell } from '../../platform/shellqol';
 import type { NodeId, NodeSummary } from '../../services/notes';
 import { sessionStore } from '../../state/session';
-import { pressChord, renderApp } from '../../test';
+import { pressChord, renderApp, typeInto } from '../../test';
 import { treeStore } from '../tree';
 import {
   isProtectedPage,
@@ -20,6 +21,7 @@ import {
   startSectionLocks,
   unlockSection,
   unlockedSections,
+  switchVersion,
 } from './sections';
 
 const SECTION = '01m3sa12426sg32pmtyffjaqs1' as NodeId;
@@ -61,6 +63,9 @@ function shell(answer: (name: string, args: Record<string, unknown>) => unknown 
   return calls;
 }
 
+/** The toasts' region. While a dialog is open, the hidden announcer says a toast's words too. */
+const notifications = () => within(screen.getByRole('status', { name: 'Notifications' }));
+
 afterEach(async () => {
   for (let i = 0; i < 3 && document.querySelector('[role="dialog"]'); i += 1) await pressChord('Escape');
   resetFakeShell();
@@ -74,26 +79,75 @@ describe('protected sections', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Protect “Diary” with a password?' });
     expect(within(dialog).getByText(/nobody can open the section/)).toBeTruthy();
     const [first, second] = within(dialog).getAllByLabelText(/password/i);
-    await userEvent.type(first, 'short');
-    await userEvent.type(second, 'short');
+    await typeInto(first, 'short');
+    await typeInto(second, 'short');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
     expect(await within(dialog).findByText('Use at least 8 characters.')).toBeTruthy();
     await userEvent.clear(first);
-    await userEvent.type(first, '12345678');
+    await typeInto(first, '12345678');
     expect(within(dialog).getByText(/easy to guess/)).toBeTruthy();
     await userEvent.clear(first);
-    await userEvent.type(first, 'correct horse');
+    await typeInto(first, 'correct horse');
     expect(within(dialog).queryByText(/easy to guess/)).toBeNull();
     await userEvent.clear(second);
-    await userEvent.type(second, 'correct house');
+    await typeInto(second, 'correct house');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
     expect(await within(dialog).findByText('The passwords are different.')).toBeTruthy();
     expect(calls.some(([name]) => name === 'protect.protect')).toBe(false);
     await userEvent.clear(second);
-    await userEvent.type(second, 'correct horse');
+    await typeInto(second, 'correct horse');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
     expect(await done).toBe(true);
     expect(calls.find(([name]) => name === 'protect.protect')?.[1]).toEqual({ id: SECTION, password: 'correct horse' });
+  });
+
+  it('says what protecting deletes, and not that a section is protected while a readable file is left', async () => {
+    await renderApp();
+    shell((name) => (name === 'protect.protect' ? { ok: true, left: 2 } : ok(name)));
+    const done = protectSection(node({}));
+    const dialog = await screen.findByRole('dialog', { name: 'Protect “Diary” with a password?' });
+    expect(within(dialog).getByText(/page history with every named and kept version/)).toBeTruthy();
+    const [first, second] = within(dialog).getAllByLabelText(/password/i);
+    await typeInto(first, 'correct horse');
+    await typeInto(second, 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
+    expect(await done).toBe(true);
+    expect(await notifications().findByText(/“Diary” still has 2 readable files or folders/)).toBeTruthy();
+    expect(screen.queryByText('“Diary” is protected.')).toBeNull();
+  });
+
+  it('says at the next unlock which notebook had a problem when the sections locked', async () => {
+    await renderApp();
+    startSectionLocks();
+    const section = seed('locked');
+    shell();
+    emitFakeShellEvent({ kind: 'sectionsLocked', reason: 'slept', unsaved: ['Biology'] });
+    const done = unlockSection(section);
+    const dialog = await screen.findByRole('dialog', { name: 'Unlock “Diary”' });
+    await typeInto(within(dialog).getByLabelText('Password'), 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+    expect(await done).toBe(true);
+    expect(await notifications().findByText(/a problem saving “Biology”/)).toBeTruthy();
+  });
+
+  it('says that Trash holds copies of a newly protected section, and deletes them only when asked', async () => {
+    await renderApp();
+    const calls = shell((name) => (name === 'protect.trashCopies' ? { items: ['item-1'] } : ok(name)));
+    const done = protectSection(node({}));
+    const dialog = await screen.findByRole('dialog', { name: 'Protect “Diary” with a password?' });
+    const [first, second] = within(dialog).getAllByLabelText(/password/i);
+    await typeInto(first, 'correct horse');
+    await typeInto(second, 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
+    const copies = await screen.findByRole('dialog', { name: 'Readable copies of “Diary” are in Trash' });
+    expect(within(copies).getByText(/1 item in Trash holds/)).toBeTruthy();
+    expect(calls.some(([name]) => name === 'protect.purgeTrashCopies')).toBe(false);
+    await userEvent.click(within(copies).getByRole('button', { name: 'Delete them for good' }));
+    expect(await done).toBe(true);
+    expect(calls.find(([name]) => name === 'protect.purgeTrashCopies')?.[1]).toEqual({
+      id: SECTION,
+      items: ['item-1'],
+    });
   });
 
   it('says when the password is wrong, offers Windows Hello when it is set up, and unlocks', async () => {
@@ -111,11 +165,11 @@ describe('protected sections', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Unlock section…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Unlock “Diary”' });
     expect(within(dialog).getByRole('button', { name: 'Use Windows Hello' })).toBeTruthy();
-    await userEvent.type(within(dialog).getByLabelText('Password'), 'battery staple');
+    await typeInto(within(dialog).getByLabelText('Password'), 'battery staple');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
     expect(await within(dialog).findByText("The password isn't right.")).toBeTruthy();
     expect((within(dialog).getByLabelText('Password') as HTMLInputElement).value).toBe('');
-    await userEvent.type(within(dialog).getByLabelText('Password'), 'correct horse');
+    await typeInto(within(dialog).getByLabelText('Password'), 'correct horse');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     const unlocks = calls.filter(([name]) => name === 'protect.unlock').map(([, args]) => args);
@@ -169,6 +223,17 @@ describe('a protected section changed on two devices', () => {
     expect(calls.filter(([name]) => name === 'protect.removeVersion').map(([, args]) => args)).toEqual([
       { id: SECTION, name: '.sealed-conflict-99aa' },
     ]);
+  });
+
+  it('says why it does not switch to a version with a key of its own, and where that version is', async () => {
+    await renderApp();
+    const section = seed('locked');
+    shell((name) => {
+      if (name === 'protect.switchVersion') throw Object.assign(new Error('other'), { code: 'otherKey' });
+      return ok(name);
+    });
+    expect(await switchVersion(section, '.sealed-conflict-1a2b3c4d')).toBe(false);
+    expect(await screen.findByText(/Nothing was deleted: .* in \.sealed-conflict-1a2b3c4d\./)).toBeTruthy();
   });
 
   it('shows nothing when sync kept no other version', async () => {

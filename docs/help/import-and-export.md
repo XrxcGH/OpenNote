@@ -46,7 +46,7 @@ OneNote files come over without a Microsoft account. Pick a section file (`.one`
 
 Text, headings, lists, to-do tags, tables, pictures, and attached files come over. Other tags become page tags. Ink and other content that Microsoft does not describe in its published format are listed in the review. A password-protected section is skipped; unlock it in OneNote first. To make a package, in OneNote choose File, then Export, then OneNote Package.
 
-A Word file keeps its styles, lists, paper size and margins, headers and footers, footnotes, and endnotes. Its comments come over with their replies, and its tracked changes become suggestions with their authors and times. Hidden text comes in visible, so nothing is lost. The review counts each of them.
+A Word file keeps its styles, lists, paper size and margins, headers and footers, footnotes, and endnotes. Its comments come over with their replies, and its tracked changes become suggestions with their authors and times. Hidden text comes in visible, so nothing is lost. The review counts each of them. Word equations aren't imported yet, and the review lists them.
 
 Charts and clip art that Word and PowerPoint save as EMF or WMF pictures come over as sharp SVG pictures. If one is damaged, it becomes its description in brackets and the review counts it.
 
@@ -128,7 +128,9 @@ Choose Open file on the Home tab, or press Ctrl+K and choose Open file. In Explo
 
 - The file opens as a page in the Opened files notebook. It stays where it is, with its name.
 - What you type is saved back into the file a moment later. If another app changes the file, the page shows the new text.
-- If both change at once, your page is kept and saved over the file, and a note offers the file's version instead.
+- If both the page and the file changed, OpenNote unlinks them, and changes neither. Choose Open the file's version in the message, or open the file again, to get the file's text as another page.
+- Some files have formatting that OpenNote can't write back exactly, such as front matter, Markdown tables, or an encoding other than UTF-8. Such a file opens as a copy, and OpenNote never changes it.
+- In a text file, each line of the page is a line of the file, and characters such as `*` and `#` are plain text. Line endings and the last newline stay as they were.
 - To open Markdown and text files in OpenNote by double-clicking, press Ctrl+K, and choose Make OpenNote the default app. Windows shows its Default apps page, where you choose OpenNote.
 
 ## Share as a file
@@ -156,7 +158,9 @@ Connect Dropbox or Box in Settings, then Connectors. For a WebDAV server (Nextcl
 
 A name that is already taken is never overwritten. The new file gets a number after its name. Update the copy replaces a file OpenNote sent earlier, and only that one.
 
-To keep every copy current, press Ctrl+K and choose Sync Dropbox, Box, and WebDAV copies. OpenNote sends again each page you changed since it was sent, and each section or notebook copy, over the file that is already there. It runs when you choose it. To have it done for you, choose Keep Dropbox, Box, and WebDAV copies up to date automatically. While OpenNote is open, a few minutes after start and then every 15 minutes, any copy whose page changed is sent again, quietly. Choose Stop keeping Dropbox, Box, and WebDAV copies up to date automatically to turn it off.
+To keep every copy current, press Ctrl+K and choose Sync Dropbox, Box, and WebDAV copies. OpenNote sends again each page you changed since it was sent, and each section or notebook copy, over the file that is already there. It runs when you choose it. To have it done for you, choose Keep Dropbox, Box, and WebDAV copies up to date automatically. While OpenNote is open, a few minutes after start and then every 15 minutes, any copy whose page changed is sent again, quietly. A page's PDF is made from the screen, so its PDF copy is sent only while that page is open. Choose Stop keeping Dropbox, Box, and WebDAV copies up to date automatically to turn it off.
+
+An update replaces the file in the cloud, including any changes made to it there. A copy is only updated in the account it was sent from. If you switched accounts, or sent the copy with an older version of OpenNote, send it again. Protected sections are no longer sent automatically, and the old copy stays readable. If some pages can't be exported, the copy is left as it was.
 
 iCloud has no sign-in that an app can use. Send a copy to the `iCloud Drive` folder on this PC instead, and iCloud for Windows uploads it.
 

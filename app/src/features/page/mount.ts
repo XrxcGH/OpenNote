@@ -8,7 +8,7 @@ import type { MarkdownCache } from '../../editor/markdown';
 import { commandContext } from '../../commands/registry';
 import { beforeExit } from '../../registries';
 import type { PageViewMode } from '../../platform/bindings/PageViewMode';
-import type { AppliedFrame, BlockId, BlockJson, OpenPage } from '../../services/pages/types';
+import type { AppliedFrame, BlockId, BlockJson, EditBatch, OpenPage } from '../../services/pages/types';
 import type { NodeId } from '../../services/notes/types';
 import { osStore } from '../../state/os';
 import { createStore } from '../../state/store';
@@ -44,6 +44,7 @@ import { pageSelection, selectOnPage } from './seams/selectionStore';
 import { createSyncQueue, exitHook, shownQueue } from './sync';
 import { keepLinksInPlace } from './linkClicks';
 import type { FrameContext, SyncQueue } from './sync';
+import { trackPageTyping } from './sync/pageTyping';
 import type { Point } from './viewport/camera';
 import { readDefaultTab, setDefaultTab, setPageHyphenate } from '../../editor/paragraph/defaultTab';
 import { createGestureTool } from './viewport/gestures';
@@ -293,13 +294,17 @@ interface TitleParts {
 function titleBand(world: HTMLElement, parts: TitleParts, options: MountOptions): TitleBand | null {
   if (!options.title) return null;
   const { page, sync, layer, pool } = parts;
-  return createTitle(world, {
+  const batch = (title: string): EditBatch => ({
+    edits: [{ edit: 'setPage', title }],
+    coalesce: { kind: 'typing', target: 'title' },
+  });
+  const band = createTitle(world, {
     title: options.title.text,
     changed: options.title.changed,
     band: options.title.band ?? null,
     readOnly: page.readOnly !== null,
     send(title) {
-      void sync.send({ edits: [{ edit: 'setPage', title }], coalesce: { kind: 'typing', target: 'title' } });
+      void sync.send(batch(title));
       options.title?.onSend?.(title);
     },
     enterPage() {
@@ -307,6 +312,13 @@ function titleBand(world: HTMLElement, parts: TitleParts, options: MountOptions)
       if (first) pool.mount(first.id, { kind: 'start' }, 'target');
     },
   });
+  const untrack = trackPageTyping(sync, band.waiting, () => {
+    const title = band.take();
+    if (title === null) return null;
+    options.title?.onSend?.(title);
+    return batch(title);
+  });
+  return { ...band, destroy: () => (untrack(), band.destroy()) };
 }
 
 /** One page is shown at a time: only a shown page sets the tab interval and hyphenation default in force. */

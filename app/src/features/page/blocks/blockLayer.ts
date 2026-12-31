@@ -9,7 +9,7 @@ import { byOrder, readingOrder } from '../readingOrder/order';
 import { nameBlocks } from '../readingOrder/names';
 import { pinnedReorder } from '../readingOrder/pinned';
 import { rendererFor } from './renderers';
-import { isFloating, isLazy } from './textBlock';
+import { isFloating, isLazy, liveBlock } from './textBlock';
 import type { LazyBlockView } from './textBlock';
 import type { BlockLayer, BlockRenderContext, BlockView } from './types';
 
@@ -55,7 +55,12 @@ class Layer implements PageBlockLayer {
   ) {
     // A view that changes its own block (an image's alt text, crop, or size) shows it through the layer, so the
     // layer's copy, which commands read, never lags behind the screen.
-    this.ctx = { ...ctx, local: (block) => this.upsert(block), blocks: () => this.blocks() };
+    this.ctx = { ...ctx, local: (block) => this.upsert(block), blocks: () => this.blocksNow() };
+  }
+
+  /** The blocks for a reader that writes back: a table with the typing the layer's copy has not seen. */
+  private blocksNow(): readonly BlockJson[] {
+    return this.blocks().map((block) => (block.type === 'table' ? liveBlock(this, block) : block));
   }
 
   apply(page: PageJson): void {

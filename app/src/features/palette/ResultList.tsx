@@ -107,8 +107,12 @@ export function ResultList({ id, ranked, activeIndex, onHover, onChoose }: Resul
   );
 }
 
-/** The room the list has under its top edge, down to 16 px above the window's bottom (the dialog layer's own padding). */
-export const LIST_BOTTOM_MARGIN = 16;
+/**
+ * The room the list has under its top edge stops this far above the window's bottom: the dialog layer's padding (16)
+ * and the dialog's border and padding (25), less the 16 the list reaches into. Any less and the dialog body scrolls
+ * as well as the list.
+ */
+export const LIST_BOTTOM_MARGIN = 25;
 
 /**
  * Keeps the list inside the window whatever sits above it: a title bar and an app bar, bigger text, or the compact

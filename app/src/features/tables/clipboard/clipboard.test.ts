@@ -12,7 +12,7 @@ import type { Sheet } from '../sheet/model';
 import { put } from '../sheet/model/json';
 import { copyCells } from './copy';
 import { spreadsheetTableData as spreadsheetTable } from './newTable';
-import { planPaste } from './plan';
+import { planCut, planPaste } from './plan';
 import { PASTE_ALL, PASTE_VALUES, transposeFormula } from './special';
 
 function ids(prefix = 'id'): () => string {
@@ -182,5 +182,47 @@ describe('paste special', () => {
 
   it('turns relative steps around for a transposed formula', () => {
     expect(transposeFormula('=R[-2]C[1]+R1C1+"R[3]C[4]"')).toBe('=R[1]C[-2]+R1C1+"R[3]C[4]"');
+  });
+});
+
+describe('a range over a filtered-out row', () => {
+  // Grid row 1 is filtered out.
+  const hiddenRows = new Set([1]);
+  const table = () =>
+    tableOf([
+      ['a', '1'],
+      ['b', '2'],
+      ['c', '3'],
+    ]);
+  const box = { top: 0, left: 0, bottom: 2, right: 1 };
+
+  it('copies only the rows that show, and Paste link still names their own cells', () => {
+    const out = copyCells({ table: table(), sheet: {}, box, hiddenRows, locale: EN_US, block: 'b1' });
+    expect(out.text).toBe('a\t1\r\nc\t3\r\n');
+    const clip = readClip({ html: out.html });
+    if (!clip) throw new Error('no clip');
+    const target = { table: tableOf([['']]), sheet: {}, box: { top: 0, left: 0, bottom: 0, right: 0 }, block: 'b1' };
+    const plan = planPaste(target, clip, { ...PASTE_ALL, link: true }, { newId: ids() });
+    expect(plan && texts(plan.table).map((row) => row[0])).toEqual(['=A1', '=A3']);
+  });
+
+  it('cuts only the rows that show', () => {
+    expect(texts(planCut(table(), {}, box, hiddenRows).table)).toEqual([
+      ['', ''],
+      ['b', '2'],
+      ['', ''],
+    ]);
+  });
+
+  it('pastes into the rows that show', () => {
+    const clip = readClip({ text: 'x\t7\r\ny\t8\r\n' });
+    if (!clip) throw new Error('no clip');
+    const target = { table: table(), sheet: {}, box: { top: 0, left: 0, bottom: 0, right: 0 }, hiddenRows };
+    const plan = planPaste(target, clip, PASTE_ALL, { newId: ids() });
+    expect(plan && texts(plan.table)).toEqual([
+      ['x', '7'],
+      ['b', '2'],
+      ['y', '8'],
+    ]);
   });
 });

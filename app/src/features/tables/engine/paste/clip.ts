@@ -70,6 +70,8 @@ export interface ClipLink {
   top: number;
   left: number;
   header: boolean;
+  /** Each copied row's distance below `top`, when the copy left filtered rows out. */
+  offsets?: number[];
 }
 
 export interface Clip {
@@ -341,6 +343,7 @@ export interface OwnForm {
   header: boolean;
   top: number;
   left: number;
+  offsets?: number[];
   rows: OwnCell[][];
   spans: ClipSpan[];
   widths: (number | null)[];
@@ -417,6 +420,9 @@ export function readOwn(json: string): Clip | null {
       top: data.top,
       left: data.left,
       header: data.header === true,
+      ...(Array.isArray(data.offsets) && data.offsets.every((n) => whole(n, 0, 1e6))
+        ? { offsets: data.offsets as number[] }
+        : {}),
       ...(typeof data.name === 'string' ? { name: data.name } : {}),
       ...(typeof data.page === 'string' ? { page: data.page } : {}),
     };

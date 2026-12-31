@@ -13,7 +13,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { rolldown } from 'rolldown';
-import { GATES } from './budgets.ts';
+import { warnOverTarget } from '../hostedLimits.ts';
+import { GATES, gateOf } from './budgets.ts';
 import type { GateResult } from './judge.ts';
 import { allPass, gateTable } from './table.ts';
 
@@ -112,6 +113,10 @@ if (import.meta.main) {
     },
   );
   const shown = wantedIds ? all.filter((result) => wantedIds.includes(result.id)) : all;
+  for (const { id, value = 0 } of shown) {
+    const gate = gateOf(id);
+    warnOverTarget(id, value, gate.budget, gate.unit);
+  }
   const table = gateTable(shown);
   console.log(table);
   mkdirSync(RESULTS, { recursive: true });

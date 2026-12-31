@@ -23,6 +23,8 @@ use crate::manifest::{dominates, join, Content, Entry, Manifest, Vv};
 
 mod blocks;
 use blocks::merge_blocks_first;
+mod protection;
+use protection::settle_protection;
 
 /// Reads small files for the merge rules, and turns bytes a rule wrote into content.
 pub trait Contents {
@@ -426,6 +428,7 @@ pub fn merge_with(
         had_live: &had_live,
     };
     revive_referenced(&mut merged.entries, before, contents, &sealed)?;
+    settle_protection(&mut merged.entries, inputs, before, &concurrent, contents)?;
     copy_sealed_sets(&mut merged.entries, &sealed_sets, contents)?;
     Ok(merged)
 }

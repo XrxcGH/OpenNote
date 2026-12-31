@@ -91,6 +91,16 @@ describe('the tool', () => {
     if (out.ok) expect(out.rows.find((row) => row.key === 'alpha')!.value).toBe('250 s⁻¹');
   });
 
+  it('finds the overshoot of the parallel circuit on its first screen, past a starting slope of zero', () => {
+    const out = runTool(spec, { ...initialValues(spec), circuit: 'parallelRlc' });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.rows.find((row) => row.key === 'peakValue')!.value).toContain('1.163');
+    expect(out.rows.find((row) => row.key === 'peakTime')!.value).toContain('3.6');
+    // A real starting slope, however the circuit got it, still counts.
+    expect(firstPeak(secondOrder(500, 1000, 0, 30, 0))!.value).toBeGreaterThan(0);
+  });
+
   it('says which input is wrong', () => {
     const bad = runTool(spec, { ...initialValues(spec), r: 'abc' });
     expect(bad).toMatchObject({ ok: false, error: 'number', vars: { field: 'resistance' } });

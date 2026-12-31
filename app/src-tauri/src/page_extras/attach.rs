@@ -1521,7 +1521,7 @@ mod tests {
             bridge
                 .notes(folder, |b| {
                     let copies = protected_copies(b, None);
-                    b.core.lock_all_sections().map_err(io_error)?;
+                    b.core.lock_all_sections(&mut Vec::new()).map_err(io_error)?;
                     remove_locked_copies(&copies);
                     Ok(())
                 })

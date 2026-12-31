@@ -16,6 +16,8 @@ export interface LocalFile {
   file: string;
   name: string;
   mime: string;
+  /** The names of the whole pages the export left out, as words for a message. */
+  leftOut?: string;
 }
 
 export interface Sent {
@@ -47,6 +49,10 @@ export interface SentCopy {
   format: SendFormat;
   folder: string;
   sentAt: string;
+  /** The account it was sent from. A copy without one (an older version's) is never sent again. */
+  account?: string;
+  /** The person was told this copy stopped updating because the notes are protected. */
+  warnedProtected?: boolean;
 }
 
 export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

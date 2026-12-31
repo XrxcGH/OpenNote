@@ -13,12 +13,22 @@ export const QUICK_SECTION = 'Quick notes';
 
 const TITLE_LIMIT = 200;
 
-/** A note's title (its first line) and body (the lines after it). Null for a note with no text. */
+/**
+ * A note's title (its first line) and body (the lines after it, or every line when the title had to be cut). Null for
+ * a note with no text.
+ */
 export function splitCapture(text: string): { title: string; body: string } | null {
   const lines = text.replace(/\r\n?/g, '\n').trim().split('\n');
-  const title = lines[0].trim().slice(0, TITLE_LIMIT);
+  const first = lines[0].trim();
+  const title = first.slice(0, TITLE_LIMIT);
   if (!title) return null;
-  return { title, body: lines.slice(1).join('\n').trim() };
+  return {
+    title,
+    body: lines
+      .slice(first.length > TITLE_LIMIT ? 0 : 1)
+      .join('\n')
+      .trim(),
+  };
 }
 
 async function notebookFor(notes: NotesService): Promise<NodeSummary | null> {

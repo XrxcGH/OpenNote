@@ -1,7 +1,7 @@
 // Numbers for the calculus tools: evaluating a tree at a point, checking an antiderivative by its slope, integrating
 // numerically, and reading a decimal back as a familiar exact value (a fraction, a multiple of pi, a square root).
 // Every exact answer the tools give is checked here against a number worked out another way first.
-import { build, compileNode } from '../../../core/expr';
+import { build, compileNode, findRoots } from '../../../core/expr';
 import type { Compiled, Node } from '../../../core/expr';
 import { TABLE } from '../grapher/dialect';
 
@@ -171,6 +171,21 @@ function dangers(node: Node, out: Node[] = []): Node[] {
 }
 
 /**
+ * True when f, whose largest size on (a, b) is `largest`, reaches zero strictly inside, even without changing sign, as
+ * (x - 3)^2 does at 3. A low point that is only small, as in 1e-10 (x^2 + 1), is about as small close beside it.
+ */
+function touchesZero(f: (x: number) => number, a: number, b: number, largest: number): boolean {
+  const [middle, half] = [(a + b) / 2, (b - a) / 2];
+  if (!(half > 0) || !(largest > 0)) return false;
+  const size = (u: number) => Math.abs(f(middle + u)) || 0;
+  const roots = findRoots((u) => f(middle + u) / largest, { range: half, steps: 4000 });
+  const beside = 1e-3 * half;
+  return roots.some(
+    (u) => half - Math.abs(u) > 1e-6 * half && size(u) < 1e-6 * Math.max(size(u - beside), size(u + beside)),
+  );
+}
+
+/**
  * True when the function has a pole or a gap strictly between the ends: some denominator, log inside, or cosine
  * under tan changes sign or reaches zero there. The ends themselves are left to the limits.
  */
@@ -179,11 +194,13 @@ export function breaksInside(node: Node, x: string, a: number, b: number): boole
   return dangers(node).some((part) => {
     const f = evaluator(part);
     let previous = NaN;
+    let largest = 0;
     for (let i = 1; i < steps; i += 1) {
       const value = f({ [x]: a + ((b - a) * i) / steps });
       if (value === 0 || (Number.isFinite(previous) && Math.sign(value) !== Math.sign(previous))) return true;
       previous = value;
+      if (Number.isFinite(value)) largest = Math.max(largest, Math.abs(value));
     }
-    return false;
+    return touchesZero((v) => f({ [x]: v }), a, b, largest);
   });
 }

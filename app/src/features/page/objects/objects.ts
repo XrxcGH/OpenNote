@@ -8,7 +8,7 @@ import { t } from '../../../strings/t';
 import { announce, confirm, showToast } from '../../../ui';
 import type { PageBlockLayer } from '../blocks/blockLayer';
 import { showSentText } from '../blocks/showText';
-import { hasGrip, isFloating } from '../blocks/textBlock';
+import { hasGrip, isFloating, liveBlock } from '../blocks/textBlock';
 import type { DeletePrompt } from '../blocks/types';
 import { snapY, stepY } from '../layout/rules';
 import type { RuleGrid } from '../layout/rules';
@@ -366,7 +366,8 @@ export class Objects {
     const { layer, pool, sync } = this.parts;
     const gone = blocks.filter((id) => id !== keep);
     const editor = pool.editor(keep);
-    const empty = editor ? editor.isEmpty : !layer.block(keep)?.data.markdown;
+    const kept = layer.block(keep);
+    const empty = editor ? editor.isEmpty : !kept || !liveBlock(layer, kept).data.markdown;
     const edits: Edit[] = [];
     if (gone.length > 0) edits.push({ edit: 'deleteBlocks', blocks: gone }, ...this.deleteEdits(gone));
     if (!empty) edits.push({ edit: 'setText', block: keep, markdown: '' });

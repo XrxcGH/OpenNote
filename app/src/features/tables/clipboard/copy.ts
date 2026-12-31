@@ -25,6 +25,8 @@ export interface CopyInput {
   sheet: Sheet;
   /** The copied cells by grid position, the header row included. */
   box: Box;
+  /** The grid rows a filter hides, which are not copied. */
+  hiddenRows?: ReadonlySet<number>;
   locale: Locale;
   /** This table block's ID and the table's name, for Paste link. */
   block?: string | undefined;
@@ -152,17 +154,16 @@ function readCell(input: CopyInput, gr: number, gc: number): Copied {
   return out;
 }
 
-/** The merges inside the box, cut to it, as spans by position in the box. */
-function spansIn(input: CopyInput): ClipSpan[] {
+/** Each merge inside the box as a span by position in what is copied. A span is cut to the box and the copied rows. */
+function spansIn(input: CopyInput, rows: readonly number[]): ClipSpan[] {
   const { box } = input;
   const out: ClipSpan[] = [];
   for (const merge of activeMerges(input.sheet, input.table)) {
-    const top = Math.max(merge.box.top, box.top);
+    const inside = rows.filter((row) => row >= merge.box.top && row <= merge.box.bottom);
     const left = Math.max(merge.box.left, box.left);
-    const bottom = Math.min(merge.box.bottom, box.bottom);
     const right = Math.min(merge.box.right, box.right);
-    if (top > bottom || left > right || (top === bottom && left === right)) continue;
-    out.push({ row: top - box.top, col: left - box.left, rows: bottom - top + 1, cols: right - left + 1 });
+    if (inside.length === 0 || left > right || (inside.length === 1 && left === right)) continue;
+    out.push({ row: rows.indexOf(inside[0]), col: left - box.left, rows: inside.length, cols: right - left + 1 });
   }
   return out;
 }
@@ -213,7 +214,9 @@ function ownCell(cell: Copied, note: string | undefined): OwnCell {
 export function copyCells(input: CopyInput): CopyOutput {
   const { box, table, sheet } = input;
   const grid = gridOf(table);
-  const spans = spansIn(input);
+  const copied: number[] = [];
+  for (let gr = box.top; gr <= box.bottom; gr++) if (!input.hiddenRows?.has(gr)) copied.push(gr);
+  const spans = spansIn(input, copied);
   const covered = new Set<string>();
   const anchors = new Map<string, ClipSpan>();
   for (const s of spans) {
@@ -227,12 +230,12 @@ export function copyCells(input: CopyInput): CopyOutput {
   // Each validation rule of the copied cells once, without its ranges; a cell names its rule by index.
   const rules: JsonObject[] = [];
   const ruleIndex = new Map<string, number>();
-  for (let gr = box.top; gr <= box.bottom; gr++) {
+  for (const [n, gr] of copied.entries()) {
     const tds: string[] = [];
     const fields: string[] = [];
     const ownRow: OwnCell[] = [];
     for (let gc = box.left; gc <= box.right; gc++) {
-      const at = { row: gr - box.top, col: gc - box.left };
+      const at = { row: n, col: gc - box.left };
       const cell = readCell(input, gr, gc);
       const note = own(ownObject(ownObject(ownObject(sheet, 'notes'), grid.rows[gr]), grid.cols[gc]), 'markdown');
       const mine = ownCell(cell, typeof note === 'string' ? note : undefined);
@@ -263,6 +266,8 @@ export function copyCells(input: CopyInput): CopyOutput {
     top: box.top,
     left: box.left,
     rows: ownRows,
+    // With rows left out, Paste link needs each copied row's own place.
+    ...(copied.length < box.bottom - box.top + 1 ? { offsets: copied.map((gr) => gr - box.top) } : {}),
     spans,
     widths,
     ...(rules.length > 0 ? { rules } : {}),

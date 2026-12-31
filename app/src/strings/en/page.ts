@@ -69,6 +69,7 @@ export const page = {
     lockedNow: 'Locked.',
     lockedPositionNow: 'Position locked.',
     unlockedNow: 'Unlocked.',
+    cutRefused: 'Only unlocked text boxes and images can be cut. Nothing was removed.',
     float: 'Float',
     putInFlow: 'Put in flow',
     floatKeywords: 'float flow column position',

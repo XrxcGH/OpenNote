@@ -2,7 +2,7 @@
 // page's own queue, so the page's undo and redo cover it, and the new text shows at once in the editor and the layer.
 import type { BlockJson, Edit } from '../../../services/pages/types';
 import { showSentText } from '../blocks/showText';
-import { syncOf } from '../blocks/textBlock';
+import { liveBlock, syncOf } from '../blocks/textBlock';
 import { shownMounted } from '../pagesApi';
 
 export interface ReplaceTarget {
@@ -21,8 +21,10 @@ export function shownReplaceTarget(): ReplaceTarget | null {
     id: mounted.page.id,
     flush: () => sync.flushAll('command'),
     blocks() {
-      // A text block's editor knows the core's Markdown; the layer's copy may be older.
-      return layer.blocks().map((block): BlockJson => {
+      // The layer's copy may be older than the page: cells and closed text boxes come from their views, and an open
+      // text box's editor knows the core's Markdown.
+      return layer.blocks().map((found): BlockJson => {
+        const block = liveBlock(layer, found);
         const editor = block.type === 'text' ? pool.editor(block.id) : null;
         const sent = editor ? syncOf(editor)?.lastSent() : undefined;
         return sent === undefined ? block : { ...block, data: { ...block.data, markdown: sent } };
@@ -35,7 +37,9 @@ export function shownReplaceTarget(): ReplaceTarget | null {
       if (edit.edit === 'setText') return showSentText(pool, layer, edit.block, edit.markdown);
       if (edit.edit !== 'patchBlock' || !edit.data) return;
       const current = layer.block(edit.block);
-      if (current) layer.upsert({ ...current, data: { ...current.data, ...edit.data } });
+      if (!current) return;
+      const live = liveBlock(layer, current);
+      layer.upsert({ ...live, data: { ...live.data, ...edit.data } });
     },
   };
 }

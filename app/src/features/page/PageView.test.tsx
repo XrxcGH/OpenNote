@@ -38,6 +38,21 @@ describe('the page view', () => {
     expect(await screen.findByRole('textbox', { name: 'Page text' }, { timeout: 10_000 })).toBeTruthy();
   });
 
+  it('keeps focus on the heading when another page was already open', async () => {
+    await renderApp();
+    const notebooks = await screen.findByRole('tree', { name: 'Notebooks' });
+    await expect.poll(() => within(notebooks).queryByRole('treeitem', { name: 'Lectures' })).toBeTruthy();
+    within(notebooks).getByRole('treeitem', { name: 'Lectures' }).focus();
+    await pressChord('Space');
+    // The section's first page is open, with the title band inside it, before the next page is chosen.
+    const first = await screen.findByRole('heading', { level: 1, name: 'Cell structure' });
+    await expect.poll(() => first.querySelector('[role="textbox"]'), { timeout: 10_000 }).toBeTruthy();
+    const pages = await screen.findByRole('tree', { name: 'Pages' });
+    (await within(pages).findByRole('treeitem', { name: 'Mitosis' })).focus();
+    await pressChord('Enter');
+    await expectFocus(await screen.findByRole('heading', { level: 1, name: 'Mitosis' }));
+  });
+
   it('sends what is typed into an empty page to the page service', async () => {
     const { platform } = await renderApp();
     const notebooks = await screen.findByRole('tree', { name: 'Notebooks' });

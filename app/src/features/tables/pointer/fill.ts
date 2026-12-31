@@ -36,11 +36,13 @@ export function targetOf(source: Box, over: GridCell): { box: Box; direction: Di
 
 const isFormula = (text: string) => text.trim().startsWith('=');
 const at = (texts: Texts, cell: GridCell) => texts[cell.row]?.[cell.column] ?? '';
+const range = (first: number, last: number): number[] =>
+  Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
 
 /**
  * The writes that fill from `source` out to `box`. `mode` series continues numbers, dates, names, and counted text;
  * copy repeats the cells; formats writes only the formats (text null); values is the series without formats, which
- * the caller sees in `formats` of the result.
+ * the caller sees in `formats` of the result. The `hidden` rows (a filter's) are neither read nor written.
  */
 export function planFill(
   texts: Texts,
@@ -49,32 +51,40 @@ export function planFill(
   direction: Direction,
   mode: FillMode,
   options: SeriesOptions = {},
+  hidden: ReadonlySet<number> = new Set(),
 ): { writes: FillWrite[]; formats: boolean } {
   const vertical = direction === 'down' || direction === 'up';
   const forward = direction === 'down' || direction === 'right';
-  const lineCount = vertical ? source.right - source.left + 1 : source.bottom - source.top + 1;
-  const length = vertical ? source.bottom - source.top + 1 : source.right - source.left + 1;
-  const count = vertical ? box.bottom - box.top + 1 - length : box.right - box.left + 1 - length;
+  const rows = (first: number, last: number) => range(first, last).filter((row) => !hidden.has(row));
+  // The columns (or rows) that are each continued, the source's cells along one of them, and the cells past them, all
+  // in the order of the fill: the source cell nearest the new cells is last, and the nearest new cell is first.
+  const lines = vertical ? range(source.left, source.right) : rows(source.top, source.bottom);
+  const own = vertical ? rows(source.top, source.bottom) : range(source.left, source.right);
+  const past = vertical
+    ? forward
+      ? rows(source.bottom + 1, box.bottom)
+      : rows(box.top, source.top - 1)
+    : forward
+      ? range(source.right + 1, box.right)
+      : range(box.left, source.left - 1);
+  if (!forward) {
+    own.reverse();
+    past.reverse();
+  }
+  const count = past.length;
   const writes: FillWrite[] = [];
-  if (count <= 0) return { writes, formats: mode !== 'values' };
-  for (let line = 0; line < lineCount; line++) {
-    // The cells of this line in the order of the fill: the cell nearest the new cells is last.
-    const cells: GridCell[] = Array.from({ length: length }, (_, i) => {
-      const k = forward ? i : length - 1 - i;
-      return vertical
-        ? { row: source.top + k, column: source.left + line }
-        : { row: source.top + line, column: source.left + k };
-    });
+  if (count === 0 || own.length === 0) return { writes, formats: mode !== 'values' };
+  const cell = (line: number, along: number): GridCell =>
+    vertical ? { row: along, column: line } : { row: line, column: along };
+  for (const line of lines) {
+    const cells = own.map((along) => cell(line, along));
     const values = cells.map((cell) => at(texts, cell));
     const series =
       mode === 'series' || mode === 'values'
         ? !values.some(isFormula) && continueSeries(values, count, options)
         : false;
     for (let i = 0; i < count; i++) {
-      const distance = i + 1;
-      const target: GridCell = vertical
-        ? { row: forward ? source.bottom + distance : source.top - distance, column: source.left + line }
-        : { row: source.top + line, column: forward ? source.right + distance : source.left - distance };
+      const target = cell(line, past[i]);
       // A copy repeats the line, starting from its first cell in the direction of the fill.
       const from = cells[i % cells.length];
       let text: string | null;

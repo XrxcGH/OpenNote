@@ -65,14 +65,13 @@ export function liveText(view: BlockView | null): LiveText | null {
 /**
  * A block as it is now. The block layer's copy of a text block keeps the Markdown it was opened or last replaced with,
  * not what was typed since, so anything that reads a shown text block's Markdown takes its editor's live Markdown.
- * A table's cells are the same: its view gives the data with the typing it has not saved yet.
+ * A table's cells and a panel's data are the same: their views give the data the layer's copy lacks.
  */
 export function liveBlock(layer: { view(id: BlockId): BlockView | null }, block: BlockJson): BlockJson {
-  if (block.type === 'table') {
+  if (block.type !== 'text') {
     const data = layer.view(block.id)?.liveData?.();
-    return data ? { ...block, data } : block;
+    return data && data !== block.data ? { ...block, data } : block;
   }
-  if (block.type !== 'text') return block;
   const live = liveText(layer.view(block.id));
   if (!live) return block;
   const markdown = live.liveMarkdown();
@@ -241,10 +240,12 @@ class TextBlockView implements LazyBlockView, LiveText {
 
   update(next: BlockJson): void {
     const markdown = markdownOf(next);
+    // A move or a lock hands back the data this view already had, which is older than what was typed since.
+    const same = next.data === this.block.data;
     this.block = next;
     placeBlock(this.element, next);
     this.refreshChecklist();
-    if (this.editor || markdown === this.markdown) return;
+    if (this.editor || same || markdown === this.markdown) return;
     this.markdown = markdown;
     this.typed = null;
     this.doc = null;

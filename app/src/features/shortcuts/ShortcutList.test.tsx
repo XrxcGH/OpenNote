@@ -7,7 +7,7 @@ import { closeOverlay } from '../../shell/commandbar/overlays';
 import { getLocation } from '../../app/location';
 import { setShortcut } from '../../state/keymap';
 import { updateSettings } from '../../state/settings';
-import { announcements, expectNoAxeViolations, pressChord, renderApp, typeInto } from '../../test';
+import { announcements, expectNoAxeViolations, pressChord, renderApp, setViewport, typeInto } from '../../test';
 
 const stops: (() => void)[] = [];
 
@@ -39,6 +39,18 @@ describe('the shortcut list', () => {
     expect(within(dialog).getByRole('heading', { name: 'Keys that always work' })).toBeTruthy();
     expect(rowOf(dialog, 'Move between the parts of the window').textContent).toContain('Shift+F6');
     await expectNoAxeViolations(document.body);
+  });
+
+  it('keeps "None" on one line in a 400 px window', async () => {
+    await setViewport(400, 700);
+    try {
+      await renderApp({ sizeClass: 'compact' });
+      const dialog = await openList();
+      const none = within(dialog).getAllByText('None')[0];
+      expect(none.getClientRects()).toHaveLength(1);
+    } finally {
+      await setViewport(1280, 800);
+    }
   });
 
   it('filters by name or by key, and says when nothing matches', async () => {

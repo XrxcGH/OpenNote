@@ -79,6 +79,7 @@ pub struct MemBackend {
     journal: Arc<JournalState>,
     fail_saves: Mutex<Option<FsErrorKind>>,
     fail_conflicts: Mutex<Option<FsErrorKind>>,
+    fail_versions: Mutex<Option<FsErrorKind>>,
 }
 
 impl MemBackend {
@@ -95,6 +96,7 @@ impl MemBackend {
             journal: Arc::default(),
             fail_saves: Mutex::default(),
             fail_conflicts: Mutex::default(),
+            fail_versions: Mutex::default(),
         }
     }
 
@@ -111,6 +113,11 @@ impl MemBackend {
     /// Makes keeping another version in `.conflicts/` fail with `kind` until called with `None`.
     pub fn fail_conflicts(&self, kind: Option<FsErrorKind>) {
         *self.fail_conflicts.lock().unwrap_or_else(PoisonError::into_inner) = kind;
+    }
+
+    /// Makes writing a version fail with `kind` until called with `None`.
+    pub fn fail_versions(&self, kind: Option<FsErrorKind>) {
+        *self.fail_versions.lock().unwrap_or_else(PoisonError::into_inner) = kind;
     }
 
     /// Makes journals report that they can't be written.
@@ -325,6 +332,9 @@ impl Backend for MemBackend {
     }
 
     fn write_version(&self, version: VersionToWrite<'_>) -> Result<(), CoreError> {
+        if let Some(kind) = *self.fail_versions.lock().unwrap_or_else(PoisonError::into_inner) {
+            return Err(FsError::new(kind, version.dir).into());
+        }
         let revision = &version.page.revision;
         let path = NotebookLayout::version_path(version.dir, revision.id);
         if let Some(parent) = path.parent() {

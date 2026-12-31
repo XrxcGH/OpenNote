@@ -146,6 +146,7 @@ impl NotebookStore {
 
     /// Moves a page with its subpages to another notebook (spec 18.2). The folders are copied into the target,
     /// and the originals go to this notebook's Trash with the reason `moved`, where they stay for 30 days.
+    /// A failure before the originals go takes the copies out of the target again.
     pub fn move_page_to(
         &mut self,
         page: PageId,
@@ -169,29 +170,53 @@ impl NotebookStore {
             to_section: t_section,
         });
         let t_dir = target.section(t_section)?.dir.clone();
-        let fs = self.env.fs.as_ref();
-        for f in &shifted {
-            let src = self.page_dir(f.id).ok_or_else(|| not_found(format!("page {}", f.id)))?;
-            copy_tree(fs, &src, &t_dir.join(PartialFolder::Moving(f.id.0).name()))?;
-        }
-        self.log.step_done(intent, 1);
-        for f in &shifted {
-            let partial = t_dir.join(PartialFolder::Moving(f.id.0).name());
-            fs.rename_dir(&partial, &t_dir.join(f.id.to_string()))?;
-        }
-        let entries: Vec<PageEntry> = shifted
-            .iter()
-            .filter_map(|f| self.section(section).ok()?.entry(f.id).cloned())
-            .collect();
-        target.receive_pages(t_section, entries, index, &shifted)?;
-        for f in &shifted {
-            if let Some(cached) = self.cache.page(f.id).cloned() {
-                target.cache.record(f.id, cached);
-            }
-        }
-        self.log.step_done(intent, 2);
+        let fs = self.env.fs.clone();
         let ids: Vec<Id> = shifted.iter().map(|f| f.id.0).collect();
-        target.purge_moved_holding(&ids)?;
+        // The pages whose copies this move gave their final names.
+        let mut arrived: Vec<Id> = Vec::new();
+        // Whether the target's section.json lists them.
+        let mut received = false;
+        let copied = (|| -> Result<(), CoreError> {
+            for f in &shifted {
+                let src = self.page_dir(f.id).ok_or_else(|| not_found(format!("page {}", f.id)))?;
+                copy_tree(fs.as_ref(), &src, &t_dir.join(PartialFolder::Moving(f.id.0).name()))?;
+            }
+            self.log.step_done(intent, 1);
+            for f in &shifted {
+                let partial = t_dir.join(PartialFolder::Moving(f.id.0).name());
+                fs.rename_dir(&partial, &t_dir.join(f.id.to_string()))?;
+                arrived.push(f.id.0);
+            }
+            let entries: Vec<PageEntry> = shifted
+                .iter()
+                .filter_map(|f| self.section(section).ok()?.entry(f.id).cloned())
+                .collect();
+            target.receive_pages(t_section, entries, index, &shifted)?;
+            received = true;
+            for f in &shifted {
+                if let Some(cached) = self.cache.page(f.id).cloned() {
+                    target.cache.record(f.id, cached);
+                }
+            }
+            self.log.step_done(intent, 2);
+            target.purge_moved_holding(&ids)
+        })();
+        if let Err(error) = copied {
+            // Left unfinished, the intent would have the next start complete the move.
+            // A write that never happened isn't undone, so that a full disk doesn't stop the clean-up.
+            let unlisted = if received {
+                target.drop_received_pages(t_section, &ids)
+            } else {
+                Ok(())
+            };
+            if unlisted
+                .and_then(|()| drop_copies(fs.as_ref(), &t_dir, &ids, &arrived, || Ok(())))
+                .is_ok()
+            {
+                self.log.done(intent);
+            }
+            return Err(error);
+        }
         let originals = self.delete(&[NodeRef::Page(page)], TrashReason::Moved)?;
         self.log.step_done(intent, 3);
         self.log.done(intent);
@@ -200,6 +225,19 @@ impl NotebookStore {
             moved: vec![NodeRef::Page(page)],
             originals,
         })
+    }
+
+    /// Takes the entries a failed move added to `section` out again.
+    fn drop_received_pages(&mut self, section: SectionId, ids: &[Id]) -> Result<(), CoreError> {
+        let Some(state) = self.sections.get_mut(&section) else {
+            return Ok(());
+        };
+        let before = state.file.pages.len();
+        state.file.pages.retain(|e| !ids.contains(&e.id.0));
+        if state.file.pages.len() == before {
+            return Ok(());
+        }
+        self.write_section(section)
     }
 
     /// Adds page entries whose folders are already in `section`, at `index` of its flat list.
@@ -264,25 +302,59 @@ impl NotebookStore {
             sections: sections.clone(),
             to_notebook: target.layout.root.clone(),
         });
-        let fs = self.env.fs.as_ref();
-        for s in &sections {
-            let src = self.section(*s)?.dir.clone();
-            copy_tree(fs, &src, &target.layout.root.join(PartialFolder::Moving(s.0).name()))?;
-        }
-        self.log.step_done(intent, 1);
-        target.receive_groups(groups, parent, &order)?;
-        self.log.step_done(intent, 2);
-        let root_section = match node {
-            NodeRef::Section(s) => Some((s, parent, order)),
-            _ => None,
-        };
-        for s in &sections {
-            target.receive_section(self, *s, root_section.as_ref())?;
-        }
-        target.apply_child_rekeys(&rekeys, false)?;
-        self.log.step_done(intent, 3);
+        let fs = self.env.fs.clone();
         let ids: Vec<Id> = sections.iter().map(|s| s.0).collect();
-        target.purge_moved_holding(&ids)?;
+        let new_groups: HashSet<GroupId> = groups
+            .iter()
+            .map(|g| g.id)
+            .filter(|g| target.group(*g).is_err())
+            .collect();
+        // Whether the target's notebook.json lists them.
+        let mut grouped = false;
+        let copied = (|| -> Result<(), CoreError> {
+            for s in &sections {
+                let src = self.section(*s)?.dir.clone();
+                copy_tree(
+                    fs.as_ref(),
+                    &src,
+                    &target.layout.root.join(PartialFolder::Moving(s.0).name()),
+                )?;
+            }
+            self.log.step_done(intent, 1);
+            target.receive_groups(groups, parent, &order)?;
+            grouped = true;
+            self.log.step_done(intent, 2);
+            let root_section = match node {
+                NodeRef::Section(s) => Some((s, parent, order.clone())),
+                _ => None,
+            };
+            for s in &sections {
+                target.receive_section(self, *s, root_section.as_ref())?;
+            }
+            target.apply_child_rekeys(&rekeys, false)?;
+            self.log.step_done(intent, 3);
+            target.purge_moved_holding(&ids)
+        })();
+        if let Err(error) = copied {
+            // Only the sections this move renamed into place are in the target's memory.
+            let arrived: Vec<Id> = sections
+                .iter()
+                .filter(|s| target.sections.remove(*s).is_some())
+                .map(|s| s.0)
+                .collect();
+            let root = target.layout.root.clone();
+            let undone = drop_copies(fs.as_ref(), &root, &ids, &arrived, || {
+                if !grouped || new_groups.is_empty() {
+                    return Ok(());
+                }
+                target.notebook.groups.retain(|g| !new_groups.contains(&g.id));
+                target.write_notebook()
+            });
+            if undone.is_ok() {
+                self.log.done(intent);
+            }
+            return Err(error);
+        }
         let originals = self.delete(&[node], TrashReason::Moved)?;
         self.log.step_done(intent, 4);
         self.log.done(intent);
@@ -434,6 +506,32 @@ fn copy_assets(fs: &dyn Fs, src: &Path, dst: &Path, page: &Page) -> Result<(), C
     }
     // A recording's timeline goes with its audio, so the copy's stamps stay intact.
     super::companions::copy_companions(fs, src, dst, page)?;
+    Ok(())
+}
+
+/// Removes the copies a failed move made in `dir`: the folders of `ids`, of which `arrived` have their final names.
+///
+/// The order keeps every crash point safe for the heal (see `heal_moves`). Each final name first goes back to the
+/// partial one, in one rename, so the heal never takes a half-removed folder for a complete copy. While any final
+/// name is left, the heal completes the move from whole folders. `uncommit` then removes what else commits a move.
+/// The partial folders are deleted last.
+fn drop_copies(
+    fs: &dyn Fs,
+    dir: &Path,
+    ids: &[Id],
+    arrived: &[Id],
+    uncommit: impl FnOnce() -> Result<(), CoreError>,
+) -> Result<(), CoreError> {
+    for id in arrived {
+        fs.rename_dir(&dir.join(id.to_string()), &dir.join(PartialFolder::Moving(*id).name()))?;
+    }
+    uncommit()?;
+    for id in ids {
+        match fs.remove_dir_all(&dir.join(PartialFolder::Moving(*id).name())) {
+            Err(e) if e.kind != FsErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
     Ok(())
 }
 

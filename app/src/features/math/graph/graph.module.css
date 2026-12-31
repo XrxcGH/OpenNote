@@ -188,6 +188,10 @@
     font-family: var(--font-mono);
   }
 
+  .slider input {
+    min-block-size: var(--target-size);
+  }
+
   .buttons {
     display: flex;
     flex-wrap: wrap;

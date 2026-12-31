@@ -10,7 +10,7 @@ import type { TableData } from '../../../../editor/schema/specs';
 import { applyToRange, type Sheet } from '../model';
 import { drawTable } from './draw';
 import { measureTable } from './measure';
-import { decorationsFor, sheetRenderKey, sheetRenderPlugin } from './plugin';
+import { decorationsFor, refreshSheetRender, sheetRenderKey, sheetRenderPlugin } from './plugin';
 import type { SheetSource } from './plugin';
 
 function fixture(rows = 2, cols = 2): { data: TableData; sheet: Sheet } {
@@ -197,6 +197,7 @@ describe('the measuring pass in an editor', () => {
   afterEach(() => {
     view?.destroy();
     view = null;
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -253,5 +254,36 @@ describe('the measuring pass in an editor', () => {
     sent.length = 0;
     await frames(6);
     expect(sent).toHaveLength(0);
+  });
+
+  // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
+  const click = (cell: number) =>
+    document.getSelection()!.collapse(view!.dom.querySelectorAll('td')[cell].querySelector('p'), 0);
+  const caretCell = () => view!.state.selection.$from.index(1) * 3 + view!.state.selection.$from.index(2);
+
+  it('keeps a click the editor has not read yet when the sheet settings change', () => {
+    const { sent } = mount();
+    view!.focus();
+    click(4);
+    refreshSheetRender(view!);
+    expect(sent.at(-1)?.getMeta(sheetRenderKey)).toEqual({ refresh: true });
+    expect(caretCell()).toBe(4);
+  });
+
+  it('keeps a click the editor has not read yet when it measures', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    let width = 100;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect(width) as DOMRect);
+    const { sent } = mount();
+    view!.focus();
+    for (let i = 0; i < 6; i += 1) vi.advanceTimersToNextFrame();
+    sent.length = 0;
+    width = 140;
+    // The first cell's text runs over the next one, so its row is measured again after it changes.
+    view!.dispatch(view!.state.tr.insertText('x', 4));
+    click(8);
+    vi.advanceTimersToNextFrame();
+    expect(sent.some((tr) => tr.getMeta(sheetRenderKey)?.measured)).toBe(true);
+    expect(caretCell()).toBe(8);
   });
 });

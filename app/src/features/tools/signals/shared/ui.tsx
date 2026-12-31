@@ -10,6 +10,7 @@ import {
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type CSSProperties,
 } from 'react';
 import { t } from '../../../../strings/t';
 import { Button, announce } from '../../../../ui';
@@ -93,6 +94,7 @@ export function Field(props: {
             className={styles.textarea}
             value={value}
             rows={lines}
+            style={{ '--rows': lines } as CSSProperties}
             spellCheck={false}
             aria-describedby={hint ? hintId : undefined}
             onChange={(event) => onChange(event.target.value)}
@@ -129,6 +131,7 @@ export function TextBox(props: {
         className={styles.textarea}
         value={value}
         rows={rows ?? 4}
+        style={{ '--rows': rows ?? 4 } as CSSProperties}
         spellCheck={false}
         aria-describedby={hint ? hintId : undefined}
         onChange={(event) => onChange(event.target.value)}

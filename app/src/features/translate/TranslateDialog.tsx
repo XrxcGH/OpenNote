@@ -8,6 +8,7 @@ import { Button, Dialog, ProgressBar, showToast } from '../../ui';
 import { packFor, sizeLabel, translateMarkdown, translationEngine } from './engine';
 import type { LanguagePack, TranslationEngine } from './engine';
 import { LANGUAGES, nameOf } from './languages';
+import styles from './translate.module.css';
 
 export type Scope = 'selection' | 'page' | 'transcript';
 
@@ -78,8 +79,8 @@ function Body({ sources, onDone }: Props) {
   if (!engine) return <p>{t('intelMore.translate.noEngine')}</p>;
   return (
     <div>
-      <p>
-        <label htmlFor={ids.scope}>{t('intelMore.translate.what')} </label>
+      <p className={styles.field}>
+        <label htmlFor={ids.scope}>{t('intelMore.translate.what')}</label>
         <select id={ids.scope} value={scope} onChange={(event) => setScope(event.target.value as Scope)}>
           {sources.map((one) => (
             <option key={one.scope} value={one.scope}>
@@ -88,8 +89,8 @@ function Body({ sources, onDone }: Props) {
           ))}
         </select>
       </p>
-      <p>
-        <label htmlFor={ids.to}>{t('intelMore.translate.to')} </label>
+      <p className={styles.field}>
+        <label htmlFor={ids.to}>{t('intelMore.translate.to')}</label>
         <select id={ids.to} value={to} onChange={(event) => setTo(event.target.value)}>
           {LANGUAGES.map((language) => (
             <option key={language.code} value={language.code} lang={language.code}>

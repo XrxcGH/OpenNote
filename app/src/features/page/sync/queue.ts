@@ -14,6 +14,7 @@ import { showToast } from '../../../ui/toast';
 import { describeStep } from './describe';
 import { applyFrame } from './frames';
 import type { FrameContext } from './frames';
+import { internals, notKept, reportSendError } from './internals';
 import { createMirror } from './mirror';
 import type { Mirror } from './mirror';
 
@@ -89,17 +90,12 @@ export interface QueueInternals {
 type UndoState = { canUndo: boolean; canRedo: boolean };
 type MoveEdit = Extract<Edit, { edit: 'moveBlock' }>;
 
+export { queueInternals, reportSendError } from './internals';
+
 /** How long a follower move waits for its block's text before it goes on its own. */
 const FOLLOWER_WAIT = 150;
 
-const internals = new WeakMap<SyncQueue, QueueInternals>();
 const resyncListeners = new WeakMap<SyncQueue, Set<(error: PageServiceError) => void>>();
-
-export function queueInternals(queue: SyncQueue): QueueInternals {
-  const found = internals.get(queue);
-  if (!found) throw new Error('This sync queue was not made by createSyncQueue.');
-  return found;
-}
 
 /**
  * Hears a send the core refused because the page is out of date (`resync`), so the page view can reopen the page
@@ -114,22 +110,6 @@ export function onResync(queue: SyncQueue, listener: (error: PageServiceError) =
 
 export function hasResyncListener(queue: SyncQueue): boolean {
   return (resyncListeners.get(queue)?.size ?? 0) > 0;
-}
-
-function notKept(error: unknown): string {
-  const code = (error as Partial<PageServiceError>).code;
-  if (code === 'readOnly') return t('pageSync.notKept.readOnly');
-  if (code === 'locked') return t('pageSync.notKept.locked');
-  return t('pageSync.notKept.other');
-}
-
-/** Reports a failed flush: a resync goes to the page view, and anything else is a toast. */
-export function reportSendError(queue: SyncQueue, error: unknown): void {
-  if (error instanceof PageServiceError && error.resync) {
-    queueInternals(queue).resync(error);
-    return;
-  }
-  showToast({ id: 'page-sync-not-kept', message: notKept(error), tone: 'danger' });
 }
 
 /**
@@ -210,7 +190,8 @@ class Queue implements SyncQueue, QueueInternals {
     // The title bar says "Saving" from now, while the flushes before it run, until the core has the batch.
     const sent = sendingPage();
     try {
-      await this.flushAll('command');
+      // Not flushAll: the batch keeps its place in the chain, without waiting for what is already in it.
+      await this.flushDirty('command');
       const ack = await this.enqueue(() => batch, null);
       if (!ack) throw new PageServiceError('invalid', 'The batch was empty.', false);
       return ack;
@@ -235,6 +216,12 @@ class Queue implements SyncQueue, QueueInternals {
   }
 
   async flushAll(reason: FlushReason): Promise<void> {
+    await this.flushDirty(reason);
+    // A batch queued earlier has nothing pending, but has not reached the core yet.
+    await this.drain();
+  }
+
+  private async flushDirty(reason: FlushReason): Promise<void> {
     if (this.gate) await this.gate();
     if (this.followerTimer) clearTimeout(this.followerTimer);
     this.followerTimer = null;
@@ -379,7 +366,6 @@ class Queue implements SyncQueue, QueueInternals {
 
   private async step(direction: 'undo' | 'redo'): Promise<void> {
     await this.flushAll('undo');
-    await this.drain();
     // The step itself runs in the chain, so another window's frame or an edit typed meanwhile waits for it.
     const apply = () => this.applyStep(direction);
     const next = this.chain.then(apply, apply);

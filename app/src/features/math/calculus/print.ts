@@ -167,6 +167,19 @@ function write(node: Node, style: Style): string {
   if (node.type === 'name') return (style.latex ? LATEX_NAMES : TEXT_NAMES)[node.name] ?? node.name;
   if (node.type === 'num') return node.text;
   if (node.type === 'call') return callText(node, style);
+  // These two stay whole in the normal form, so writing them through it would never end.
+  if (node.type === 'postfix') {
+    const arg = write(node.arg, style);
+    const bare = node.arg.type === 'name' || (node.arg.type === 'num' && node.arg.value >= 0);
+    const inner = bare ? arg : style.latex ? `\\left(${arg}\\right)` : `(${arg})`;
+    if (!style.latex) return `${inner}${node.op}`;
+    return `${inner}${node.op === '%' ? '\\%' : node.op === '°' ? '^{\\circ}' : node.op}`;
+  }
+  if (node.type === 'binary' && node.op === '/' && norm(node.right).length === 0) {
+    const top = write(node.left, style);
+    if (style.latex) return `\\frac{${top}}{0}`;
+    return `${hasTopLevelGap(top) ? `(${top})` : top}/0`;
+  }
   return formText(norm(node), style);
 }
 

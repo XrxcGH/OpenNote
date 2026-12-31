@@ -16,6 +16,8 @@ import type { ErrorCode, Locale } from '../engine';
 import type { SmartData } from './data';
 import { choiceOf, readCell } from './choice';
 import type { ChoiceInfo } from './choice';
+import { displayState } from './displayState';
+import type { DisplayState } from './displayState';
 import { shownFor } from './model';
 import type { Grid, SmartModel } from './model';
 import styles from './smart.module.css';
@@ -201,18 +203,6 @@ function editedCell(state: EditorState): number | null {
   return null;
 }
 
-interface DisplayState {
-  set: DecorationSet;
-  /** Whether the table's editor has focus. Without focus no cell is being edited, so every result shows. */
-  focused: boolean;
-}
-
-export const displayState = new PluginKey<DisplayState>('opennote.smartDisplayState');
-
-/** The decorations of the editor, or empty ones before the plugin is added. */
-export const decorationsOf = (state: EditorState): DecorationSet =>
-  displayState.getState(state)?.set ?? DecorationSet.empty;
-
 /** The views waiting for focus to leave their table block. */
 const waiting = new WeakSet<EditorView>();
 
@@ -253,8 +243,9 @@ export function displayPlugin(): Plugin<DisplayState> {
     },
     // The editor may already have focus when this is added, and no focus event will say so.
     view(view) {
+      // In this task, so no click can come between and be lost to the redraw.
       if (view.hasFocus())
-        setTimeout(() => !view.isDestroyed && view.dispatch(view.state.tr.setMeta(displayState, true)));
+        queueMicrotask(() => !view.isDestroyed && view.dispatch(view.state.tr.setMeta(displayState, true)));
       return {};
     },
     props: {

@@ -24,6 +24,10 @@ export interface RemoteTask extends TaskFields {
 export interface TasksApi {
   service: 'microsoft' | 'google';
   label: string;
+  /** Whether the service stores a time of day. When it doesn't, the time stays on this device. */
+  keepsTime: boolean;
+  /** The ID of the default list, which differs for every account. */
+  listId(): Promise<string>;
   /** Every task of the default list, finished ones too. */
   list(): Promise<RemoteTask[]>;
   create(fields: TaskFields): Promise<RemoteTask>;
@@ -38,6 +42,8 @@ export interface LocalTasks {
   write(put: readonly LocalTask[], remove: readonly string[]): void;
   /** When the task was last changed here, if the list knows. */
   modifiedAt?(id: string): number | null;
+  /** Whether the item is still here but is no longer a task that syncs (it repeats now, or is an event). */
+  has?(id: string): boolean;
 }
 
 /** A task changed in both places between two syncs. The newer change was kept. */
@@ -57,6 +63,8 @@ export interface Link {
 
 export interface TasksState {
   links: Record<string, Link>;
+  /** The list the links belong to. Absent before the first sync, and in a state saved by an older version. */
+  list?: string;
   conflicts: Conflict[];
   lastSync: string | null;
   /** When this device's change was first noticed, for a task that has not synced yet. */

@@ -54,21 +54,29 @@ fn pick_group<'a>(a: &'a Group, b: &'a Group) -> &'a Group {
     later(a, b, |g| g.changed, |g| write_document(&entries::write_group(g)))
 }
 
-/// A copy of a section without its pages, whose bytes decide ties between the files' own fields.
+/// A copy of a section without its pages, whose bytes decide ties between the files' own fields. The protection
+/// header counts only between copies that are otherwise equal, as [`merge_sections`] keeps it from either copy.
 fn section_header(file: &SectionFile) -> Vec<u8> {
-    write_section(&SectionFile {
-        pages: Vec::new(),
-        ..file.clone_header()
-    })
+    let header = file.clone_header();
+    let mut bytes = write_section(&SectionFile {
+        encryption: None,
+        ..header.clone_header()
+    });
+    bytes.extend(write_section(&header));
+    bytes
 }
 
-/// Merges two copies of `section.json`: the union of entries by ID, each from the copy changed later.
+/// Merges two copies of `section.json`: the union of entries by ID, each from the copy changed later. The
+/// `encryption` header stays when only one copy has it: protecting doesn't set `changed`, and losing the header
+/// loses the key to the sealed pages. Sync takes it away again when the sealed files are gone.
 pub fn merge_sections(ours: &SectionFile, theirs: &SectionFile) -> SectionFile {
     let header = later(ours, theirs, |f| f.changed, section_header);
     let pages = union(&ours.pages, &theirs.pages, |e| e.id, pick_entry);
     let pages: Vec<PageEntry> = pages.into_iter().cloned().collect();
     let pages = entries::sorted_pages(&pages).into_iter().cloned().collect();
+    let encryption = header.encryption.as_ref().or(ours.encryption.as_ref());
     SectionFile {
+        encryption: encryption.or(theirs.encryption.as_ref()).cloned(),
         pages,
         ..header.clone_header()
     }

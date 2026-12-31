@@ -69,6 +69,22 @@
     inline-size: 100%;
   }
 
+  .fold > summary {
+    min-block-size: var(--target-size);
+    line-height: var(--target-size);
+    cursor: pointer;
+  }
+
+  .fold > summary:focus-visible {
+    outline: var(--size-focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: var(--size-focus-ring-offset);
+  }
+
+  .folded {
+    display: grid;
+    gap: var(--space-3);
+  }
+
   .saved,
   .naming {
     display: flex;
@@ -131,6 +147,13 @@
     max-block-size: max(12rem, min(50vh, calc(100vh - 34rem)));
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  /* A short window has the filters folded (SearchPanel), and the list and preview take only the room left, so
+     the panel itself does not scroll. */
+  .short .results,
+  .short .preview {
+    max-block-size: max(8rem, calc(100vh - 28rem));
   }
 
   .option {

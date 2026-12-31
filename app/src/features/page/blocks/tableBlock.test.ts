@@ -3,11 +3,15 @@
 // Cell typing reaches the core as a patch of the rows, and Tab and Enter behave as in a table.
 // Every table command keeps each row's cells in the first row's column order. New rows and columns get fresh IDs,
 // and a moved row keeps its own.
+// checks-disable-file modifiability: one describe block per feature
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
+import { Plugin } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { executeCommand } from '../../../commands/registry';
 import type { TableData } from '../../../editor/schema/specs';
+import { readBrowserSelection } from '../../../editor/keySelection';
 import { newTableData } from '../../../editor/table/mapping';
 import type { BlockJson, Edit } from '../../../services/pages/types';
 import type { PageCommandId } from '../keys';
@@ -18,6 +22,7 @@ import { currentTable } from '../tables/current';
 import { tableExtras } from '../tables/extras';
 import type { TableExtraHost } from '../tables/extras';
 import { whenViewReady } from '../tables/lazyView';
+import { tableHandleOf } from './tableBlock';
 import '../register';
 
 // React schedules its last renders on the next turn of the event loop. Let them run while jsdom is still there, so
@@ -32,6 +37,7 @@ Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 const TABLE = '01k6f0000000000000000t0002';
+const SECOND = '01k6f0000000000000000t0003';
 
 function tableData(): TableData {
   const data = newTableData(3, 3, true);
@@ -49,6 +55,7 @@ function tableData(): TableData {
 async function tablePage(
   data: TableData = tableData(),
   flags: Record<string, boolean> = {},
+  second?: TableData,
 ): Promise<{ page: PageHarness; editor: Editor }> {
   const fixture = textPageFixture('Before the table');
   const at = fixture.page.blocks[0].created;
@@ -61,8 +68,16 @@ async function tablePage(
     data: data as unknown as Record<string, unknown>,
   };
   fixture.page.blocks.push(block);
+  if (second)
+    fixture.page.blocks.push({
+      ...block,
+      id: SECOND,
+      order: 'a2',
+      data: second as unknown as Record<string, unknown>,
+    });
   const page = await renderPage({ fixture, flags: { 'page.tables': true, ...flags } });
   await whenViewReady(page.wrapper(TABLE));
+  if (second) await whenViewReady(page.wrapper(SECOND));
   const editor = page.mounted.pool.mount(TABLE, { kind: 'start' }, 'target');
   if (!editor) throw new Error('The table has no editor.');
   editor.commands.focus('start');
@@ -226,7 +241,68 @@ describe('table commands', () => {
   });
 });
 
+describe('a table that reads another', () => {
+  it('keeps what was just typed in it when a row is added to the other', async () => {
+    const reader = tableData();
+    reader.rows[1].cells[reader.columns[0].id] = { markdown: '=Table1!A1' };
+    const { page, editor } = await tablePage(tableData(), {}, reader);
+    page.mounted.pool.mount(SECOND, { kind: 'end' }, 'target')!.commands.insertContent('!');
+    expect(await tableHandleOf(editor)!.run({ op: 'rowBelow' })).toBe(true);
+    await page.mounted.sync.flushAll('timer');
+    const stored = page.service.held(page.page.id)!.blocks.find((block) => block.id === SECOND)!;
+    const rows = (stored.data as unknown as TableData).rows;
+    expect(rows[1].cells[reader.columns[0].id].markdown).toBe(String.raw`\=Table1!A2`);
+    expect(rows[2].cells[reader.columns[2].id].markdown).toBe('b!');
+  });
+});
+
 describe('table extras', () => {
+  it("keeps one edit's formats beside another extra's formula results", async () => {
+    let writer: TableExtraHost | undefined;
+    const stop = tableExtras.register({
+      id: 'test.values',
+      attach: (host) => {
+        writer = host;
+        const withEdit = () => ({ sheet: { values: { r: { c: 1 } } } });
+        return { update: () => {}, destroy: () => {}, withEdit };
+      },
+    });
+    try {
+      const { page } = await tablePage();
+      await vi.waitFor(() => expect(writer).toBeDefined());
+      await writer!.patch({ sheet: { styles: { s1: { fmt: 'first' } } } });
+      expect(page.sent().at(-1)!.edits[0]).toMatchObject({
+        data: { sheet: { styles: { s1: { fmt: 'first' } }, values: { r: { c: 1 } } } },
+      });
+    } finally {
+      stop();
+    }
+  });
+
+  it('reports an extra that fails, but not one that loads after its table is gone', async () => {
+    const fail: ((error: Error) => void)[] = [];
+    const attach = () => new Promise<never>((_, reject) => fail.push(reject));
+    const stop = [
+      tableExtras.register({ id: 'test.early', attach }),
+      tableExtras.register({ id: 'test.late', attach }),
+    ];
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failures = () => logged.mock.calls.filter(([text]) => text === 'table extra failed').map(([, id]) => id);
+    try {
+      const { page } = await tablePage();
+      await vi.waitFor(() => expect(fail).toHaveLength(2));
+      fail[0](new Error('early'));
+      await vi.waitFor(() => expect(failures()).toEqual(['test.early']));
+      await page.destroy();
+      fail[1](new Error('late'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(failures()).toEqual(['test.early']);
+    } finally {
+      logged.mockRestore();
+      stop.forEach((undo) => undo());
+    }
+  });
+
   it('tells every extra about the data an extra wrote, so a second extra plans from it', async () => {
     let writer: TableExtraHost | undefined;
     const seen: unknown[] = [];
@@ -286,6 +362,64 @@ describe('table extras', () => {
     } finally {
       stop.forEach((undo) => undo());
     }
+  });
+});
+
+describe('a click the editor has not read yet', () => {
+  afterEach(() => vi.useRealTimers());
+
+  // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
+  const click = (editor: Editor, row: number, column: number) => {
+    const cell = editor.view.dom.querySelectorAll('tr')[row].querySelectorAll('td, th')[column];
+    document.getSelection()!.collapse(cell.querySelector('p') ?? cell, 0);
+  };
+  const caret = ({ state }: Editor) => [state.selection.$from.index(1), state.selection.$from.index(2)];
+
+  it('is kept when formula results arrive', { timeout: 30_000 }, async () => {
+    // The code that calculates can take longer to load than waitFor waits.
+    await import('../../tables');
+    const { editor } = await tablePage();
+    const results = () =>
+      [...editor.view.dom.querySelectorAll<HTMLElement>('[data-shown]')].map((c) => c.dataset.shown);
+    const enter = (row: number, column: number, text: string) => {
+      click(editor, row, column);
+      readBrowserSelection(editor.view);
+      const { $from } = editor.state.selection;
+      editor.view.dispatch(editor.state.tr.insertText(text, $from.start(), $from.end()));
+    };
+    enter(1, 1, '=1+1');
+    // Not the first cell: just after focus, ProseMirror takes a move there without a press for the browser's reset.
+    click(editor, 2, 0);
+    readBrowserSelection(editor.view);
+    await vi.waitFor(() => expect(results()).toEqual(['2']));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    enter(1, 2, '=2+2');
+    click(editor, 2, 2);
+    vi.advanceTimersByTime(200);
+    expect(caret(editor)).toEqual([2, 2]);
+    expect(results()).toEqual(['2', '4']);
+  });
+
+  it('is kept when a tool of the table adds its plugin', async () => {
+    const { editor } = await tablePage();
+    const mark = ({ doc }: Editor['state']) =>
+      DecorationSet.create(doc, [Decoration.node(0, doc.content.size, { class: 'added' })]);
+    click(editor, 2, 2);
+    editor.registerPlugin(new Plugin({ props: { decorations: mark } }));
+    expect(editor.view.dom.querySelector('.added')).not.toBeNull();
+    expect(caret(editor)).toEqual([2, 2]);
+  });
+
+  it('is kept when new data arrives', async () => {
+    const { page, editor } = await tablePage();
+    const block = page.service.held(page.page.id)!.blocks.find((one) => one.id === TABLE)!;
+    const next = structuredClone(block.data) as unknown as TableData;
+    next.rows[1].cells[next.columns[0].id] = { markdown: 'New' };
+    click(editor, 2, 2);
+    page.mounted.layer.view(TABLE)!.update({ ...block, data: next as unknown as Record<string, unknown> });
+    expect(editor.view.dom.textContent).toContain('New');
+    expect(caret(editor)).toEqual([2, 2]);
   });
 });
 

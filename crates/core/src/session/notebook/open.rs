@@ -467,8 +467,12 @@ impl NotebookShared {
         }
         self.closed.store(true, Ordering::SeqCst);
         let _ = self.tree().store.cache.save(self.ctx.fs.as_ref());
-        // A closing notebook locks its protected sections: their keys and journals leave memory (ADR 0042).
+        // A closing notebook locks its protected sections: their keys leave memory, and their journals are sealed (ADR 0042).
         if let Some(sealed) = self.ctx.fs.sealed() {
+            // The journal thread finishes with the closed pages' journals first, so that all of each is kept.
+            if sealed.unlocked().iter().any(|d| d.starts_with(&self.root)) {
+                let _ = self.ctx.backend.flush_journals(std::time::Duration::from_secs(2));
+            }
             sealed.lock_under(&self.root);
         }
         self.ctx.closed_pages().forget_notebook(&self.key());

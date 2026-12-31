@@ -12,7 +12,7 @@
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--space-2);
     border-block-end: 1px solid var(--color-border-subtle);
   }
 
@@ -81,6 +81,16 @@
     padding-block: var(--space-2);
     font-family: var(--font-mono);
     resize: vertical;
+  }
+
+  /* Grows with its text so short data needs no scroll bar of its own. */
+  @supports (field-sizing: content) {
+    .area {
+      field-sizing: content;
+      inline-size: 100%;
+      min-block-size: max(var(--target-size), calc(var(--rows) * 1lh + 2 * var(--space-2) + 2px));
+      max-block-size: 20rem;
+    }
   }
 
   .actions {
@@ -201,6 +211,6 @@
   .insert {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
 }

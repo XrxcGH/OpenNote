@@ -330,7 +330,9 @@ class Sync implements TextSyncHandle {
     if (tr.getMeta(META_AUTO_CHANGE)) this.automatic(tr, previous);
     else if (tr.getMeta('uiEvent') || tr.getMeta(META_COMMAND) || this.source.structural(tr.before, tr.doc)) {
       void this.cut(tr.before, previous);
-      void this.enqueue(tr.doc, { before: this.ui(previous), after: this.ui(this.lastSelection) }, null);
+      // The editor's document, not `tr.doc`: it also has what plugins appended, such as suggestion marks.
+      const { doc } = this.editor.state;
+      void this.enqueue(doc, { before: this.ui(previous), after: this.ui(this.lastSelection) }, null);
     } else this.typed(tr, previous);
   };
 
@@ -361,7 +363,7 @@ class Sync implements TextSyncHandle {
     this.pending = null;
     this.clearTimers();
     void this.enqueue(typedDoc, { before, after: typedSelection }, typingTarget);
-    void this.enqueue(tr.doc, { before: typedSelection, after: this.ui(this.lastSelection) }, null);
+    void this.enqueue(this.editor.state.doc, { before: typedSelection, after: this.ui(this.lastSelection) }, null);
   }
 
   private readonly onBlur = () => {

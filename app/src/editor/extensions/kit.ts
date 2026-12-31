@@ -4,10 +4,12 @@
 import { Editor } from '@tiptap/core';
 import type { AnyExtension, Extensions } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { EditorState } from '@tiptap/pm/state';
 import type { FlagId } from '../../app/flags';
 import { createRegistry } from '../../registries/registry';
 import type { Registry } from '../../registries/registry';
 import type { BlockId, EditorHost } from '../host';
+import { readBrowserSelection } from '../keySelection';
 import * as marks from '../schema/marks';
 import * as nodes from '../schema/nodes';
 import { IdRow, MergeTable, OneParagraphCell, OneParagraphHeader, TableDoc } from '../schema/schema';
@@ -167,11 +169,22 @@ export function buildKit(options: KitOptions): AnyExtension[] {
 }
 
 /**
+ * A block's editor. A new plugin draws the block again, and that writes the editor's selection into the page. So it
+ * reads the browser's selection first, or a click it has not read yet would be lost.
+ */
+class BlockEditor extends Editor {
+  override registerPlugin(...args: Parameters<Editor['registerPlugin']>): EditorState {
+    if (!this.isDestroyed) readBrowserSelection(this.view);
+    return super.registerPlugin(...args);
+  }
+}
+
+/**
  * Mounts an editor in place of `root`'s static content, so the text doesn't move. The root keeps its element, so
  * the block's wrapper, its accessible name, and the caret's place on the page stay the same.
  */
 export function createBlockEditor(root: HTMLElement, doc: PMNode, options: KitOptions): Editor {
-  return new Editor({
+  return new BlockEditor({
     // The mount form: `root` itself becomes the editable, and its static children are replaced in the same task.
     element: { mount: root },
     extensions: buildKit(options),

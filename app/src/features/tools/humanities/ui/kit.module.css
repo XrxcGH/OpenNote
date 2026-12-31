@@ -22,7 +22,7 @@
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--space-2);
     border-block-end: 1px solid var(--color-border-subtle);
   }
 
@@ -84,6 +84,15 @@
     background: var(--color-surface-raised);
     border: 1px solid var(--color-border-control);
     border-radius: var(--radius-sm);
+  }
+
+  /* Grows with its text so short data needs no scroll bar of its own. */
+  @supports (field-sizing: content) {
+    .field textarea {
+      field-sizing: content;
+      min-block-size: max(var(--target-size), calc(var(--rows) * 1lh + 2 * var(--space-1) + 2px));
+      max-block-size: 20rem;
+    }
   }
 
   .field textarea {
@@ -220,7 +229,7 @@
   .keys {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1);
+    gap: var(--space-2);
   }
 
   .key {

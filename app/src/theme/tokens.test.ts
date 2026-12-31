@@ -1,6 +1,6 @@
 // @vitest-environment node
 // checks-disable-file brand-consistency: the tests read the token values and compare them with expected colors
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tokens } from './tokens';
@@ -173,5 +173,28 @@ describe('notebook pens on the page', () => {
     for (const pen of pens) {
       expect(tokens.contrast).toContainEqual({ fg: `ink.pens.${pen}`, bg: 'surface.page', min: 3 });
     }
+  });
+});
+
+describe('custom properties', () => {
+  it('defines every one that a style sheet reads without a fallback', () => {
+    const src = join(import.meta.dirname, '..');
+    const defined = new Set<string>();
+    const used = new Map<string, string>();
+    for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
+      const css = file.endsWith('.css');
+      if (!css && (!/\.tsx?$/.test(file) || file.includes('.test.'))) continue;
+      let text = readFileSync(join(src, file), 'utf8');
+      if (css) {
+        text = text.replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const [, name] of text.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) used.set(name, file);
+      }
+      // A declaration in CSS; in code also a quoted name, as style objects and setProperty write it. The lookbehind
+      // keeps a long run of dashes from being scanned from each of its characters.
+      const sets = css ? /(?<![\w-])(--[\w-]+)\s*:|@property\s+(--[\w-]+)/g : /(?<![\w-])(--[\w-]+)(?:\s*:|['"`])/g;
+      for (const match of text.matchAll(sets)) defined.add(match[1] ?? match[2]);
+    }
+    expect(used.size).toBeGreaterThan(100);
+    expect([...used].filter(([name]) => !defined.has(name))).toEqual([]);
   });
 });

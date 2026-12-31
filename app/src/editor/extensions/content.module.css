@@ -27,6 +27,11 @@
     cursor: pointer;
   }
 
+  /* The static render's box can't toggle: a click passes through it and mounts the editor, as on the text. */
+  .taskBox input[aria-disabled='true'] {
+    pointer-events: none;
+  }
+
   /* A finger needs 44 px: the marker's invisible hit area grows around the box, and a tap on it toggles the box. */
   :global(:root[data-density='touch']) .taskBox::before {
     content: '';

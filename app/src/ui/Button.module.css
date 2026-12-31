@@ -150,6 +150,20 @@
       color: HighlightText;
     }
 
+    /* A filled button's label otherwise disappears into its fill under a contrast theme. */
+    .primary:not(:disabled, [aria-disabled='true']),
+    .danger[data-fill]:not(:disabled, [aria-disabled='true']) {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .primary:focus-visible,
+    .danger[data-fill]:focus-visible {
+      outline-color: CanvasText;
+    }
+
     .button:disabled,
     .button[aria-disabled='true'],
     .iconButton:disabled,

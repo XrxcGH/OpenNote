@@ -49,6 +49,14 @@
     resize: vertical;
   }
 
+  /* Grows with its text so short data needs no scroll bar of its own. */
+  @supports (field-sizing: content) {
+    .text {
+      field-sizing: content;
+      max-block-size: 20rem;
+    }
+  }
+
   .text:focus-visible,
   .cell:focus-visible {
     outline: var(--size-focus-ring-width) solid var(--color-focus-ring);

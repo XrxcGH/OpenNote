@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { HOSTED_LIMITS, limitOf } from '../hostedLimits.ts';
 import { GATES, MODEL_GATES } from './budgets.ts';
 import { hearing, injectedMs, isAdvisory, judge, judgeModel, percentile, skipped, withInjection } from './judge.ts';
 import { crashed, measureNode, readBrowser } from './run.ts';
@@ -245,7 +246,45 @@ test('the nightly job runs every step that matters even after a failure, and kee
   assert.match(model, /shell: bash/);
   assert.match(model, /set -o pipefail/);
   assert.match(step('Fail when a browser gate failed'), /if: always\(\) && steps\.browser\.outcome == 'failure'/);
-  assert.match(step('Browser gates'), /OPENNOTE_PERF_ADVISORY: typing-1000/);
+  for (const name of ['Browser gates', 'Node gates and the budget table']) {
+    assert.match(step(name), /OPENNOTE_PERF_ADVISORY: typing-1000/);
+    assert.match(step(name), /OPENNOTE_PERF_LIMITS: github-hosted/);
+  }
+  assert.doesNotMatch(step('Check that every gate can fail'), /OPENNOTE_PERF_LIMITS/);
+});
+
+test('the limits for GitHub machines apply only when asked, only to the listed conditions, and stay close', () => {
+  const hosted = { OPENNOTE_PERF_LIMITS: 'github-hosted' };
+  const typing = read('tests/perf/typing/conditions.ts');
+  for (const [id, row] of Object.entries(HOSTED_LIMITS)) {
+    const gate = GATES.find((candidate) => candidate.id === id);
+    if (gate) assert.equal(row.original, gate.budget, id);
+    else assert.ok(typing.includes(`id: '${id}'`), `${id} is not a typing condition`);
+    assert.equal(limitOf(id, row.original, {}), row.original, id);
+    assert.equal(limitOf(id, row.original, hosted), row.limit, id);
+    assert.ok(row.worst > row.original, `${id} did not miss`);
+    assert.ok(row.why, `${id} has no reason`);
+    assert.ok(row.limit >= row.worst && row.limit <= row.worst * 1.1, `${id}: ${row.limit} for ${row.worst}`);
+  }
+  for (const gate of GATES) {
+    const limit = HOSTED_LIMITS[gate.id]?.limit ?? gate.budget;
+    assert.equal(judge(gate, limit, undefined, hosted).status, 'pass', gate.id);
+    assert.equal(judge(gate, limit + 0.01, undefined, hosted).status, 'fail', gate.id);
+    assert.equal(judge(gate, gate.budget + 0.01, undefined, {}).status, 'fail', gate.id);
+  }
+  assert.equal(limitOf('short', 16, hosted), 16);
+  const open = GATES.find((gate) => gate.id === 'studio-open')!;
+  assert.match(judge(open, 407, undefined, hosted).reason ?? '', /over the 400 ms budget/);
+  const slow = [
+    judge(
+      GATES.find((gate) => gate.id === 'typing-1000')!,
+      18,
+      undefined,
+      hosted,
+    ),
+  ];
+  assert.equal(allPass(slow, {}), false);
+  assert.equal(allPass(slow, { OPENNOTE_PERF_ADVISORY: 'typing-1000' }), true);
 });
 
 test('the advisory typing gate is a recorded temporary waiver with a tracking item, never silent', () => {

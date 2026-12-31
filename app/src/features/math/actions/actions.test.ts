@@ -51,6 +51,43 @@ describe('simplify', () => {
   });
 });
 
+describe('wrong answers found by audit', () => {
+  it('keeps the multiplied exponent, and the absolute value an even power leaves', () => {
+    expect(simplifyLatex('(e^x)^2')).toEqual({ ok: true, latex: 'e^{2x}' });
+    expect(simplifyLatex('(x^2)^3')).toEqual({ ok: true, latex: 'x^{6}' });
+    expect(simplifyLatex(String.raw`(x^2)^{\frac{1}{2}}`)).toEqual({ ok: true, latex: String.raw`\left|x\right|` });
+  });
+
+  it('takes a minus sign out of odd roots only', () => {
+    expect(simplifyLatex(String.raw`\sqrt{-4}`)).toEqual({ ok: false, reason: 'unchanged' });
+    expect(simplifyLatex(String.raw`(-8)^{\frac{2}{3}}`)).toEqual({ ok: true, latex: '4' });
+    expect(simplifyLatex(String.raw`(-8)^{\frac{1}{3}}`)).toEqual({ ok: true, latex: '-2' });
+  });
+
+  it('keeps a letter apart from the function name after it', () => {
+    expect(latexToText(String.raw`a\sin(x)`)).toBe('a sin(x)');
+    expect(latexToText(String.raw`2\ln x + \arcsin x + a\sinh x + \sin\pi`)).toBe(
+      '2 ln x + asin x + a sinh x + sin pi',
+    );
+    const result = simplifyLatex(String.raw`a\sin(x)+a\sin(x)`);
+    expect(result.ok && result.latex).toContain(String.raw`\sin`);
+    expect(result.ok && result.latex).not.toContain('arcsin');
+  });
+
+  it('says an identity is one, and writes only the solutions nearest zero', () => {
+    expect(solveLatex('2(x+1)=2x+2')).toEqual({ ok: false, reason: 'identity' });
+    expect(liveAnswer('2(x+1)=2x+2')).toBeNull();
+    expect(solveLatex('2(x+1)=2x+4')).toEqual({ ok: false, reason: 'none' });
+    // Sides that cancel to nearly zero are one; sides that are only small are not.
+    expect(solveLatex(String.raw`\sin(x)^2+\cos(x)^2-1=0`)).toEqual({ ok: false, reason: 'identity' });
+    const small = solveLatex(String.raw`1.6\cdot 10^{-19}x=3.2\cdot 10^{-19}`);
+    expect(small.ok && small.latex.endsWith('x = 2')).toBe(true);
+    const periodic = solveLatex(String.raw`\sin(x)=0`);
+    expect(periodic.ok && periodic.latex.match(/x = /g)).toHaveLength(10);
+    expect(periodic.ok && periodic.latex.endsWith(String.raw`\ldots`)).toBe(true);
+  });
+});
+
 describe('solve', () => {
   const answer = (latex: string) => {
     const result = solveLatex(latex);

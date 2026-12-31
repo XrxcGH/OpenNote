@@ -146,7 +146,7 @@ export const storage = {
     protectTitle: 'Protect “{title}” with a password?',
     protectBody:
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
-      'The section is encrypted on this PC and in your notes folder. Its pages open only after you unlock it, and they stay out of search, recent pages, and backups in plain text. If you forget the password, nobody can open the section, not even OpenNote.',
+      'The section is encrypted on this PC and in your notes folder. Its pages open only after you unlock it, and they stay out of search, recent pages, and backups in plain text. If you forget the password, nobody can open the section, not even OpenNote. Protecting also deletes, for good, the readable copies of its pages (page.md and ink.svg), their page history with every named and kept version, and their recovery files on this PC. If you use this notebook on other devices too, update OpenNote on all of them first.',
     password: 'Password',
     confirm: 'Type the password again',
     tooShort: 'Use at least 8 characters.',
@@ -156,6 +156,12 @@ export const storage = {
     protecting: 'Protecting the section…',
     protected: '“{title}” is protected.',
     protectFailed: "Couldn't protect “{title}”. It hasn't changed.",
+    protectWaiting:
+      // checks-disable-next-line length: one message kept whole
+      "Couldn't protect “{title}”. Changes to one of its pages still wait to be recovered. Restart OpenNote, then try again.",
+    leftReadable:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      '“{title}” still has {count, plural, one {# readable file or folder} other {# readable files or folders}}, perhaps because another program has one open. Close that program, then lock the section and unlock it again.',
     unlockTitle: 'Unlock “{title}”',
     unlockBody: 'Type the password of this section.',
     unlockAction: 'Unlock',
@@ -167,6 +173,19 @@ export const storage = {
     helloFailed: "Windows Hello didn't unlock the section. Type the password instead.",
     locked: '“{title}” is locked.',
     lockedAll: 'Protected sections are locked.',
+    lockFailed: "Couldn't lock “{title}”. It stays unlocked, so that no change is lost.",
+    lockAllFailed: 'Something went wrong while locking. Unlock the sections and check your latest edits.',
+    lockProblem:
+      // checks-disable-next-line length: one message kept whole
+      "OpenNote had a problem saving “{notebook}” when protected sections locked, so check your latest edits there. Changes that weren't saved come back when you unlock their section, only if OpenNote stayed open.",
+    copiesTitle: 'Readable copies of “{title}” are in Trash',
+    copiesBody:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      '{count, plural, one {# item in Trash holds} other {# items in Trash hold}} pages of this section in plain text. Trash keeps them for up to 30 days. A deleted section group goes with everything in it. Deleting for good is permanent.',
+    copiesDelete: 'Delete them for good',
+    copiesKeep: 'Keep them',
+    copiesDeleted: 'The copies in Trash are deleted.',
+    copiesUnchecked: "Couldn't check Trash for copies of “{title}”. Readable copies may stay there for up to 30 days.",
     lockedWindows: 'Protected sections locked when Windows locked.',
     lockedSlept: 'Protected sections locked while the PC slept.',
     lockedIdle: '“{title}” locked after a while without use.',
@@ -174,14 +193,19 @@ export const storage = {
     lockedPaneHelp: 'Unlock it to see its pages.',
     twoVersions: 'This protected section was changed on two devices.',
     twoVersionsHelp:
-      'Sync kept both versions. Switch to the other one to look at it. The one you see now is kept, so you can switch back.',
+      // checks-disable-next-line length: one notice kept whole
+      'Sync kept both versions and deleted nothing. The other one is beside this one in the section’s folder. Switch to look at it, and you can switch back. If your password isn’t accepted, try the one set on the other device.',
     switchVersion: 'Switch to the other version',
     removeVersion: 'Remove the other version',
     removeVersionTitle: 'Remove the other version of “{title}”?',
-    removeVersionBody: "The version you aren't using is deleted here and on the devices this one syncs with.",
+    removeVersionBody:
+      "The version you aren't using is deleted here and on the devices this one syncs with. It can hold pages that this one doesn't have.",
     versionSwitched: '“{title}” now has the other version. Unlock it to see its pages.',
     versionRemoved: 'The other version of “{title}” was removed.',
     versionFailed: "Couldn't change the versions of “{title}”.",
+    versionOtherKey:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      'The other version of “{title}” has a key of its own, so OpenNote can’t switch to it yet. A later version can. Nothing was deleted: it stays in the section’s folder, in {name}.',
     unprotectTitle: 'Remove protection from “{title}”?',
     unprotectBody:
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal

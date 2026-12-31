@@ -1,8 +1,8 @@
 // The person's region as the table engine reads it (Phase 7): the decimal mark, digit groups, the separator between
 // function arguments, the order of day, month, and year, and the usual currency. It comes from the browser's
 // locale, which Windows sets from the regional format, never from the interface language.
-import type { DateOrder, Locale } from '../engine';
-import { EN_US } from '../engine';
+import type { DateOrder, Locale } from '../engine/locale';
+import { EN_US } from '../engine/locale';
 
 const CURRENCIES: Record<string, string> = {
   US: 'USD',

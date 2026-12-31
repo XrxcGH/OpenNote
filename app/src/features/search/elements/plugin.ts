@@ -16,7 +16,7 @@ import { LISTS_META } from '../../../editor/extensions/listItem';
 import { newId } from '../../../editor/ids';
 import { META_ELEMENT_DATA, META_HIGHLIGHT, META_REMOTE } from '../../../editor/meta';
 import { t } from '../../../strings/t';
-import { shownMounted } from '../../page';
+import { queueInternals, shownMounted } from '../../page';
 import { copyLinkText } from '../deeplink/copy';
 import { formatLink } from '../deeplink/url';
 import { KNOWN_TAGS, TODO, isKnownTag, normalizeTag, tagIcon, tagName } from '../lineTags/defs';
@@ -53,8 +53,11 @@ const known = new Map<string, { base: unknown; data: LineData }>();
 
 const layers = new WeakMap<EditorView, ElementLayer>();
 
-function pageOf(): { id: string; send: (patch: Record<string, unknown>, block: string) => Promise<unknown> } | null {
-  const mounted = shownMounted.get();
+type Mounted = ReturnType<typeof shownMounted.get>;
+
+function pageOf(
+  mounted: Mounted,
+): { id: string; send: (patch: Record<string, unknown>, block: string) => Promise<unknown> } | null {
   if (!mounted) return null;
   return {
     id: mounted.page.id,
@@ -180,6 +183,11 @@ class ElementLayer {
   private suspended = false;
   private dead = false;
   private stopFrames: () => void = () => undefined;
+  /** The page this editor is on. At a page switch, the shown page is no longer it when the last change is written. */
+  private mounted: Mounted = null;
+  private untrack: () => void = () => undefined;
+  /** The write the last flush put in the sync chain. */
+  private queued: Promise<void> = Promise.resolve();
   private lastDoc: unknown;
   /** A command changed element data: the next update writes it at once. */
   private urgent = false;
@@ -199,7 +207,7 @@ class ElementLayer {
   }
 
   private get cacheKey(): string | null {
-    const page = pageOf()?.id;
+    const page = (this.mounted ?? shownMounted.get())?.page.id;
     return page && this.block ? `${page}/${this.block}` : null;
   }
 
@@ -207,6 +215,19 @@ class ElementLayer {
     const block = this.block;
     const mounted = shownMounted.get();
     if (this.dead || !block || !mounted) return;
+    this.mounted = mounted;
+    // A write still waiting out its delay goes before a page switch, exit, or undo finishes.
+    this.untrack = queueInternals(mounted.sync).track({
+      block,
+      pending: () => this.timer !== null,
+      flush: () => {
+        if (this.timer === null) return Promise.resolve();
+        this.saveNow(true);
+        return this.queued;
+      },
+      composing: () => false,
+      compositionDone: () => Promise.resolve(),
+    });
     const base = mounted.layer.block(block)?.data;
     const cached = this.cacheKey ? known.get(this.cacheKey) : undefined;
     this.sent = cached && cached.base === base ? cached.data : lineDataOf(base);
@@ -282,15 +303,23 @@ class ElementLayer {
     this.timer = setTimeout(() => this.saveNow(), SAVE_DELAY_MS);
   }
 
-  saveNow(): void {
+  /** `flushing`: the sync queue is flushing, so the patch goes straight into its chain instead of flushing again. */
+  saveNow(flushing = false): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const block = this.block;
-    const page = pageOf();
+    const mounted = this.mounted ?? shownMounted.get();
+    const page = pageOf(mounted);
     if (this.dead || this.view.isDestroyed || !block || !page || !this.tracked) return;
     const tr = this.view.state.tr;
     if (ensureIds(tr, newId)) {
-      this.view.dispatch(tr.setMeta(META_HIGHLIGHT, true).setMeta('addToHistory', false));
+      // The new IDs are part of this write, so they must not start another delay.
+      this.suspended = true;
+      try {
+        this.view.dispatch(tr.setMeta(META_HIGHLIGHT, true).setMeta('addToHistory', false));
+      } finally {
+        this.suspended = false;
+      }
     }
     const next = readLineData(this.view.state.doc);
     const lists = this.pendingLists;
@@ -300,17 +329,25 @@ class ElementLayer {
     const patch: Record<string, unknown> = { ...found, ...(hasLists ? { lists } : {}) };
     this.pendingLists = {};
     this.sent = next;
-    const base = shownMounted.get()?.layer.block(block)?.data;
+    const base = mounted?.layer.block(block)?.data;
     if (this.cacheKey) known.set(this.cacheKey, { base, data: next });
-    void page.send(patch, block).catch(() => {
-      // The page keeps the last data it took, so the next change sends the whole difference again.
-      this.sent = emptyLineData();
-      this.pendingLists = { ...lists, ...this.pendingLists };
-    });
+    const sending: Promise<unknown> =
+      flushing && mounted
+        ? queueInternals(mounted.sync).enqueue(() => ({ edits: [{ edit: 'patchBlock', block, data: patch }] }), block)
+        : page.send(patch, block);
+    this.queued = sending.then(
+      () => undefined,
+      () => {
+        // The page keeps the last data it took, so the next change sends the whole difference again.
+        this.sent = emptyLineData();
+        this.pendingLists = { ...lists, ...this.pendingLists };
+      },
+    );
   }
 
   destroy(): void {
     this.saveNow();
+    this.untrack();
     this.dead = true;
     this.stopFrames();
   }

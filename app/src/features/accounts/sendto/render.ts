@@ -4,7 +4,9 @@ import { commandContext } from '../../../commands/registry';
 import type { NodeId } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
 import { collectRequest, pageCount, resolveTarget } from '../../interop';
+import { shownMounted } from '../../page';
 import { renderShownPage } from '../../pages';
+import type { ExportResult } from '../../../platform/interop';
 import type { AccountsHost } from '../host';
 import { bytesPart } from '../host';
 import { DOCX, OFFICE, officeOf } from './types';
@@ -33,9 +35,29 @@ async function stage(host: AccountsHost, name: string, bytes: Uint8Array, mime: 
   return { file: name, name, mime };
 }
 
+const NAMED = 3;
+
+/**
+ * The whole pages an export left out, as words, or undefined. The exporters list each one they could
+ * not read as `page "Title"` among the skipped (crates/interop/src/export/word.rs and its siblings). A skipped part of a
+ * page, such as audio, reads otherwise. `asked` is how many pages went in, or null when the result can't count them.
+ */
+export function leftOutPages(result: Pick<ExportResult, 'losses' | 'pages'>, asked: number | null): string | undefined {
+  const titles = result.losses
+    .filter((loss) => loss.outcome === 'skipped')
+    .flatMap((loss) => loss.examples)
+    .filter((what) => what.startsWith('page "'))
+    .map((what) => what.slice('page "'.length, -1).replace(/\\(["\\])/g, '$1'));
+  if (titles.length === 0) return undefined;
+  const names = titles.slice(0, NAMED).map((title) => `“${title || t('accounts.sendTo.untitled')}”`);
+  const more = asked === null ? 0 : asked - result.pages - names.length;
+  if (more > 0) names.push(t('accounts.sendTo.leftOut.more', { count: more }));
+  return new Intl.ListFormat('en-US').format(names);
+}
+
 /**
  * The file for what is sent. `node` is the page, section, or notebook; null for the lasso's selection. Answers null when
- * there is nothing to send (an empty section).
+ * there is nothing to send (an empty section), and 'notShown' for a page's PDF when that page isn't the one on screen.
  */
 export async function prepare(
   host: AccountsHost,
@@ -43,7 +65,7 @@ export async function prepare(
   format: SendFormat,
   node: NodeId | null,
   title: string,
-): Promise<LocalFile | null> {
+): Promise<LocalFile | 'notShown' | null> {
   const context = commandContext('palette');
   const office = officeOf(format);
   if (scope === 'selection') {
@@ -58,14 +80,19 @@ export async function prepare(
     return stage(host, fileNameOf(title, 'docx'), word, DOCX);
   }
   if (scope === 'page' && format === 'pdf') {
+    // The PDF is drawn from the screen, so this page must be there before and after drawing.
+    const mounted = shownMounted.get();
+    if (mounted?.page.id !== node) return 'notShown';
     const pdf = await renderShownPage(context, 'pdf');
+    if (shownMounted.get() !== mounted) return 'notShown';
     return pdf ? stage(host, pdf.name, pdf.bytes, pdf.mime) : null;
   }
   if (!node || !office) return null;
   const target = await resolveTarget(context.notes, node);
   if (!target) return null;
   const request = await collectRequest(context.notes, target, scope);
-  if (pageCount(request) === 0) return null;
+  const asked = pageCount(request);
+  if (asked === 0) return null;
   const folder = await host.tempDir();
   const outcome = await context.platform.interop.exportTo(`send-${Date.now()}`, {
     ...request,
@@ -74,5 +101,7 @@ export async function prepare(
   });
   if (outcome.status !== 'done') return null;
   const path = outcome.result.reveal;
-  return { file: path, name: fileNameOf(title, office.type), mime: OFFICE[office.type].mime };
+  // A table export counts only the pages with something to say, so its pages can't be subtracted.
+  const leftOut = leftOutPages(outcome.result, office.type === 'xlsx' ? null : asked);
+  return { file: path, name: fileNameOf(title, office.type), mime: OFFICE[office.type].mime, leftOut };
 }

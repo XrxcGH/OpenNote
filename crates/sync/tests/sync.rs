@@ -3,12 +3,17 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::sync::Arc;
 
 use common::*;
-use opennote_core::format::tree_json::read_section;
-use opennote_core::Limits;
+use opennote_core::format::tree_json::{read_section, write_section};
+use opennote_core::id::{PageId, SectionId};
+use opennote_core::store::fs::Fs;
+use opennote_core::store::sealed::{SealedFs, Secret};
+use opennote_core::store::std_fs::StdFs;
+use opennote_core::{Limits, Timestamp, Timings};
 use opennote_sync::{Backend, MemoryBackend, SyncError};
 
 fn pair() -> (MemoryBackend, Vec<Device>) {
@@ -522,6 +527,358 @@ fn a_protected_section_changed_on_two_devices_keeps_both_whole() {
         "{:?}",
         quiet.summary
     );
+}
+
+/// The protected section of the tests below, in a device's `Bio` notebook.
+fn section_folder(d: &Device) -> std::path::PathBuf {
+    d.root().join(section_path()).parent().expect("folder").to_path_buf()
+}
+
+/// The app's file system on a device, which seals protected sections.
+fn sealed_fs(d: &Device) -> SealedFs {
+    let inner = Arc::new(StdFs::new(&Timings::default()));
+    SealedFs::new(inner, d.dir.path().join("journal"))
+}
+
+fn passphrase() -> Secret<'static> {
+    Secret::Password(PASS)
+}
+
+/// Two devices that share a file these tests leave alone, as a real notebook has. Without one, protecting its only
+/// section changes every file, and sync takes the folder for another one.
+fn pair_with_a_file() -> Vec<Device> {
+    let (_, d) = pair();
+    d[0].write("Bio/notebook.json", b"{}");
+    d
+}
+
+/// Two devices with one section of one page, which the first has just protected and not yet synced.
+fn protected_on_the_first() -> (Vec<Device>, SealedFs) {
+    let d = pair_with_a_file();
+    d[0].write(&section_path(), &section(&[(1, "One", 1_000)], 1_000));
+    d[0].write(
+        &format!("{}/page.json", page_dir(1)),
+        &page(1, "One", 1, &[], 1_000, &[]),
+    );
+    settle(&d, 2);
+    let fs = sealed_fs(&d[0]);
+    let id = SectionId(id(1)).to_string();
+    fs.protect(&section_folder(&d[0]), &id, PASS).expect("protects");
+    (d, fs)
+}
+
+/// The public `section.json` of a device, which must be a protected one.
+fn assert_protected(d: &Device) {
+    let bytes = d.read(&section_path()).expect("section.json");
+    let file = read_section(&bytes, &Limits::default()).expect("reads");
+    assert!(file.encryption.is_some(), "{}: the key header is there", d.tag);
+    assert!(file.pages.is_empty(), "{}: no page is listed in the open", d.tag);
+}
+
+/// Locks and unlocks the section on a device, and returns its title and the pages it lists and can open.
+fn open_section(d: &Device) -> (String, BTreeSet<PageId>) {
+    let (fs, dir) = (sealed_fs(d), section_folder(d));
+    let id = SectionId(id(1)).to_string();
+    fs.unlock(&dir, &id, passphrase()).expect("unlocks");
+    let bytes = fs.read(&dir.join("section.json"), 1 << 20).expect("sealed section");
+    let file = read_section(&bytes, &Limits::default()).expect("reads");
+    for entry in &file.pages {
+        fs.read(&dir.join(entry.id.to_string()).join("page.json"), 1 << 20)
+            .expect("the page opens");
+    }
+    (file.title, file.pages.iter().map(|e| e.id).collect())
+}
+
+/// Syncs both devices until they agree, with `first` going first.
+fn settle_from(d: &[Device], first: usize) {
+    for i in [first, 1 - first, first, 1 - first, first] {
+        d[i].engine.sync().expect("syncs");
+    }
+    assert_eq!(d[0].files(), d[1].files(), "the devices agree");
+}
+
+fn renamed(bytes: &[u8]) -> Vec<u8> {
+    let mut file = read_section(bytes, &Limits::default()).expect("reads");
+    file.title = "Renamed".into();
+    file.changed = Timestamp::from_unix_ms(5_000);
+    write_section(&file)
+}
+
+#[test]
+fn protecting_on_one_device_and_renaming_on_another_keeps_the_key_and_every_page() {
+    for first in [0, 1] {
+        let (d, _) = protected_on_the_first();
+        let bytes = d[1].read(&section_path()).expect("section.json");
+        d[1].write(&section_path(), &renamed(&bytes));
+        settle_from(&d, first);
+        for device in &d {
+            assert_protected(device);
+        }
+        let (title, pages) = open_section(&d[1]);
+        assert_eq!(title, "Renamed");
+        assert_eq!(pages, BTreeSet::from([PageId(id(1))]));
+    }
+}
+
+#[test]
+fn pages_added_and_edited_while_another_device_protected_the_section_are_all_kept() {
+    let edited = page(1, "Edited", 3, &[1], 3_000, &[]);
+    for first in [0, 1] {
+        let (d, _) = protected_on_the_first();
+        let two_pages = section(&[(1, "One", 1_000), (2, "Two", 2_000)], 2_000);
+        d[1].write(&section_path(), &renamed(&two_pages));
+        d[1].write(
+            &format!("{}/page.json", page_dir(2)),
+            &page(2, "Two", 2, &[], 2_000, &[]),
+        );
+        d[1].write(&format!("{}/page.json", page_dir(1)), &edited);
+        settle_from(&d, first);
+        for device in &d {
+            assert_protected(device);
+        }
+        let (title, pages) = open_section(&d[0]);
+        assert_eq!(title, "Renamed");
+        assert_eq!(pages, BTreeSet::from([PageId(id(1)), PageId(id(2))]));
+        for n in [1, 2] {
+            let plain = d[0].read(&format!("{}/page.json", page_dir(n)));
+            assert_eq!(plain, None, "no plain copy of page {n} stays");
+        }
+        // The other device gets the sealed pages, and the edit is there as the page's other version.
+        settle_from(&d, 0);
+        let (_, pages) = open_section(&d[1]);
+        assert_eq!(pages, BTreeSet::from([PageId(id(1)), PageId(id(2))]));
+        let (fs, dir) = (sealed_fs(&d[1]), section_folder(&d[1]));
+        fs.unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
+            .expect("unlocks");
+        let conflicts = dir.join(PageId(id(1)).to_string()).join(".conflicts");
+        let kept = fs.read_dir(&conflicts).expect("the other version is kept");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs.read(&conflicts.join(&kept[0].name), 1 << 20).expect("reads"), edited);
+    }
+}
+
+/// The second device unlocks the section, changes it, and the first removes protection before seeing that.
+fn removal_against(change: impl Fn(&SealedFs, &std::path::Path), first: usize) -> Vec<Device> {
+    let (d, fs) = protected_on_the_first();
+    settle(&d, 3);
+    let theirs = sealed_fs(&d[1]);
+    let dir = section_folder(&d[1]);
+    theirs
+        .unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
+        .expect("unlocks");
+    change(&theirs, &dir);
+    fs.unprotect(&section_folder(&d[0])).expect("removes protection");
+    settle_from(&d, first);
+    d
+}
+
+#[test]
+fn removing_protection_while_another_device_renames_the_section_keeps_it_protected_and_whole() {
+    for first in [0, 1] {
+        let d = removal_against(
+            |fs, dir| {
+                let path = dir.join("section.json");
+                let bytes = fs.read(&path, 1 << 20).expect("reads");
+                fs.replace_durable(&path, &renamed(&bytes)).expect("renames");
+            },
+            first,
+        );
+        for device in &d {
+            assert_protected(device);
+            let (title, pages) = open_section(device);
+            assert_eq!(title, "Renamed");
+            assert_eq!(pages, BTreeSet::from([PageId(id(1))]));
+        }
+    }
+}
+
+#[test]
+fn removing_protection_while_another_device_edits_a_page_keeps_the_edit_openable() {
+    let edited = page(1, "Edited", 2, &[1], 2_000, &[]);
+    for first in [0, 1] {
+        let d = removal_against(
+            |fs, dir| {
+                let path = dir.join(PageId(id(1)).to_string()).join("page.json");
+                fs.replace_durable(&path, &edited).expect("edits");
+            },
+            first,
+        );
+        assert_protected(&d[0]);
+        let (_, pages) = open_section(&d[0]);
+        assert_eq!(pages, BTreeSet::from([PageId(id(1))]));
+        let fs = sealed_fs(&d[0]);
+        let dir = section_folder(&d[0]);
+        fs.unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
+            .expect("unlocks");
+        let path = dir.join(PageId(id(1)).to_string()).join("page.json");
+        assert_eq!(fs.read(&path, 1 << 20).expect("reads"), edited);
+        // Removing protection again now brings every file back.
+        fs.unprotect(&dir).expect("removes protection");
+        assert_eq!(d[0].read(&format!("{}/page.json", page_dir(1))), Some(edited.clone()));
+    }
+}
+
+const OTHER_PASS: &str = "staple battery horse correct";
+
+/// Writes `section.json` with its key header changed.
+fn write_header(d: &Device, bytes: &[u8], change: impl Fn(&mut serde_json::Value)) {
+    let mut file = read_section(bytes, &Limits::default()).expect("reads");
+    change(file.encryption.as_mut().expect("a key header"));
+    d.write(&section_path(), &write_section(&file));
+}
+
+/// Makes the key header one from a version before key IDs.
+fn remove_key_id(d: &Device) {
+    let bytes = d.read(&section_path()).expect("section.json");
+    write_header(d, &bytes, |header| {
+        header.as_object_mut().expect("an object").remove("key_id");
+    });
+}
+
+/// Both devices protect the section before they sync, the second with this password. `old` is one that runs a
+/// version from before key IDs.
+fn protected_on_both(password: &str, old: Option<usize>) -> Vec<Device> {
+    let (d, _) = protected_on_the_first();
+    d[1].write(
+        &format!("{}/page.json", page_dir(1)),
+        &page(1, "Edited", 2, &[1], 2_000, &[]),
+    );
+    sealed_fs(&d[1])
+        .protect(&section_folder(&d[1]), &SectionId(id(1)).to_string(), password)
+        .expect("protects");
+    if let Some(old) = old {
+        remove_key_id(&d[old]);
+    }
+    d
+}
+
+fn opens(d: &Device, password: &str) -> bool {
+    let id = SectionId(id(1)).to_string();
+    sealed_fs(d)
+        .prepare_unlock(&section_folder(d), &id, Secret::Password(password))
+        .is_ok()
+}
+
+/// Which device's password opens the section, on both devices.
+fn winner(d: &[Device]) -> usize {
+    let found: Vec<usize> = [PASS, OTHER_PASS]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, password)| d.iter().all(|device| opens(device, password)))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(found.len(), 1, "one password opens the section on both devices");
+    found[0]
+}
+
+/// Puts the kept version in the section's place with the header kept beside it, and opens it.
+fn assert_kept_version_opens(d: &Device, password: &str) {
+    let dir = section_folder(d);
+    let names = |at: &std::path::Path, start: &str| -> Vec<std::path::PathBuf> {
+        let entries = std::fs::read_dir(at).expect("lists");
+        let paths = entries.map(|e| e.expect("an entry").path());
+        paths
+            .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(start)))
+            .collect()
+    };
+    let kept = names(&dir, ".sealed-conflict-");
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let headers = names(&kept[0], "header-");
+    assert_eq!(headers.len(), 1, "{headers:?}");
+    let header: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&headers[0]).expect("reads")).expect("a header");
+    let bytes = d.read(&section_path()).expect("section.json");
+    write_header(d, &bytes, |current| *current = header.clone());
+    std::fs::rename(dir.join(".sealed"), dir.join("set-aside")).expect("moves");
+    std::fs::rename(&kept[0], dir.join(".sealed")).expect("moves");
+    assert!(opens(d, password), "the other version opens with its own password");
+}
+
+#[test]
+fn a_section_both_devices_protected_opens_with_one_password_and_keeps_the_other_version() {
+    for (first, old) in [(0, None), (1, None), (0, Some(0)), (1, Some(0))] {
+        let d = protected_on_both(OTHER_PASS, old);
+        settle_from(&d, first);
+        for device in &d {
+            assert_protected(device);
+        }
+        let won = winner(&d);
+        assert_kept_version_opens(&d[0], [OTHER_PASS, PASS][won]);
+    }
+}
+
+#[test]
+fn a_section_both_devices_protected_with_the_same_password_keeps_the_other_version_too() {
+    let d = protected_on_both(PASS, None);
+    settle_from(&d, 0);
+    assert!(d.iter().all(|device| opens(device, PASS)));
+    assert_kept_version_opens(&d[1], PASS);
+}
+
+#[test]
+fn protecting_again_while_another_device_edits_keeps_each_key_with_its_version() {
+    let edited = page(1, "Edited", 2, &[1], 2_000, &[]);
+    for (first, old) in [(0, false), (1, false), (0, true), (1, true)] {
+        let (d, fs) = protected_on_the_first();
+        if old {
+            remove_key_id(&d[0]);
+        }
+        settle(&d, 3);
+        let (dir, section) = (section_folder(&d[1]), SectionId(id(1)).to_string());
+        let theirs = sealed_fs(&d[1]);
+        theirs.unlock(&dir, &section, passphrase()).expect("unlocks");
+        let path = dir.join(PageId(id(1)).to_string()).join("page.json");
+        theirs.replace_durable(&path, &edited).expect("edits");
+        let own = section_folder(&d[0]);
+        fs.unprotect(&own).expect("removes protection");
+        fs.protect(&own, &section, OTHER_PASS).expect("protects again");
+        settle_from(&d, first);
+        let won = winner(&d);
+        assert_kept_version_opens(&d[0], [OTHER_PASS, PASS][won]);
+    }
+}
+
+#[test]
+fn a_header_an_older_version_put_beside_the_wrong_sealed_files_is_put_right() {
+    // Which device's sealed files stay depends on their random bytes. This needs the first one's.
+    let mut tries = std::iter::repeat_with(|| {
+        let d = protected_on_both(OTHER_PASS, None);
+        let own = d[1].read(&section_path()).expect("section.json");
+        d[0].engine.sync().expect("syncs");
+        d[1].engine.sync().expect("syncs");
+        (opens(&d[1], PASS), d, own)
+    });
+    let (_, d, own) = tries.by_ref().take(30).find(|(first, ..)| *first).expect("a try");
+    // The second device's merge keeps its own header, as an older version's could, and the first one hasn't seen it.
+    d[1].write(&section_path(), &own);
+    d[1].engine.sync().expect("syncs");
+    assert!(!opens(&d[1], PASS) && !opens(&d[1], OTHER_PASS), "neither opens now");
+    settle_from(&d, 0);
+    assert_eq!(winner(&d), 0);
+    assert_kept_version_opens(&d[1], OTHER_PASS);
+}
+
+#[test]
+fn a_key_header_goes_with_sealed_files_that_were_removed() {
+    let d = pair_with_a_file();
+    let protected = |title: &str, changed| {
+        let mut file = read_section(&section(&[], changed), &Limits::default()).expect("reads");
+        file.title = title.into();
+        file.encryption = Some(serde_json::json!({"v": 1}));
+        write_section(&file)
+    };
+    d[0].write(&section_path(), &protected("Cells", 1_000));
+    let manifest = format!("{}/.sealed/manifest", section_path().trim_end_matches("/section.json"));
+    d[0].write(&manifest, b"sealed");
+    settle(&d, 2);
+    d[0].remove(&manifest);
+    d[0].write(&section_path(), &section(&[(1, "One", 1_000)], 1_000));
+    d[1].write(&section_path(), &protected("Renamed", 5_000));
+    settle_from(&d, 0);
+    let bytes = d[0].read(&section_path()).expect("section.json");
+    let file = read_section(&bytes, &Limits::default()).expect("reads");
+    assert_eq!((file.encryption, file.title.as_str()), (None, "Renamed"));
+    assert_eq!(file.pages.len(), 1);
 }
 
 /// Storage where another device's garbage collection removes `victim` just before this device writes its head.

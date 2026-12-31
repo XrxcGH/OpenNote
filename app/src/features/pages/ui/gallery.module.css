@@ -83,6 +83,8 @@
 
   .date {
     font-size: var(--type-caption-size);
+    /* The body line height made the caption 2 px taller than its cell, which squeezed a two-line title. */
+    line-height: var(--type-caption-line);
     color: var(--color-text-muted);
   }
 

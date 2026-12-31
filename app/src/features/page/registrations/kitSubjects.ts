@@ -26,6 +26,11 @@ if (typeof window !== 'undefined') {
     ).detail;
     const mounted = shownMounted.get();
     if (!detail || !mounted) return;
-    detail.blocks = mounted.layer.blocks().map((block) => ({ id: block.id, type: block.type, data: block.data }));
+    // A table's view has what was typed since the page opened; the layer's copy doesn't.
+    detail.blocks = mounted.layer.blocks().map(({ id, type, data }) => ({
+      id,
+      type,
+      data: mounted.layer.view(id)?.liveData?.() ?? data,
+    }));
   });
 }

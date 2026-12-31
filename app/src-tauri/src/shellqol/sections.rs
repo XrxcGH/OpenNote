@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use opennote_core::id::SectionId;
 use opennote_core::session::notebook::NodeRef;
-use opennote_core::session::notes::Protection;
+use opennote_core::session::notes::{notebook_node, Protection};
+use opennote_core::store::layout::NotebookLayout;
 use opennote_core::store::sealed::{ProtectError, Secret};
 use opennote_core::PageId;
 use serde_json::{json, Value};
@@ -39,6 +40,8 @@ fn error_of(error: ProtectError) -> IpcError {
         ProtectError::Already => IpcError::new("alreadyProtected", "The section is already protected."),
         ProtectError::NotProtected => IpcError::new("notProtected", "The section isn't protected."),
         ProtectError::Locked => IpcError::new("locked", "Unlock the section first."),
+        ProtectError::Waiting => IpcError::new("waiting", "Changes to a page still wait to be recovered."),
+        ProtectError::OtherKey => IpcError::new("otherKey", "The other version has a key of its own."),
         ProtectError::Damaged => IpcError::new("damaged", "The protected section's files are damaged."),
         ProtectError::Fs(e) => IpcError::new("io", format!("{:?}", e.kind)),
         ProtectError::Core(e) => from_core(e),
@@ -94,9 +97,13 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
         "protect.protect" => {
             let id = node_id(args, "id")?;
             let secret = new_password(args)?;
-            reopening(app, bridge, &id, |b, root, section| {
-                b.core.protect_section(root, section, &secret)
-            })
+            let mut left = 0;
+            let mut answer = reopening(app, bridge, &id, |b, root, section| {
+                left = b.core.protect_section(root, section, &secret)?.len();
+                Ok(())
+            })?;
+            answer["left"] = json!(left);
+            Ok(answer)
         }
         "protect.unlock" => unlock(app, bridge, args),
         "protect.lock" => {
@@ -108,7 +115,7 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
                 Ok(())
             })
         }
-        "protect.lockAll" => lock_all(app, bridge).map(|n| json!({ "ok": true, "notebooks": n })),
+        "protect.lockAll" => lock_all(app, bridge, &mut Vec::new()).map(|n| json!({ "ok": true, "notebooks": n })),
         "protect.unprotect" => {
             let id = node_id(args, "id")?;
             reopening(app, bridge, &id, |b, root, section| {
@@ -124,6 +131,8 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
         }
         "protect.hello" => hello_slot(app, bridge, args),
         "protect.deletePages" => delete_pages(app, bridge, args),
+        "protect.trashCopies" => trash_copies(app, bridge, args),
+        "protect.purgeTrashCopies" => purge_trash_copies(app, bridge, args),
         "protect.conflicts" => {
             let id = node_id(args, "id")?;
             let names = run_notes(app, bridge, |b| {
@@ -250,24 +259,73 @@ fn delete_pages(app: &AppHandle, bridge: &CoreBridge, args: &Value) -> IpcResult
     Ok(json!({ "ok": true, "pages": gone.len() }))
 }
 
-/// Locks every protected section. Returns how many notebooks closed and opened again.
-fn lock_all(app: &AppHandle, bridge: &CoreBridge) -> IpcResult<usize> {
+/// The Trash items that still hold readable copies of a section's pages.
+fn trash_copies(app: &AppHandle, bridge: &CoreBridge, args: &Value) -> IpcResult<Value> {
+    let id = node_id(args, "id")?;
+    let items = run_notes(app, bridge, |b| {
+        let (root, section) = section_of(b, &id)?;
+        b.core.section_trash_copies(&root, section).map_err(from_core)
+    })?;
+    let items: Vec<String> = items.iter().map(|(_, item)| item.to_string()).collect();
+    Ok(json!({ "items": items }))
+}
+
+/// Deletes for good the items the person was told about, and only those that still hold the section's pages.
+fn purge_trash_copies(app: &AppHandle, bridge: &CoreBridge, args: &Value) -> IpcResult<Value> {
+    let id = node_id(args, "id")?;
+    let asked: Vec<String> = arg(args, "items")?;
     let pages = run_notes(app, bridge, |b| {
+        let (root, section) = section_of(b, &id)?;
+        let mut pages = Vec::new();
+        for (path, item) in b.core.section_trash_copies(&root, section).map_err(from_core)? {
+            if !asked.contains(&item.to_string()) {
+                continue;
+            }
+            let Some(notebook) = b.core.find_open(&path) else {
+                continue;
+            };
+            let inside = crate::notes::purged::pages_under(&NotebookLayout::new(&path).trash_item_dir(item));
+            notebook.purge(item).map_err(from_core)?;
+            pages.extend(inside);
+        }
+        Ok(pages)
+    })?;
+    bridge.forget_pages(&pages);
+    Ok(json!({ "ok": true }))
+}
+
+/// Locks every protected section. Returns how many notebooks closed and opened again, and puts in `unsaved` the
+/// names of those that had a problem.
+fn lock_all(app: &AppHandle, bridge: &CoreBridge, unsaved: &mut Vec<String>) -> IpcResult<usize> {
+    let (count, pages, failed) = run_notes(app, bridge, |b| {
         let copies = attach::protected_copies(b, None);
-        let locked = b.core.lock_all_sections();
+        let mut roots = Vec::new();
+        let (reopened, failed) = match b.core.lock_all_sections(&mut roots) {
+            Ok(reopened) => (reopened, None),
+            // The others still locked, so the pages of every notebook open again.
+            Err(error) => {
+                let all = b.core.notebooks().iter().map(|n| n.path().to_path_buf()).collect();
+                (all, Some(from_core(error)))
+            }
+        };
         // Also when one notebook failed: the others are locked.
         attach::remove_locked_copies(&copies);
-        let reopened = locked.map_err(from_core)?;
+        for root in roots {
+            let title = b.core.find_open(&root).map(|n| notebook_node(&n.tree()).title);
+            // One that didn't open again is named by its folder.
+            let folder = || root.file_name().map(|n| n.to_string_lossy().into_owned());
+            unsaved.extend(title.or_else(folder));
+        }
         let mut pages = Vec::new();
         for root in &reopened {
             if let Some(book) = b.core.find_open(root).map(|n| n.id()) {
                 pages.extend(b.forget_notebook_pages(book));
             }
         }
-        Ok((reopened.len(), pages))
+        Ok((reopened.len(), pages, failed))
     })?;
-    reopen(app, &pages.1);
-    Ok(pages.0)
+    reopen(app, &pages);
+    failed.map_or(Ok(count), Err)
 }
 
 /// How often the watcher looks at the session and the clock.
@@ -296,10 +354,10 @@ pub fn start(app: &AppHandle) {
                 was_locked = locked;
                 if let Some(reason) = reason {
                     let bridge = app.state::<CoreBridge>();
-                    if let Ok(n) = lock_all(&app, bridge.inner()) {
-                        if n > 0 {
-                            emit(&app, "sectionsLocked", json!({ "reason": reason }));
-                        }
+                    // After a failure too: the sections locked all the same.
+                    let mut unsaved = Vec::new();
+                    if !matches!(lock_all(&app, bridge.inner(), &mut unsaved), Ok(0)) {
+                        emit(&app, "sectionsLocked", json!({ "reason": reason, "unsaved": unsaved }));
                     }
                 }
             }

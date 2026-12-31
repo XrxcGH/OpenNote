@@ -136,6 +136,20 @@ On the laptop the table's painted p50 went from 5.7 to 5.0 ms, and its script p5
 
 The burst stays at the edge. At 30 keys a second, each key comes about two ticks after the last one's frame, just when Chromium stops the clock. About one key in ten waits most of a tick. The app's work after the tick is about 2 ms. That is Chromium's frame scheduling, not app work, and it needs the owner's decision.
 
+### Limits for GitHub's machines
+
+The 16 ms target is **not met** on GitHub's machines. From 2026-12-25 to 12-31 the nightly missed it every night in the burst and both studio conditions, and on some nights in four others. Since then the nightly holds these conditions to limits of their own (`OPENNOTE_PERF_LIMITS=github-hosted`, `tests/perf/hostedLimits.ts`), each at most 10 percent above the worst of those eight runs. A miss within its limit shows as a warning on the run's page. Every other condition, and every run elsewhere, keeps 16 ms.
+
+| Condition | Worst painted p95 | Night | Nightly limit |
+|---|---|---|---|
+| formatted.reviewed.middle | 17.1 | 2026-12-27 | 18.8 |
+| outline | 19.4 | 2026-12-28 | 21.3 |
+| table | 16.7 | 2026-12-30 | 18.3 |
+| spelling | 16.4 | 2026-12-26 | 18.0 |
+| burst | 17.9 | 2026-12-30 | 19.6 |
+| studio | 18.4 | 2026-12-30 | 19.9 |
+| studio.console | 18.3 | 2026-12-28 | 20.1 |
+
 ## Long table scroll frames
 
 The 10,000-row table's scroll frames (`tests/ui/perf/sheet-tables.perf.spec.ts`, 8 ms at the 99th percentile) failed 2 of 3 CI runs once the test measured with a quiet benchmark: 8.1 to 8.2 ms at the laptop's speed. The slow frames are the ones where the row window moves. [tables.md](tables.md#scroll-frames) has the details. In short:

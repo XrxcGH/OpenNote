@@ -9,6 +9,7 @@ import type { CommandId } from '../../../commands/types';
 import { t } from '../../../strings/t';
 import { daysToYmd, todayDays } from '../engine/dates';
 import type { DateOrder } from '../engine/locale';
+import { filteredRows } from '../smart/displayState';
 import { filledText } from '../smart/fill';
 import { address, lastUsed } from './grid';
 import type { Box, GridCell } from './grid';
@@ -78,8 +79,10 @@ function filledFrom(doc: PMNode, source: GridCell, to: GridCell): Fragment | str
 function fill(ctx: Ctx, targets: Iterable<GridCell>, source: (at: GridCell) => GridCell | null): number {
   const { state } = ctx;
   const tr = state.tr;
+  const hidden = filteredRows(state);
   let count = 0;
   for (const at of targets) {
+    if (hidden.has(at.row)) continue;
     const from = source(at);
     if (!from || (from.row === at.row && from.column === at.column) || isCovered(state.doc, at)) continue;
     setCellContent(tr, at, filledFrom(state.doc, from, at));
@@ -98,19 +101,23 @@ function fillAlong(ctx: Ctx, down: boolean): boolean {
   if (!grid) return false;
   const { box } = grid;
   const single = down ? box.top === box.bottom : box.left === box.right;
-  if (single && (down ? box.top === 0 : box.left === 0)) return true;
+  // Down, the source is a row that shows: the one above a single cell, or the range's first.
+  const hidden = filteredRows(ctx.state);
+  let row = single ? box.top - 1 : box.top;
+  while (down && hidden.has(row)) row += single ? -1 : 1;
+  if (single && (down ? row < 0 : box.left === 0)) return true;
   fill(ctx, cellsIn(box), (at) =>
-    down
-      ? { row: single ? at.row - 1 : box.top, column: at.column }
-      : { row: at.row, column: single ? at.column - 1 : box.left },
+    down ? { row, column: at.column } : { row: at.row, column: single ? at.column - 1 : box.left },
   );
   return true;
 }
 
 function clearCells(ctx: Ctx, box: Box): boolean {
   const tr = ctx.state.tr;
+  const hidden = filteredRows(ctx.state);
   let count = 0;
   for (const at of cellsIn(box)) {
+    if (hidden.has(at.row)) continue;
     if (contentOf(ctx.state.doc, at).size === 0 || isCovered(ctx.state.doc, at)) continue;
     setCellContent(tr, at, '');
     count++;

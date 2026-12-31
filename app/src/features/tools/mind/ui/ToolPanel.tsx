@@ -1,7 +1,7 @@
 // One tool of the kit: its fields, ready-made examples, the results, and the Insert menu. The typed texts are kept
 // on this device for each tool. Results follow the fields a moment after typing stops, so a long computation does
 // not run on every key.
-import { useEffect, useId, useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useId, useMemo, useState, type ComponentType, type CSSProperties } from 'react';
 import { Button, announce, openMenu } from '../../../../ui';
 import type { MenuItemSpec } from '../../../../ui';
 import { onKitInputs, takeKitInputs } from '../../kits/registry';
@@ -94,7 +94,12 @@ function FieldInput(props: {
     <div className={wide ? `${styles.field} ${styles.wide}` : styles.field}>
       <label htmlFor={id}>{label}</label>
       {field.type === 'text' ? (
-        <textarea {...common} rows={field.rows} onChange={(event) => props.onChange(event.target.value)} />
+        <textarea
+          {...common}
+          rows={field.rows}
+          style={{ '--rows': field.rows } as CSSProperties}
+          onChange={(event) => props.onChange(event.target.value)}
+        />
       ) : (
         <input
           {...common}

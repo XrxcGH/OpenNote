@@ -264,20 +264,67 @@ export async function sectionStatus(section: NodeSummary): Promise<SectionStatus
 /** Protects a plain section with a new password. */
 export async function protectSection(section: NodeSummary): Promise<boolean> {
   const title = titleOf(section);
-  return askPassword('protect', title, false, async ({ password }) => {
+  const done = await askPassword('protect', title, false, async ({ password }) => {
+    let left: number;
     try {
-      await shellCall('protect.protect', { id: section.id, password });
+      const answer = await shellCall<{ left?: number } | null>('protect.protect', { id: section.id, password });
+      left = answer?.left ?? 0;
     } catch (error) {
-      return codeOf(error) === 'tooShort'
-        ? t('storage.sections.tooShort')
-        : t('storage.sections.protectFailed', { title });
+      const code = codeOf(error);
+      if (code === 'waiting') return t('storage.sections.protectWaiting', { title });
+      return code === 'tooShort' ? t('storage.sections.tooShort') : t('storage.sections.protectFailed', { title });
     }
     const pages = pagesUnder(section.id);
     await refresh(section);
     await forgetPageCopies([...pages, ...pagesUnder(section.id)]);
-    announce(t('storage.sections.protected', { title }));
+    // Not said to be protected while a readable file is left.
+    if (left > 0) showToast({ message: t('storage.sections.leftReadable', { title, count: left }), tone: 'danger' });
+    else announce(t('storage.sections.protected', { title }));
     return null;
   });
+  if (done) await offerTrashPurge(section);
+  return done;
+}
+
+/**
+ * Trash may still hold readable copies of a newly protected section's pages. Says how many items do, and deletes
+ * them for good only when the person chooses that.
+ */
+async function offerTrashPurge(section: NodeSummary): Promise<void> {
+  const title = titleOf(section);
+  let items: string[];
+  try {
+    const found = await shellCall<{ items?: string[] } | null>('protect.trashCopies', { id: section.id });
+    items = found?.items ?? [];
+  } catch {
+    showToast({ message: t('storage.sections.copiesUnchecked', { title }), tone: 'danger' });
+    return;
+  }
+  if (items.length === 0) return;
+  try {
+    const sure = await confirm({
+      title: t('storage.sections.copiesTitle', { title }),
+      body: t('storage.sections.copiesBody', { count: items.length }),
+      confirmLabel: t('storage.sections.copiesDelete'),
+      cancelLabel: t('storage.sections.copiesKeep'),
+      danger: true,
+    });
+    if (!sure) return;
+    await shellCall('protect.purgeTrashCopies', { id: section.id, items });
+    announce(t('storage.sections.copiesDeleted'));
+  } catch {
+    showToast({ message: t('tree.trash.purgeFailed'), tone: 'danger' });
+  }
+}
+
+/** The notebooks that had a problem when Windows locked or slept, to say so at the next unlock. */
+const lockProblems = new Set<string>();
+
+function tellLockProblems(): void {
+  for (const notebook of lockProblems) {
+    showToast({ message: t('storage.sections.lockProblem', { notebook }), tone: 'danger' });
+  }
+  lockProblems.clear();
 }
 
 /** Unlocks a locked section with its password, or with Windows Hello when it is set up. */
@@ -299,16 +346,18 @@ export async function unlockSection(section: NodeSummary): Promise<boolean> {
     await refresh(section);
     touch();
     announce(t('storage.sections.unlocked', { title }));
+    tellLockProblems();
     return null;
   });
 }
 
-/** Locks an unlocked section. Its open pages are saved and closed. */
+/** Locks an unlocked section. Its open pages are saved and closed; if one can't be saved, it stays unlocked. */
 export async function lockSection(section: NodeSummary, message?: string): Promise<boolean> {
   const title = titleOf(section);
   try {
     await shellCall('protect.lock', { id: section.id });
   } catch {
+    showToast({ id: 'protect.lockFailed', message: t('storage.sections.lockFailed', { title }), tone: 'danger' });
     return false;
   }
   await refresh(section);
@@ -321,10 +370,10 @@ export async function lockAll(): Promise<void> {
   try {
     await shellCall('protect.lockAll');
   } catch {
-    return;
+    showToast({ message: t('storage.sections.lockAllFailed'), tone: 'danger' });
   }
   await Promise.all(open.map((section) => refresh(section)));
-  announce(t('storage.sections.lockedAll'));
+  if (unlockedSections().length === 0) announce(t('storage.sections.lockedAll'));
 }
 
 export async function unprotectSection(section: NodeSummary): Promise<boolean> {
@@ -474,6 +523,7 @@ export function startSectionLocks(): void {
   treeStore.subscribe(pruneRecents);
   shellHost().listen((event) => {
     if (event.kind !== 'sectionsLocked') return;
+    if (Array.isArray(event.unsaved)) event.unsaved.forEach((name) => lockProblems.add(String(name)));
     const open = unlockedSections();
     void Promise.all(open.map((node) => refresh(node))).then(() =>
       announce(event.reason === 'slept' ? t('storage.sections.lockedSlept') : t('storage.sections.lockedWindows')),
@@ -509,8 +559,12 @@ export async function switchVersion(section: NodeSummary, name: string): Promise
   const title = titleOf(section);
   try {
     await shellCall('protect.switchVersion', { id: section.id, name });
-  } catch {
-    showToast({ message: t('storage.sections.versionFailed', { title }), tone: 'danger' });
+  } catch (error) {
+    const message =
+      codeOf(error) === 'otherKey'
+        ? t('storage.sections.versionOtherKey', { title, name })
+        : t('storage.sections.versionFailed', { title });
+    showToast({ message, tone: 'danger' });
     return false;
   }
   await refresh(section);

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use opennote_core::model::{BlockData, Page};
 use opennote_interop::testing::{at, png_bytes, TestEnv};
-use opennote_interop::{import_enex, import_enex_reader, MemorySink, Report};
+use opennote_interop::{detect, import_enex, import_enex_reader, MemorySink, Report, SourceKind};
 
 const SAMPLE: &str = include_str!("data/sample.enex");
 
@@ -141,4 +141,24 @@ fn a_file_cut_short_keeps_the_notes_before_the_cut() {
     assert_eq!(sink.pages.len(), 1);
     let skipped = &report.general.entries;
     assert!(skipped.iter().any(|e| e.what == "the rest of the file"), "{skipped:?}");
+}
+
+#[test]
+fn a_folder_imports_the_files_in_its_subfolders_too() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let root = dir.path().join("Evernote");
+    std::fs::create_dir_all(root.join("School")).expect("creates");
+    let note = "<en-export><note><title>A note</title></note></en-export>";
+    std::fs::write(root.join("School/Lab.enex"), note).expect("writes");
+    assert_eq!(detect(&root).expect("known").kind, SourceKind::Evernote);
+    for (top, expected) in [(false, vec!["School / Lab"]), (true, vec!["Lab", "School / Lab"])] {
+        if top {
+            std::fs::write(root.join("Lab.enex"), note).expect("writes");
+        }
+        let world = TestEnv::new();
+        let mut sink = MemorySink::default();
+        import_enex(&root, &world.env(), &mut sink).expect("imports");
+        let names: Vec<&str> = sink.sections.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(names, expected);
+    }
 }

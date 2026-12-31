@@ -2,6 +2,7 @@
 // many milliseconds of busy work inside every timed section; OPENNOTE_PERF_INJECT_ONLY limits it to some gate ids
 // (comma-separated). A gate that still passes with a delay of its own budget is not measuring anything.
 
+import { limitOf } from '../hostedLimits.ts';
 import { gateOf, MODEL_GATES } from './budgets.ts';
 import type { Gate, ModelGate } from './budgets.ts';
 
@@ -81,9 +82,20 @@ export function best(runs: readonly number[]): number {
   return Math.min(...runs);
 }
 
-/** Pass when the value is at most the budget. */
-export function judge(gate: Gate, value: number, machine?: string): GateResult {
-  return { id: gate.id, status: value <= gate.budget ? 'pass' : 'fail', value, ...(machine ? { machine } : {}) };
+/**
+ * Pass when the value is at most the budget, or the limit for GitHub's machines when the run asks for those
+ * (../hostedLimits.ts). A pass over the budget says so.
+ */
+export function judge(gate: Gate, value: number, machine?: string, env: NodeJS.ProcessEnv = process.env): GateResult {
+  const limit = limitOf(gate.id, gate.budget, env);
+  const note = `over the ${gate.budget} ${gate.unit} budget, within the ${limit} ${gate.unit} limit for GitHub's machines`;
+  return {
+    id: gate.id,
+    status: value <= limit ? 'pass' : 'fail',
+    value,
+    ...(value > gate.budget && value <= limit ? { reason: note } : {}),
+    ...(machine ? { machine } : {}),
+  };
 }
 
 export function skipped(id: string, reason: string): GateResult {

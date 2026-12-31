@@ -134,8 +134,12 @@ describe('the projection with merges', () => {
     const data = table(1000, 20);
     const doc = tableDataToDoc(data, tableSchema, [{ row: 5, column: 0, rows: 1, columns: 2 }]);
     docToTableData(doc, data, cache);
-    const start = performance.now();
-    docToTableData(doc, data, cache);
-    expect(performance.now() - start).toBeLessThan(60);
+    // The fastest of three, so one pause on a busy machine doesn't count as slow code.
+    const times = [1, 2, 3].map(() => {
+      const start = performance.now();
+      docToTableData(doc, data, cache);
+      return performance.now() - start;
+    });
+    expect(Math.min(...times)).toBeLessThan(60);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMergePatch } from '../platform/mergePatch';
+import { applyMergePatch, composeMergePatch } from '../platform/mergePatch';
 import { DEFAULT_SETTINGS } from '../state/settings';
 import { defaultBootData, mergeBoot } from './defaults';
 import { readBoot, readDevOptions } from './read';
@@ -33,5 +33,14 @@ describe('applyMergePatch', () => {
     });
     expect(target).toEqual({ a: { b: 1, c: 2 }, list: [1, 2], keep: true });
     expect(applyMergePatch({ a: 1 }, 'text')).toBe('text');
+  });
+});
+
+describe('composeMergePatch', () => {
+  it('joins two patches at every level and keeps the deletes', () => {
+    const first = { sheet: { styles: { s1: null }, keys: 1 } };
+    expect(composeMergePatch(first, { sheet: { values: 2 } })).toEqual({
+      sheet: { styles: { s1: null }, keys: 1, values: 2 },
+    });
   });
 });

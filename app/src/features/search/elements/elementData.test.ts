@@ -8,8 +8,20 @@ import { runEditorCommand } from '../../../editor/commands/catalog';
 import { marked, testHost } from '../../../editor/commands/testing';
 import { createBlockEditor, editorExtensions } from '../../../editor/extensions/kit';
 import { shownMounted } from '../../page';
-import type { MountedPage } from '../../page';
+import type { Flushable, MountedPage } from '../../page';
 import { elementExtensions } from './plugin';
+
+const queue = vi.hoisted(() => ({ handles: [] as unknown[], enqueued: [] as unknown[] }));
+vi.mock('../../page/sync/internals', async (original) => ({
+  ...(await original<typeof import('../../page/sync/internals')>()),
+  queueInternals: () => ({
+    track: (handle: unknown) => {
+      queue.handles.push(handle);
+      return () => undefined;
+    },
+    enqueue: (build: () => unknown) => Promise.resolve(void queue.enqueued.push(build())),
+  }),
+}));
 
 editorExtensions.register({
   id: 'test.elements',
@@ -98,5 +110,20 @@ describe('the elements writer saves list and paragraph commands', () => {
     vi.advanceTimersByTime(1000);
     const retried = patches()[1];
     expect(retried.data.lists).toEqual(failed);
+  });
+});
+
+describe('a change still waiting out its delay', () => {
+  it('is written by a flush, such as at a page switch', async () => {
+    const ed = await mount('[one]');
+    vi.useFakeTimers();
+    expect(runEditorCommand(ed, 'para.alignCenter')).toBe(true);
+    const { schema } = ed.state;
+    ed.view.dispatch(ed.state.tr.insert(0, schema.nodes.paragraph.create(null, schema.text('zero'))));
+    const handle = queue.handles.at(-1) as Flushable;
+    expect(handle.pending()).toBe(true);
+    await handle.flush('pageSwitch');
+    expect(handle.pending()).toBe(false);
+    expect(queue.enqueued).toMatchObject([{ edits: [{ edit: 'patchBlock', block }] }]);
   });
 });

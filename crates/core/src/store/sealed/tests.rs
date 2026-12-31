@@ -4,11 +4,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::*;
+use crate::format::page_json::write_page;
+use crate::format::tree_json::{read_section, write_section};
+use crate::id::{DeviceId, Id, RevisionId, SectionId, SegmentId};
+use crate::limits::Limits;
+use crate::model::{DeviceRef, Page, PageEntry, Revision, SectionFile, SegmentRef};
+use crate::order::OrderKey;
+use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule};
 use crate::testing::mem_fs::MemFs;
+use crate::time::{SystemClock, Timestamp};
 use serde_json::json;
 
 const SECRET_TEXT: &[u8] = b"The combination is 42-17-8";
-const PAGE: &str = "01J0000000000000000000PAGE";
 
 /// A passphrase made fresh for each run, so no passphrase is written into the tests.
 fn pw() -> &'static str {
@@ -298,15 +305,16 @@ fn leftovers_of_a_crash_while_protecting_are_removed_at_unlock() {
     fs.protect(&dir, "S1", pw()).unwrap();
     fs.lock(&dir);
     // As if the plain files' removal had not run.
-    mem.mkdir_all(&dir.join(PAGE));
-    mem.put(&dir.join(PAGE).join("page.json"), SECRET_TEXT);
-    mem.put(
-        &dir.join(SEALED_DIR).join("0123456789abcdef0123456789abcdef"),
-        b"orphan",
-    );
+    mem.mkdir_all(&dir.join(&page));
+    mem.put(&dir.join(&page).join("page.json"), SECRET_TEXT);
+    mem.put(&dir.join(&page).join("page.md"), SECRET_TEXT);
+    // A blob the manifest doesn't name, as when a sync tool brings it before the manifest that does.
+    let unnamed = dir.join(SEALED_DIR).join("0123456789abcdef0123456789abcdef");
+    mem.put(&unnamed, b"arriving");
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
-    assert!(!mem.exists(&dir.join(PAGE).join("page.json")));
-    assert!(!mem.exists(&dir.join(SEALED_DIR).join("0123456789abcdef0123456789abcdef")));
+    assert!(!mem.exists(&dir.join(&page).join("page.json")));
+    assert!(!mem.exists(&dir.join(&page).join("page.md")));
+    assert_eq!(mem.get(&unnamed).unwrap(), b"arriving");
 }
 
 #[test]
@@ -315,4 +323,337 @@ fn a_hostile_header_cost_is_refused_before_any_work() {
     let mut header = crypto::new_header("S1", &content, pw()).unwrap();
     header["keys"][0]["m"] = json!(4 * 1024 * 1024);
     assert!(crypto::open_slot("S1", &header, Secret::Password(pw())).is_err());
+}
+
+#[test]
+fn a_manifest_that_sync_brought_is_built_on_not_written_over() {
+    let mem = MemFs::new();
+    let (one, two) = (page_id(), page_id());
+    let dir = plain_section(&mem, &one);
+    mem.mkdir_all(&dir.join(&two));
+    mem.put(&dir.join(&two).join("page.json"), b"two");
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    // Another device, on the same folder, as after a sync tool copied its files here.
+    let other = sealed_on(&mem);
+    other.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    let json = |revision: &crate::id::RevisionId, text: &str| {
+        format!(r#"{{"revision":{{"id":"{revision}"}},"text":"{text}"}}"#).into_bytes()
+    };
+    let clock = crate::time::SystemClock::new();
+    let (theirs, mine) = (
+        crate::id::RevisionId::generate(&clock),
+        crate::id::RevisionId::generate(&clock),
+    );
+    let first = dir.join(&one).join("page.json");
+    other.replace_durable(&first, &json(&theirs, "theirs")).unwrap();
+
+    fs.replace_durable(&dir.join(&two).join("page.json"), b"two, edited")
+        .unwrap();
+    assert_eq!(fs.read(&first, 1 << 20).unwrap(), json(&theirs, "theirs"));
+
+    // Both change the same page before this device reads the other's version.
+    other.replace_durable(&first, &json(&theirs, "theirs again")).unwrap();
+    fs.replace_durable(&first, &json(&mine, "mine")).unwrap();
+    let kept = dir.join(&one).join(".conflicts").join(format!("{theirs}.json"));
+    fs.lock(&dir);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(fs.read(&first, 1 << 20).unwrap(), json(&mine, "mine"));
+    assert_eq!(fs.read(&kept, 1 << 20).unwrap(), json(&theirs, "theirs again"));
+}
+
+#[test]
+fn a_manifest_on_disk_that_cannot_be_read_stops_the_write() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    let manifest = dir.join(SEALED_DIR).join(MANIFEST);
+    mem.put(&manifest, b"half a file from a sync tool, long enough to look sealed");
+    assert!(fs.replace_durable(&dir.join(&page).join("page.json"), b"x").is_err());
+    assert_eq!(
+        mem.get(&manifest).unwrap(),
+        b"half a file from a sync tool, long enough to look sealed"
+    );
+}
+
+#[test]
+fn a_page_journal_left_at_a_lock_comes_back_at_the_unlock_and_never_reaches_the_disk() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    let journal = p("/data/journal/K").join(format!("{page}-0000000000000001.wal"));
+    fs.open_append(&journal, true).unwrap().append(SECRET_TEXT).unwrap();
+
+    fs.lock(&dir);
+    assert!(fs.read(&journal, 1 << 20).is_err(), "not readable while locked");
+    assert_no_plain(&mem, &[SECRET_TEXT]);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(fs.read(&journal, 1 << 20).unwrap(), SECRET_TEXT);
+    assert_no_plain(&mem, &[SECRET_TEXT]);
+}
+
+#[test]
+fn protecting_seals_loose_files_and_damaged_copies() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let loose = dir.join("scan.pdf");
+    let damaged = dir.join(&page).join(".damaged").join("page.json");
+    mem.put(&loose, b"loose secret file");
+    mem.mkdir_all(&dir.join(&page).join(".damaged"));
+    mem.put(&damaged, b"damaged secret page");
+    let fs = sealed_on(&mem);
+    assert!(fs.protect(&dir, "S1", pw()).unwrap().is_empty());
+    assert_no_plain(&mem, &[b"loose secret", b"damaged secret"]);
+    assert_eq!(fs.read(&loose, 1 << 20).unwrap(), b"loose secret file");
+    assert_eq!(fs.read(&damaged, 1 << 20).unwrap(), b"damaged secret page");
+}
+
+/// The plain section of [`plain_section`] on a file system that can fail.
+fn faulty_section(page: &str) -> (FaultFs, PathBuf, SealedFs) {
+    let mem = MemFs::new();
+    let dir = plain_section(&mem, page);
+    let faults = FaultFs::new(DurabilityModel::Ntfs);
+    faults.mkdir_all(&dir.join(page).join("assets"));
+    faults.mkdir_all(&dir.join(page).join(".history"));
+    for file in mem.files() {
+        faults.put(&file, &mem.get(&file).unwrap());
+    }
+    let fs = SealedFs::new(Arc::new(faults.clone()), p("/data/journal"));
+    (faults, dir, fs)
+}
+
+#[test]
+fn protecting_names_the_readable_files_it_could_not_remove() {
+    let page = page_id();
+    let (faults, dir, fs) = faulty_section(&page);
+    let photo = dir.join(&page).join("assets").join("photo.png");
+    faults.hold_open(&photo, false, 10_000);
+    let left = fs.protect(&dir, "S1", pw()).unwrap();
+    assert!(!left.is_empty());
+    assert!(faults.exists(&photo));
+    assert!(!faults.exists(&dir.join(&page).join("page.md")), "the rest is removed");
+}
+
+#[test]
+fn removing_protection_that_fails_leaves_no_readable_file_it_wrote() {
+    let page = page_id();
+    let (faults, dir, fs) = faulty_section(&page);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    faults.inject(FaultRule {
+        pattern: "S1/section.json".into(),
+        kind: FsErrorKind::DiskFull,
+        times: Some(1),
+    });
+    assert!(fs.unprotect(&dir).is_err());
+    assert!(!faults.exists(&dir.join(&page).join("page.json")));
+    assert!(!faults.exists(&dir.join(&page).join("assets").join("photo.png")));
+    fs.unprotect(&dir).unwrap();
+    assert_eq!(faults.get(&dir.join(&page).join("page.json")).unwrap(), SECRET_TEXT);
+}
+
+fn revision() -> RevisionId {
+    RevisionId::generate(&SystemClock::new())
+}
+
+/// A real `page.json`, listing an ink segment of four bytes if `ink` names one.
+fn real_page(id: PageId, title: &str, rev: RevisionId, ancestors: &[RevisionId], ink: Option<SegmentId>) -> Vec<u8> {
+    let at = Timestamp::from_unix_ms(1_760_000_000_000);
+    let device = DeviceRef {
+        id: DeviceId(Id::from_parts(1, 1)),
+        label: "Test".into(),
+    };
+    let mut revision = Revision::new(rev, at, device, "test");
+    revision.ancestors = ancestors.to_vec();
+    let mut page = Page::new(id, at, revision);
+    page.title = title.to_owned();
+    let segments = ink.map(|id| SegmentRef {
+        id,
+        bytes: 4,
+        records: 1,
+        crc32: 0,
+        extra: Default::default(),
+    });
+    page.ink.commit(0, segments.into_iter().collect(), 0);
+    write_page(&page)
+}
+
+/// A protected, locked section with one real page, and that page's ID and revision.
+fn locked_real_section(mem: &MemFs, fs: &SealedFs) -> (PathBuf, PageId, RevisionId) {
+    let dir = p("/nb/S1");
+    let (id, rev) = (PageId::generate(&SystemClock::new()), revision());
+    let at = Timestamp::from_unix_ms(1_760_000_000_000);
+    let section = SectionFile {
+        id: SectionId::generate(&SystemClock::new()),
+        title: "Diary".into(),
+        color: None,
+        group: None,
+        order: OrderKey::between(None, None).unwrap(),
+        created: at,
+        changed: at,
+        defaults: None,
+        encryption: None,
+        pages: vec![PageEntry {
+            id,
+            title: "First".into(),
+            parent: None,
+            order: OrderKey::between(None, None).unwrap(),
+            pinned: false,
+            color: None,
+            changed: at,
+            moving: None,
+            extra: Default::default(),
+        }],
+        extra: Default::default(),
+        format: Default::default(),
+    };
+    mem.mkdir_all(&dir.join(id.to_string()));
+    mem.put(&dir.join("section.json"), &write_section(&section));
+    mem.put(
+        &dir.join(id.to_string()).join("page.json"),
+        &real_page(id, "First", rev, &[], None),
+    );
+    fs.protect(&dir, "S1", pw()).unwrap();
+    fs.lock(&dir);
+    (dir, id, rev)
+}
+
+/// Puts a plain page folder into the section, as sync does with another device's plain files.
+fn put_plain(mem: &MemFs, dir: &Path, id: PageId, page: &[u8]) -> PathBuf {
+    let folder = dir.join(id.to_string());
+    mem.mkdir_all(&folder);
+    mem.put(&folder.join("page.json"), page);
+    folder
+}
+
+fn listed(fs: &SealedFs, dir: &Path) -> Vec<PageId> {
+    let bytes = fs.read(&dir.join("section.json"), 1 << 20).unwrap();
+    let file = read_section(&bytes, &Limits::default()).unwrap();
+    file.pages.iter().map(|e| e.id).collect()
+}
+
+#[test]
+fn a_page_another_device_added_is_sealed_and_listed_at_unlock() {
+    let mem = MemFs::new();
+    let fs = sealed_on(&mem);
+    let (dir, first, _) = locked_real_section(&mem, &fs);
+    let (new, segment) = (
+        PageId::generate(&SystemClock::new()),
+        SegmentId::generate(&SystemClock::new()),
+    );
+    let page = real_page(new, "Added elsewhere", revision(), &[], Some(segment));
+    let folder = put_plain(&mem, &dir, new, &page);
+    mem.mkdir_all(&folder.join("ink"));
+    let ink = folder.join("ink").join(format!("{segment}.onk"));
+    mem.put(&ink, b"inky");
+
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert!(!mem.exists(&folder.join("page.json")) && !mem.exists(&ink));
+    assert_eq!(listed(&fs, &dir), vec![first, new]);
+    assert_eq!(fs.read(&folder.join("page.json"), 1 << 20).unwrap(), page);
+    assert_eq!(fs.read(&ink, 1 << 20).unwrap(), b"inky");
+}
+
+#[test]
+fn a_page_another_device_edited_becomes_a_conflict_copy_and_an_older_one_goes() {
+    let mem = MemFs::new();
+    let fs = sealed_on(&mem);
+    let (dir, id, base) = locked_real_section(&mem, &fs);
+    let theirs = revision();
+    let edited = real_page(id, "Edited elsewhere", theirs, &[base], None);
+    let folder = put_plain(&mem, &dir, id, &edited);
+
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert!(!mem.exists(&folder.join("page.json")));
+    let kept = folder.join(".conflicts").join(format!("{theirs}.json"));
+    assert_eq!(fs.read(&kept, 1 << 20).unwrap(), edited);
+    let current = fs.read(&folder.join("page.json"), 1 << 20).unwrap();
+    assert_eq!(current, real_page(id, "First", base, &[], None));
+
+    // A plain copy of a save the sealed page was made from is only a leftover.
+    let ours = real_page(id, "Edited here", revision(), &[base], None);
+    fs.replace_durable(&folder.join("page.json"), &ours).unwrap();
+    fs.remove_file(&kept).unwrap();
+    fs.lock(&dir);
+    put_plain(&mem, &dir, id, &real_page(id, "Old title", base, &[], None));
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert!(!mem.exists(&folder.join("page.json")));
+    assert_eq!(fs.read(&folder.join("page.json"), 1 << 20).unwrap(), ours);
+    assert!(fs.metadata(&kept).is_err());
+}
+
+#[test]
+fn a_plain_page_that_is_still_arriving_stays_until_it_is_whole() {
+    let mem = MemFs::new();
+    let fs = sealed_on(&mem);
+    let (dir, first, _) = locked_real_section(&mem, &fs);
+    let (new, segment) = (
+        PageId::generate(&SystemClock::new()),
+        SegmentId::generate(&SystemClock::new()),
+    );
+    let page = real_page(new, "Arriving", revision(), &[], Some(segment));
+    let folder = put_plain(&mem, &dir, new, &page);
+
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(mem.get(&folder.join("page.json")).unwrap(), page);
+    assert_eq!(listed(&fs, &dir), vec![first]);
+
+    fs.lock(&dir);
+    mem.mkdir_all(&folder.join("ink"));
+    mem.put(&folder.join("ink").join(format!("{segment}.onk")), b"inky");
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert!(!mem.exists(&folder.join("page.json")));
+    assert_eq!(listed(&fs, &dir), vec![first, new]);
+}
+
+#[test]
+fn a_page_that_cannot_be_sealed_stays_plain_and_is_taken_in_next_time() {
+    let mem = MemFs::new();
+    let (dir, first, _) = locked_real_section(&mem, &sealed_on(&mem));
+    let faults = FaultFs::new(DurabilityModel::Ntfs);
+    faults.mkdir_all(&dir.join(SEALED_DIR));
+    for file in mem.files() {
+        faults.put(&file, &mem.get(&file).unwrap());
+    }
+    let new = PageId::generate(&SystemClock::new());
+    let folder = dir.join(new.to_string());
+    let page = real_page(new, "Added elsewhere", revision(), &[], None);
+    faults.mkdir_all(&folder);
+    faults.put(&folder.join("page.json"), &page);
+    let fs = SealedFs::new(Arc::new(faults.clone()), p("/data/journal"));
+    faults.inject(FaultRule {
+        pattern: "S1/.sealed/".into(),
+        kind: FsErrorKind::DiskFull,
+        times: Some(1),
+    });
+
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(faults.get(&folder.join("page.json")).unwrap(), page);
+    fs.lock(&dir);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert!(!faults.exists(&folder.join("page.json")));
+    assert_eq!(listed(&fs, &dir), vec![first, new]);
+}
+
+#[test]
+fn removing_protection_keeps_a_plain_page_that_could_not_be_taken_in() {
+    let mem = MemFs::new();
+    let fs = sealed_on(&mem);
+    let (dir, id, base) = locked_real_section(&mem, &fs);
+    let (theirs, segment) = (revision(), SegmentId::generate(&SystemClock::new()));
+    let edited = real_page(id, "Ink still arriving", theirs, &[base], Some(segment));
+    let folder = put_plain(&mem, &dir, id, &edited);
+
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    fs.unprotect(&dir).unwrap();
+    assert_eq!(
+        mem.get(&folder.join("page.json")).unwrap(),
+        real_page(id, "First", base, &[], None)
+    );
+    let kept = folder.join(".conflicts").join(format!("{theirs}.json"));
+    assert_eq!(mem.get(&kept).unwrap(), edited);
 }

@@ -49,10 +49,10 @@ function body(fields: TaskFields, zone: string): Record<string, unknown> {
 
 export function microsoftTodo(client: ConnectorsClient, zone: string): TasksApi {
   const headers = { Prefer: `outlook.timezone="${zone}"` };
-  let listUrl: string | null = null;
+  let listId: string | null = null;
 
-  async function tasksUrl(): Promise<string> {
-    if (listUrl) return listUrl;
+  async function findList(): Promise<string> {
+    if (listId) return listId;
     const lists = await requestConnector<Page<{ id: string; wellknownListName?: string }>>(
       'microsoft',
       [...ACCESS],
@@ -62,9 +62,11 @@ export function microsoftTodo(client: ConnectorsClient, zone: string): TasksApi 
     const all = lists.data?.value ?? [];
     const chosen = all.find((one) => one.wellknownListName === 'defaultList') ?? all[0];
     if (!chosen) throw new ConnectorHttpError(404, JSON.stringify({ error: { message: 'No task list was found.' } }));
-    listUrl = `${GRAPH}/${encodeURIComponent(chosen.id)}/tasks`;
-    return listUrl;
+    listId = chosen.id;
+    return listId;
   }
+
+  const tasksUrl = async (): Promise<string> => `${GRAPH}/${encodeURIComponent(await findList())}/tasks`;
 
   const send = async (method: 'POST' | 'PATCH', url: string, fields: TaskFields): Promise<RemoteTask> => {
     const reply = await client.request('microsoft', [...ACCESS], {
@@ -81,6 +83,8 @@ export function microsoftTodo(client: ConnectorsClient, zone: string): TasksApi 
   return {
     service: 'microsoft',
     label: 'Microsoft To Do',
+    keepsTime: true,
+    listId: findList,
     async list() {
       const found: RemoteTask[] = [];
       let url: string | null = await tasksUrl();

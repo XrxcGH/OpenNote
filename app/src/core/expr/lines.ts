@@ -9,7 +9,7 @@ import type { Dialect } from './dialect';
 import { asExprError, ExprError, type ExprProblem } from './errors';
 import type { FormatOptions } from './numfmt';
 import { formatExpression } from './print';
-import { formatQuantity, type Quantity, type UnitSystem } from './quantity';
+import { formatQuantity, isPlain, type Quantity, type UnitSystem } from './quantity';
 import { evaluateQuantity, type QuantityEnv, type UserFunction } from './quantityEval';
 import { solveLine } from './lineSolve';
 import { parseStatement } from './statement';
@@ -87,15 +87,25 @@ class Page {
     return this.variables.has(name) || this.functions.has(name);
   }
 
+  /** True for a page name that a number before it multiplies: a function, or a value with no unit. */
+  private multiplies(name: string): boolean {
+    const value = this.variables.get(name);
+    return this.functions.has(name) || (value !== undefined && value.display === null && isPlain(value.dim));
+  }
+
   /**
-   * The dialect for one line. The page's own names, and the parameters of a function being defined, win over units of
-   * the same name, so after `m = 4` the line `2m =` is 8 and not 2 meters, and in `f(t) = 5t` the t is not tonnes.
+   * The dialect for one line. The page's plain names, its functions, and the parameters of a function being defined
+   * win over units of the same name, so after `m = 4` the line `2m =` is 8 and not 2 meters, and in `f(t) = 5t` the t
+   * is not tonnes. A name whose value has a unit does not: after `m = 80 kg`, `5 m` is still 5 meters.
    */
   private lineDialect(params: readonly string[]): Dialect {
     const { dialect } = this.options;
     const units = dialect.units;
     if (units === undefined) return dialect;
-    return { ...dialect, units: { has: (name) => !this.owns(name) && !params.includes(name) && units.has(name) } };
+    return {
+      ...dialect,
+      units: { has: (name) => !this.multiplies(name) && !params.includes(name) && units.has(name) },
+    };
   }
 
   /** The names in the tree that the page defined, in order of first use. */

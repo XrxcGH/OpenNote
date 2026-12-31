@@ -12,6 +12,7 @@ import type { SheetMeta } from '../keys/state';
 import type { Box, GridCell } from '../keys/grid';
 import { readSheet, sheetPatch, styleById } from '../sheet/model';
 import type { CellStyle, Sheet, StyleChange } from '../sheet/model';
+import { filteredRows } from '../smart/displayState';
 import { writeFormat } from '../sheet/formatTarget';
 import type { CellHost, Step } from '../sheet/formatTarget';
 import { edgesAlong } from './borders';
@@ -67,7 +68,7 @@ export function fillContent(
   const { state } = view;
   const cells = cellsOf(state.doc);
   const texts = cells.map((row) => row.map((cell) => cell.node.textContent));
-  const plan = planFill(texts, drop.source, drop.box, drop.direction, mode, options);
+  const plan = planFill(texts, drop.source, drop.box, drop.direction, mode, options, filteredRows(state));
   const fresh = newCells(drop);
   const contentAt = (at: GridCell): Fragment => cells[at.row]?.[at.column]?.node.firstChild?.content ?? Fragment.empty;
   const kept = before ?? new Map(fresh.map((at) => [key(at), contentAt(at)] as const));

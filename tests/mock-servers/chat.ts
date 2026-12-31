@@ -83,9 +83,13 @@ export function addTeams(
     json: { id: `folder-${params.channel}`, parentReference: { driveId: `drive-${params.team}` } },
   }));
   server.route('PUT graph.microsoft.com/v1.0/drives/:drive/items/*', (request, params) => {
-    const name = decodeURIComponent(request.path.split(':/')[1]?.split(':/')[0] ?? '');
+    let name = decodeURIComponent(request.path.split(':/')[1]?.split(':/')[0] ?? '');
+    const taken = files.some((one) => one.drive === params.drive && one.name === name);
+    // Without `rename`, Graph puts the new content over the file of that name.
+    if (taken && request.query['@microsoft.graph.conflictBehavior'] === 'rename')
+      name = name.replace(/(\.\w+)$/, ' 1$1');
     files.push({ drive: params.drive ?? '', folder: '', name, bytes: request.body.length });
-    return { json: { webUrl: `https://contoso.sharepoint.example/${encodeURIComponent(name)}` } };
+    return { json: { name, webUrl: `https://contoso.sharepoint.example/${encodeURIComponent(name)}` } };
   });
   server.route('POST graph.microsoft.com/v1.0/teams/:team/channels/:channel/messages', (request, params) => {
     const body = request.json<{ body: { content: string }; hostedContents?: unknown[] }>();

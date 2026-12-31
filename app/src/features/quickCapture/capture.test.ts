@@ -16,4 +16,9 @@ describe('quick capture text', () => {
   it('keeps a title within the 200 character limit', () => {
     expect(splitCapture('a'.repeat(500))?.title).toHaveLength(200);
   });
+
+  it('keeps the whole first line in the body when the title is cut', () => {
+    const long = 'a'.repeat(250);
+    expect(splitCapture(`${long}\nmore`)?.body).toBe(`${long}\nmore`);
+  });
 });

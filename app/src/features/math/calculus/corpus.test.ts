@@ -3,7 +3,7 @@
 // its values against the textbook's answer (an antiderivative may differ by a constant); a number is checked as text.
 import { describe, expect, it } from 'vitest';
 import type { Node } from '../../../core/expr';
-import { calculusAnswer } from './index';
+import { calculusAnswer, suggestion } from './index';
 import { evaluator, parameterValues } from './numeric';
 import { expression } from './read';
 
@@ -185,6 +185,7 @@ describe('questions that have no answer', () => {
     ['lim_(x→0) 1/x =', 'noLimit'],
     ['Σ_(n=1)^∞ 1/n =', 'diverges'],
     ['∫_-1^1 1/x dx =', 'undefinedOnInterval'],
+    ['∫_1^4 1/(x-3)^2 dx =', 'undefinedOnInterval'],
     ['∫_1^∞ 1/x dx =', 'diverges'],
   ])('%s says %s', (source, reason) => {
     const found = calculusAnswer(source, { mode: 'text' })!;
@@ -192,9 +193,24 @@ describe('questions that have no answer', () => {
     expect(found.solved.ok ? '' : found.solved.reason).toBe(reason);
   });
 
+  it('works out an integral whose denominator is small but never zero', () => {
+    expect(solved('∫_-1^1 1/(0.0000000001*(x^2+1)) dx =').answer.text).toContain('1.5708e10');
+    expect(solved('∫_-1000^1000 1/(x^2+1) dx =').answer.text).toContain('3.13959');
+  });
+
+  it('still works out an improper integral that converges', () => {
+    expect(solved('∫_0^1 1/sqrt(x) dx =').answer.text).toBe('2');
+  });
+
   it('leaves ordinary lines and equations alone', () => {
     for (const source of ['rent = 1200', 'x + 2 = 5', 'd = 4', 'the integral of x', 'lim =', '2 + 2 =']) {
       expect(calculusAnswer(source, { mode: 'text' }), source).toBeNull();
     }
+  });
+});
+
+describe('lines that once threw', () => {
+  it.each(['lim_(n->oo) n!/n^n =', 'd/dx(x!) =', 'int pi (1+1/x) dx =', 'd/dx(x/0) ='])('%s', (line) => {
+    expect(() => suggestion(line, { mode: 'text' })).not.toThrow();
   });
 });
