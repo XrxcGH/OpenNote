@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- A page's PDF copy in Dropbox, Box, or a WebDAV folder is no longer replaced with whatever page is on screen. The copy waits until its page is open, and updating it by hand asks you to open the page first.
+- After you change your Google or Microsoft account or its main task list, syncing no longer removes your tasks from Upcoming.
+- Syncing with Google Tasks no longer removes the time of day from a task.
+- A synced task that you set to repeat, or turn into an event, is no longer removed from Google Tasks or Microsoft To Do.
+- In a filtered table, delete, fill, copy, cut, and paste leave the filtered-out rows alone.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

@@ -20,6 +20,7 @@ import type { Clip } from '../engine/paste/clip';
 import { boxOfSelection, selectBox } from '../sheet/formatTarget';
 import { readSheet, tableName } from '../sheet/model';
 import type { Box } from '../sheet/model';
+import { filteredRows } from '../smart/display';
 import { appLocale } from '../smart/locale';
 import { copyCells } from './copy';
 import { modeOf, type SheetMode } from '../keys/state';
@@ -31,7 +32,12 @@ const key = new PluginKey('sheetClipboard');
 /** The last cells this window copied, for Paste special when the system clipboard cannot be read. */
 let lastCopy: { html: string; text: string } | null = null;
 
-const cellCount = (box: Box): number => (box.bottom - box.top + 1) * (box.right - box.left + 1);
+/** The cells of the box in rows that show. */
+function cellCount(box: Box, hidden: ReadonlySet<number>): number {
+  let rows = 0;
+  for (let row = box.top; row <= box.bottom; row++) if (!hidden.has(row)) rows++;
+  return rows * (box.right - box.left + 1);
+}
 
 function copySelection(host: TableExtraHost, view: EditorView, data: DataTransfer | null): Box | null {
   if (!(view.state.selection instanceof CellSelection) || !data) return null;
@@ -43,6 +49,7 @@ function copySelection(host: TableExtraHost, view: EditorView, data: DataTransfe
     table,
     sheet,
     box,
+    hiddenRows: filteredRows(view.state),
     locale: appLocale(),
     block: host.block,
     name: tableName(sheet),
@@ -55,8 +62,8 @@ function copySelection(host: TableExtraHost, view: EditorView, data: DataTransfe
 }
 
 /** Clears the cut cells' text, styles, notes, and merges, as one undo step. */
-function clearBox(host: TableExtraHost, box: Box): void {
-  const cut = planCut(host.table(), readSheet(host.data()), box);
+function clearBox(host: TableExtraHost, box: Box, hidden: ReadonlySet<number>): void {
+  const cut = planCut(host.table(), readSheet(host.data()), box, hidden);
   void host.apply(() => cut.table, cut.patch ?? undefined);
 }
 
@@ -94,7 +101,8 @@ async function pasteClip(host: TableExtraHost, view: EditorView, clip: Clip, spe
   const table = host.table();
   const box = boxOfSelection(view.state, table);
   if (!box) return false;
-  const target = { table, sheet: readSheet(host.data()), box, block: host.block, page: host.page };
+  const hiddenRows = filteredRows(view.state);
+  const target = { table, sheet: readSheet(host.data()), box, block: host.block, page: host.page, hiddenRows };
   const plan = planPaste(target, clip, special, { newId });
   if (!plan) return false;
   // What was left out shows in a toast with the counts, so a large paste never loses cells without a word (walk 9
@@ -106,7 +114,7 @@ async function pasteClip(host: TableExtraHost, view: EditorView, clip: Clip, spe
   const done = await host.apply(() => plan.table, plan.patch ?? undefined);
   if (done && !host.editor.isDestroyed) {
     selectBox(host.editor, plan.box);
-    host.announce(t('sheetClipboard.announce.pasted', { cells: cellCount(plan.box) }));
+    host.announce(t('sheetClipboard.announce.pasted', { cells: cellCount(plan.box, hiddenRows) }));
   }
   return true;
 }
@@ -175,15 +183,16 @@ function clipboardHandlers(host: TableExtraHost, valuesNext: () => boolean) {
     copy(event: ClipboardEvent): boolean {
       const box = copySelection(host, view(), event.clipboardData);
       if (!box) return false;
-      host.announce(t('sheetClipboard.announce.copied', { count: cellCount(box) }));
+      host.announce(t('sheetClipboard.announce.copied', { count: cellCount(box, filteredRows(view().state)) }));
       return true;
     },
     cut(event: ClipboardEvent): boolean {
       if (!view().editable) return false;
       const box = copySelection(host, view(), event.clipboardData);
       if (!box) return false;
-      clearBox(host, box);
-      host.announce(t('sheetClipboard.announce.cut', { count: cellCount(box) }));
+      const hidden = filteredRows(view().state);
+      clearBox(host, box, hidden);
+      host.announce(t('sheetClipboard.announce.cut', { count: cellCount(box, hidden) }));
       return true;
     },
     paste(event: ClipboardEvent): boolean {

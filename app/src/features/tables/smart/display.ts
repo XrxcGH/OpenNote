@@ -213,6 +213,12 @@ export const displayState = new PluginKey<DisplayState>('opennote.smartDisplaySt
 export const decorationsOf = (state: EditorState): DecorationSet =>
   displayState.getState(state)?.set ?? DecorationSet.empty;
 
+/** The grid rows a filter hides, as the table shows them now. A change to a range leaves these rows alone. */
+export function filteredRows(state: EditorState): Set<number> {
+  const hidden = decorationsOf(state).find(undefined, undefined, (spec) => spec.kind === 'hidden');
+  return new Set(hidden.map((decoration) => state.doc.resolve(decoration.from).index()));
+}
+
 /** The views waiting for focus to leave their table block. */
 const waiting = new WeakSet<EditorView>();
 

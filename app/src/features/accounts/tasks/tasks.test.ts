@@ -144,6 +144,54 @@ describe('Google Tasks', () => {
   });
 });
 
+describe('what a sync must not remove', () => {
+  const stored = { id: 'g1', title: 'A', status: 'needsAction' as const, due: '2026-10-20T00:00:00.000Z' };
+  function account(listId: string, initial: GTask[]) {
+    const server = new MockServer();
+    const mock = addGoogleTasks(server, initial, { listId });
+    const { client } = createFakeConnectors({ connected: { google: 'sam@example.com' }, respond: server.respond });
+    return { api: googleTasks(client), mock };
+  }
+  const first = () => account('one', [{ ...stored, updated: '2026-10-01T10:00:00Z' }]);
+
+  it('keeps the tasks here after the account or the list changes, also with a state from an older version', async () => {
+    for (const older of [false, true]) {
+      const local = memoryList([]);
+      const state = (await syncTasks({ api: first().api, local, state: EMPTY_STATE })).state;
+      if (older) delete state.list;
+      const other = account('two', []);
+      const done = await syncTasks({ api: other.api, local, state });
+      expect(done.result.removed).toBe(0);
+      expect(local.tasks.get('google:g1')?.title).toBe('A');
+      expect([...other.mock.tasks.values()].map((one) => one.title)).toEqual(['A']);
+    }
+  });
+
+  it('keeps the time of day set here, which Google has no place for', async () => {
+    const { api, mock } = first();
+    const local = memoryList([task('mine', 'B', { date: '2026-10-21', time: '09:30' })]);
+    const state = (await syncTasks({ api, local, state: EMPTY_STATE })).state;
+    const second = await syncTasks({ api, local, state });
+    expect(second.result).toEqual({ pulled: 0, pushed: 0, removed: 0, conflicts: 0 });
+    expect(local.tasks.get('mine')?.time).toBe('09:30');
+    const sent = [...mock.tasks.values()].find((one) => one.title === 'B');
+    if (sent) Object.assign(sent, { title: 'B renamed', updated: new Date().toISOString() });
+    await syncTasks({ api, local, state: second.state });
+    expect(local.tasks.get('mine')).toMatchObject({ title: 'B renamed', time: '09:30' });
+  });
+
+  it('leaves the task at the service when the item here starts repeating', async () => {
+    const { api, mock } = first();
+    const local = memoryList([]);
+    const state = (await syncTasks({ api, local, state: EMPTY_STATE })).state;
+    // Still in Upcoming, no longer read as a task.
+    local.tasks.delete('google:g1');
+    const done = await syncTasks({ api, local: { ...local, has: (id) => id === 'google:g1' }, state });
+    expect(done.result).toEqual({ pulled: 0, pushed: 0, removed: 0, conflicts: 0 });
+    expect(mock.tasks.has('g1')).toBe(true);
+  });
+});
+
 describe('Microsoft To Do', () => {
   const zone = 'America/Los_Angeles';
 

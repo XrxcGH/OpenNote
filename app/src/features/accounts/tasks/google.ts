@@ -5,6 +5,7 @@ import type { ConnectorsClient } from '../../connectors';
 import type { RemoteTask, TaskFields, TasksApi } from './types';
 
 const BASE = 'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks';
+const LIST = 'https://tasks.googleapis.com/tasks/v1/users/@me/lists/@default';
 const ACCESS = ['tasksWrite'] as const;
 const MAX_PAGES = 20;
 
@@ -57,6 +58,13 @@ export function googleTasks(client: ConnectorsClient): TasksApi {
   return {
     service: 'google',
     label: 'Google Tasks',
+    keepsTime: false,
+    async listId() {
+      const reply = await requestConnector<{ id?: string }>('google', [...ACCESS], { url: LIST }, client);
+      const id = reply.data?.id;
+      if (!id) throw new ConnectorHttpError(404, JSON.stringify({ error: { message: 'No task list was found.' } }));
+      return id;
+    },
     async list() {
       const found: RemoteTask[] = [];
       let token: string | undefined;

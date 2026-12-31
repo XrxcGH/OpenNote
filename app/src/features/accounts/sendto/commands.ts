@@ -197,6 +197,7 @@ export async function sendTo(service: SendService, preset?: { format: SendFormat
     const host = accountsHost();
     announce(t('accounts.sendTo.working', { service: name }));
     const local = await prepare(host, scope, format, node, title);
+    if (local === 'notShown') return void showToast({ message: t('accounts.sendTo.openFirst', { name: title }) });
     if (!local || !node) return void showToast({ message: t('accounts.sendTo.empty'), tone: 'danger' });
     try {
       const copy = await sendFile(destination, local, {
@@ -222,15 +223,21 @@ async function copiesHere(): Promise<SentCopy[]> {
   return copiesOf(await loadCopies(), nodes).filter((copy) => copy.format !== 'png');
 }
 
-/** Sends the node again over its copy. */
-export async function updateCopy(copy: SentCopy, quiet = false): Promise<void> {
+/** Sends the node again over its copy. Answers whether it was sent. */
+export async function updateCopy(copy: SentCopy, quiet = false): Promise<boolean> {
   const name = NAMES[copy.service];
-  if (!(await isConnected(CONNECTOR[copy.service]))) return quiet ? undefined : tellNotConnected(name);
+  if (!(await isConnected(CONNECTOR[copy.service]))) {
+    if (!quiet) tellNotConnected(name);
+    return false;
+  }
+  let sent = false;
   const work = async () => {
     const host = accountsHost();
     const title = await titleOf(copy.node as NodeId, copy.name);
     if (!quiet) announce(t('accounts.sendTo.updating', { name: copy.name }));
     const local = await prepare(host, copy.scope, copy.format, copy.node as NodeId, title);
+    if (local === 'notShown')
+      return void (quiet || showToast({ message: t('accounts.sendTo.openFirst', { name: title }) }));
     if (!local) return void (quiet || showToast({ message: t('accounts.sendTo.empty'), tone: 'danger' }));
     try {
       const updated = await sendFile(destinationFor(copy.service, host), local, {
@@ -241,6 +248,7 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<void> {
         folderName: copy.folder,
         replace: copy.remote,
       });
+      sent = true;
       if (!quiet) {
         const message = t('accounts.sendTo.updated', { name: updated.name, service: name });
         showToast({ message });
@@ -252,6 +260,7 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<void> {
   };
   if (quiet) await work();
   else await attempt(name, work);
+  return sent;
 }
 
 /** Update the copy: the page's copy, or a choice when it, its section, and its notebook have several. */
@@ -319,9 +328,12 @@ export async function syncCopies(): Promise<number> {
     showToast({ message: t('accounts.sendTo.sync.nothing') });
     return 0;
   }
-  for (const copy of due) await updateCopy(copy);
-  const message = t('accounts.sendTo.sync.done', { count: due.length });
+  let sent = 0;
+  for (const copy of due) if (await updateCopy(copy)) sent += 1;
+  // None sent: each one has already said why.
+  if (sent === 0) return 0;
+  const message = t('accounts.sendTo.sync.done', { count: sent });
   showToast({ message });
   announce(message);
-  return due.length;
+  return sent;
 }

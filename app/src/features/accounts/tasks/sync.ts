@@ -3,9 +3,21 @@
 // newer change wins, and the other copy is written to the conflict log so nothing is lost silently. A task deleted on
 // one side is deleted on the other only if the other has not changed since; otherwise the change brings it back.
 //
+// A task that is still here but stops being one that syncs (it repeats now, or is an event) is left alone on both sides.
+//
 // The function does the work against a service's API and the local list, both passed in, and returns the new state for
 // the caller to save, so the whole thing is tested without a service or a screen.
-import type { Conflict, Link, LocalTask, LocalTasks, SyncResult, TaskFields, TasksApi, TasksState } from './types';
+import type {
+  Conflict,
+  Link,
+  LocalTask,
+  LocalTasks,
+  RemoteTask,
+  SyncResult,
+  TaskFields,
+  TasksApi,
+  TasksState,
+} from './types';
 
 const MAX_CONFLICTS = 50;
 
@@ -35,6 +47,7 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
   const stamp = new Date(now).toISOString();
   const state: TasksState = structuredClone(options.state);
   const result: SyncResult = { pulled: 0, pushed: 0, removed: 0, conflicts: 0 };
+  const list = await api.listId();
   const remote = new Map((await api.list()).map((task) => [task.id, task]));
   const here = new Map(local.read().map((task) => [task.id, task]));
   const put: LocalTask[] = [];
@@ -50,10 +63,26 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
     state.conflicts = [entry, ...state.conflicts].slice(0, MAX_CONFLICTS);
     result.conflicts += 1;
   };
+  // A service with no time of day is not compared on it, and a change from there keeps the time set here.
+  const shared = (task: TaskFields): TaskFields => (api.keepsTime ? task : { ...task, time: null });
+  const same = (a: TaskFields, b: TaskFields): boolean => sameFields(shared(a), shared(b));
+  const pull = (id: string, theirs: RemoteTask, time: string | null): LocalTask => {
+    const task = { id, ...fieldsOf(theirs), ...(api.keepsTime ? {} : { time }) };
+    put.push(task);
+    result.pulled += 1;
+    return task;
+  };
   const link = (id: string, remoteId: string, base: TaskFields) => {
     state.links[id] = { remote: remoteId, base: fieldsOf(base) } satisfies Link;
     delete state.seen[id];
   };
+
+  // Another account or list, or a state from before the list was kept: a task that isn't there was not deleted there,
+  // so its link is forgotten and nothing is removed.
+  if (state.list !== list) {
+    for (const [id, entry] of Object.entries(state.links)) if (!remote.has(entry.remote)) delete state.links[id];
+    state.list = list;
+  }
 
   const linkedRemote = new Set(Object.values(state.links).map((one) => one.remote));
 
@@ -65,23 +94,22 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
       delete state.links[id];
       continue;
     }
+    if (!mine && local.has?.(id)) continue;
     if (!mine && theirs) {
       // Deleted here. Gone there too, unless it changed there since.
-      if (sameFields(theirs, base)) {
+      if (same(theirs, base)) {
         await api.remove(theirs.id);
         delete state.links[id];
         result.removed += 1;
       } else {
-        put.push({ id, ...fieldsOf(theirs) });
-        link(id, theirs.id, theirs);
-        result.pulled += 1;
+        link(id, theirs.id, pull(id, theirs, base.time));
         conflict({ at: stamp, title: theirs.title, kept: 'there', other: fieldsOf(base) });
       }
       continue;
     }
     if (mine && !theirs) {
       // Deleted there. Gone here too, unless it changed here since.
-      if (sameFields(mine, base)) {
+      if (same(mine, base)) {
         drop.push(id);
         delete state.links[id];
         result.removed += 1;
@@ -95,10 +123,10 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
       continue;
     }
     if (!mine || !theirs) continue;
-    const changedHere = !sameFields(mine, base);
-    const changedThere = !sameFields(theirs, base);
+    const changedHere = !same(mine, base);
+    const changedThere = !same(theirs, base);
     if (!changedHere && !changedThere) continue;
-    if (changedHere && changedThere && sameFields(mine, theirs)) {
+    if (changedHere && changedThere && same(mine, theirs)) {
       link(id, theirs.id, theirs);
       continue;
     }
@@ -117,9 +145,7 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
       link(id, updated.id, mine);
       result.pushed += 1;
     } else {
-      put.push({ id, ...fieldsOf(theirs) });
-      link(id, theirs.id, theirs);
-      result.pulled += 1;
+      link(id, theirs.id, pull(id, theirs, mine.time));
     }
   }
 
@@ -127,9 +153,7 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
   for (const task of remote.values()) {
     if (linkedRemote.has(task.id)) continue;
     const id = localIdFor(api.service, task.id);
-    put.push({ id, ...fieldsOf(task) });
-    link(id, task.id, task);
-    result.pulled += 1;
+    link(id, task.id, pull(id, task, here.get(id)?.time ?? null));
   }
 
   // New here: send it there.

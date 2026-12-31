@@ -4,6 +4,7 @@ import { commandContext } from '../../../commands/registry';
 import type { NodeId } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
 import { collectRequest, pageCount, resolveTarget } from '../../interop';
+import { shownMounted } from '../../page';
 import { renderShownPage } from '../../pages';
 import type { AccountsHost } from '../host';
 import { bytesPart } from '../host';
@@ -35,7 +36,7 @@ async function stage(host: AccountsHost, name: string, bytes: Uint8Array, mime: 
 
 /**
  * The file for what is sent. `node` is the page, section, or notebook; null for the lasso's selection. Answers null when
- * there is nothing to send (an empty section).
+ * there is nothing to send (an empty section), and 'notShown' for a page's PDF when that page isn't the one on screen.
  */
 export async function prepare(
   host: AccountsHost,
@@ -43,7 +44,7 @@ export async function prepare(
   format: SendFormat,
   node: NodeId | null,
   title: string,
-): Promise<LocalFile | null> {
+): Promise<LocalFile | 'notShown' | null> {
   const context = commandContext('palette');
   const office = officeOf(format);
   if (scope === 'selection') {
@@ -58,7 +59,11 @@ export async function prepare(
     return stage(host, fileNameOf(title, 'docx'), word, DOCX);
   }
   if (scope === 'page' && format === 'pdf') {
+    // The PDF is drawn from the screen, so this page must be there before and after drawing.
+    const mounted = shownMounted.get();
+    if (mounted?.page.id !== node) return 'notShown';
     const pdf = await renderShownPage(context, 'pdf');
+    if (shownMounted.get() !== mounted) return 'notShown';
     return pdf ? stage(host, pdf.name, pdf.bytes, pdf.mime) : null;
   }
   if (!node || !office) return null;

@@ -17,6 +17,7 @@ export const accountsSendTo = {
   nothing: 'Open a page first.',
   untitled: 'Untitled',
   empty: 'There was nothing to send.',
+  openFirst: 'Open “{name}” first, then try again.',
   noCopy: 'This page, its section, and its notebook have not been sent to a cloud service.',
   working: 'Sending to {service}…',
   updating: 'Updating {name}…',
