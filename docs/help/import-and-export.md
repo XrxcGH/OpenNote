@@ -128,7 +128,7 @@ Choose Open file on the Home tab, or press Ctrl+K and choose Open file. In Explo
 
 - The file opens as a page in the Opened files notebook. It stays where it is, with its name.
 - What you type is saved back into the file a moment later. If another app changes the file, the page shows the new text.
-- If both the page and the file changed, OpenNote unlinks them and changes neither. Choose Open the file's version in the message, or open the file again, to get the file's text as another page.
+- If both the page and the file changed, OpenNote unlinks them, and changes neither. Choose Open the file's version in the message, or open the file again, to get the file's text as another page.
 - Some files have formatting that OpenNote can't write back exactly, such as front matter, Markdown tables, or an encoding other than UTF-8. Such a file opens as a copy, and OpenNote never changes it.
 - In a text file, each line of the page is a line of the file, and characters such as `*` and `#` are plain text. Line endings and the last newline stay as they were.
 - To open Markdown and text files in OpenNote by double-clicking, press Ctrl+K, and choose Make OpenNote the default app. Windows shows its Default apps page, where you choose OpenNote.

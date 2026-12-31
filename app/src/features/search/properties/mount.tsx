@@ -3,7 +3,7 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { MountedPage } from '../../page';
-import { trackPageTyping } from '../../page/sync/pageTyping';
+import { trackPageTyping } from '../../page';
 import { PropertiesBar } from './PropertiesBar';
 import { CHIP_INSET, NARROW_AREA, chipLimit } from './placement';
 import styles from './properties.module.css';

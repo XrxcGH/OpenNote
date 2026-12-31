@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+/* eslint-disable opennote/feature-boundaries -- The test runs the page's own sync queue. */
 import { createSyncQueue } from '../../page/sync/queue';
 import type { SyncHost } from '../../page/sync/queue';
 import { lineStroke } from '../geometry/fixtures';

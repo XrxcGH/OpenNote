@@ -16,8 +16,7 @@ import { LISTS_META } from '../../../editor/extensions/listItem';
 import { newId } from '../../../editor/ids';
 import { META_ELEMENT_DATA, META_HIGHLIGHT, META_REMOTE } from '../../../editor/meta';
 import { t } from '../../../strings/t';
-import { shownMounted } from '../../page';
-import { queueInternals } from '../../page/sync/queue';
+import { queueInternals, shownMounted } from '../../page';
 import { copyLinkText } from '../deeplink/copy';
 import { formatLink } from '../deeplink/url';
 import { KNOWN_TAGS, TODO, isKnownTag, normalizeTag, tagIcon, tagName } from '../lineTags/defs';
@@ -314,7 +313,13 @@ class ElementLayer {
     if (this.dead || this.view.isDestroyed || !block || !page || !this.tracked) return;
     const tr = this.view.state.tr;
     if (ensureIds(tr, newId)) {
-      this.view.dispatch(tr.setMeta(META_HIGHLIGHT, true).setMeta('addToHistory', false));
+      // The new IDs are part of this write, so they must not start another delay.
+      this.suspended = true;
+      try {
+        this.view.dispatch(tr.setMeta(META_HIGHLIGHT, true).setMeta('addToHistory', false));
+      } finally {
+        this.suspended = false;
+      }
     }
     const next = readLineData(this.view.state.doc);
     const lists = this.pendingLists;

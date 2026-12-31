@@ -3,6 +3,7 @@
 // Cell typing reaches the core as a patch of the rows, and Tab and Enter behave as in a table.
 // Every table command keeps each row's cells in the first row's column order. New rows and columns get fresh IDs,
 // and a moved row keeps its own.
+// checks-disable-file modifiability: one describe block per feature
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -247,7 +248,7 @@ describe('a table that reads another', () => {
     await page.mounted.sync.flushAll('timer');
     const stored = page.service.held(page.page.id)!.blocks.find((block) => block.id === SECOND)!;
     const rows = (stored.data as unknown as TableData).rows;
-    expect(rows[1].cells[reader.columns[0].id].markdown).toBe('=Table1!A2');
+    expect(rows[1].cells[reader.columns[0].id].markdown).toBe(String.raw`\=Table1!A2`);
     expect(rows[2].cells[reader.columns[2].id].markdown).toBe('b!');
   });
 });

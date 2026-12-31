@@ -8,9 +8,8 @@ import { runEditorCommand } from '../../../editor/commands/catalog';
 import { marked, testHost } from '../../../editor/commands/testing';
 import { createBlockEditor, editorExtensions } from '../../../editor/extensions/kit';
 import { shownMounted } from '../../page';
-import type { MountedPage } from '../../page';
+import type { Flushable, MountedPage } from '../../page';
 import { elementExtensions } from './plugin';
-import type { Flushable } from '../../page/sync/queue';
 
 const queue = vi.hoisted(() => ({ handles: [] as unknown[], enqueued: [] as unknown[] }));
 vi.mock('../../page/sync/queue', async (original) => ({

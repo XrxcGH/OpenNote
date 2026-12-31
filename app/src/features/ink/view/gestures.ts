@@ -47,6 +47,7 @@ export function gesturesOn(which: 'scribbleErase' | 'circleSelect'): boolean {
   return isEnabled('ink.gestures') && getSettings().ink.gestures[which];
 }
 
+// checks-disable-next-line modifiability: one function whose steps share its state; split it when it grows again
 export function createGestures(host: InkHost) {
   let pending: Pending | null = null;
 

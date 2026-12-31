@@ -6,6 +6,7 @@ import { META_AUTO_CHANGE, META_COMMAND } from '../../../editor/meta';
 import { PageServiceError } from '../../../services/pages/types';
 import { t } from '../../../strings/t';
 import { showToast } from '../../../ui/toast';
+// eslint-disable-next-line opennote/feature-boundaries -- the test adds the suggestion plugin itself
 import { suggestingPlugin } from '../../review/extension';
 import { setPrefs } from '../qol/prefs';
 import { exitHook } from './queue';

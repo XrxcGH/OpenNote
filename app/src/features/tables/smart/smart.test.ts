@@ -1,6 +1,7 @@
 // Smart tables without an editor (Phase 7): how typed cells become a typed table, what a cell shows, fill, sort,
 // filter, number formats, totals, and the chart a table gives. The operations run against a fake table block that
 // keeps the data a real one would send.
+// checks-disable-file modifiability: one describe block per feature
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { tableDataToDoc } from '../../../editor/table/mapping';
@@ -237,7 +238,7 @@ describe('sorting formulas', () => {
 
   it('keeps pinned rows and marks, and writes #REF! above row 1', async () => {
     const table = fake([TEXT[0], ['a', '3', '', '=B1*$B$1'], ['b', '2', '', ''], ['c', '1', '', '=B2+B4']]);
-    table.data().rows[1].cells.total.markdown = String.raw`**\=B1\*$B$1**`;
+    table.data().rows[1].cells.total.markdown = String.raw`**\=B1\*\$B\$1**`;
     await sortColumn(table.inst, 1, false);
     const [first, , last] = column(table.data(), 3);
     expect(first).toBe('=#REF!+B2');
