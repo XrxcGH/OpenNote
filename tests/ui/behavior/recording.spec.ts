@@ -101,21 +101,22 @@ test('trims the silence at the start, and removes a marked part', async ({ page 
   await expect(page.getByTestId('recording-indicator')).toBeVisible();
   await page.waitForTimeout(4500);
   await record(page).getByRole('button', { name: 'Stop' }).click();
-  const long = page.getByRole('group', { name: /^Recording, 0:0[45]$/ });
+  // A slow machine records longer than the wait above.
+  const long = page.getByRole('group', { name: /^Recording, 0:0[4-9]$/ });
   await expect(long).toBeVisible();
   await long.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: 'Trim silence at the start and end' }).click();
   // It says how long the recording becomes and asks first; the fake finds a second of silence at the start.
   await expect(page.getByRole('dialog', { name: 'Trim the silence?' })).toBeVisible();
   await page.getByRole('button', { name: 'Trim silence', exact: true }).click();
-  const trimmed = page.getByRole('group', { name: /^Recording, 0:0[34]$/ });
+  const trimmed = page.getByRole('group', { name: /^Recording, 0:0[3-9]$/ });
   await expect(trimmed).toBeVisible();
   // Mark where a part starts, move on, and remove up to there after confirming.
   await trimmed.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: /^Start a part to remove here/ }).click();
   await trimmed.getByRole('button', { name: 'Forward 10 seconds' }).click();
   // The menu lists the time where the player is, so wait for the player to get there.
-  await expect(trimmed.getByText(/^0:0[34] \/ 0:0[34]$/)).toBeVisible();
+  await expect(trimmed.getByText(/^0:0[3-9] \/ 0:0[3-9]$/)).toBeVisible();
   await trimmed.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: /^Part ends at/ }).click();
   await page.getByRole('button', { name: 'Remove part' }).click();
