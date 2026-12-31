@@ -15,6 +15,7 @@ use opennote_core::NotebookId;
 
 use super::enex_xml::{read_notes, RawNote};
 use super::enml::Converter;
+use super::files::find_files;
 use super::placement::{decode_resources, Placement};
 use super::xmltree;
 use crate::dates::parse_date;
@@ -26,7 +27,8 @@ use crate::run::{Phase, Unit};
 use crate::sink::{with_sink, ImportEnv, ImportSink};
 use crate::tree::{section_orders, SectionBuilder};
 
-/// Imports an ENEX file into a new notebook. A folder imports every `.enex` file in it, each as a section.
+/// Imports an ENEX file into a new notebook. A folder imports every `.enex` file in it and in its subfolders, each
+/// as a section.
 pub fn import_enex(path: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink) -> Result<Report> {
     if path.is_dir() {
         return import_enex_folder(path, env, sink);
@@ -39,16 +41,10 @@ pub fn import_enex(path: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink) 
     import_counted(BufReader::new(file), &name, total, env, sink)
 }
 
-/// Imports the `.enex` files of a folder into one notebook, with a section for each file.
+/// Imports the `.enex` files below a folder into one notebook, with a section for each file.
 fn import_enex_folder(dir: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink) -> Result<Report> {
-    let mut files: Vec<_> = std::fs::read_dir(dir)
-        .and_then(|iter| iter.collect::<std::io::Result<Vec<_>>>())
-        .map_err(|e| InteropError::io(dir, e))?
-        .into_iter()
-        .map(|entry| entry.path())
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("enex")))
-        .collect();
-    files.sort();
+    let (mut files, mut skipped) = (Vec::new(), Vec::new());
+    find_files(dir, dir, &["enex"], &mut files, &mut skipped)?;
     if files.is_empty() {
         return Err(InteropError::format(
             dir.display().to_string(),
@@ -57,7 +53,7 @@ fn import_enex_folder(dir: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink
     }
     let sizes: Vec<u64> = files
         .iter()
-        .map(|f| std::fs::metadata(f).map_or(0, |m| m.len()))
+        .map(|(path, _)| std::fs::metadata(path).map_or(0, |m| m.len()))
         .collect();
     let name = dir
         .file_name()
@@ -68,19 +64,19 @@ fn import_enex_folder(dir: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink
         let now = env.clock.now();
         sink.notebook(NotebookFile::new(NotebookId::generate(env.clock), name.clone(), now))?;
         let mut report = Report::new(ReportKind::Import, format!("Evernote exports \"{name}\""));
+        for (name, why) in skipped {
+            report.general.skipped(name, why);
+        }
         let mut sections = Vec::new();
         let mut offset = 0;
-        for (path, size) in files.iter().zip(&sizes) {
+        for ((path, section_name), size) in files.iter().zip(&sizes) {
             let file = File::open(path).map_err(|e| InteropError::io(path, e))?;
-            let stem = path
-                .file_stem()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let read = Arc::new(AtomicU64::new(0));
             let counted = Counting {
                 inner: BufReader::new(file),
                 read: Arc::clone(&read),
             };
-            let (section, part) = read_section(counted, &stem, offset, &read, env, sink)?;
+            let (section, part) = read_section(counted, section_name, offset, &read, env, sink)?;
             report.pages.extend(part.pages);
             report.general.entries.extend(part.general.entries);
             sections.extend(section);

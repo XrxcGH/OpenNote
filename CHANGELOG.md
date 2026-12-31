@@ -68,6 +68,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Syncing with Google Tasks no longer removes the time of day from a task.
 - A synced task that you set to repeat, or turn into an event, is no longer removed from Google Tasks or Microsoft To Do.
 - In a filtered table, delete, fill, copy, cut, and paste leave the filtered-out rows alone.
+- Opening a shared `.opennote` file brings in its notes, even when it holds more Word, Excel, or PowerPoint attachments than pages. Before, only the attachments could come in.
+- Importing a folder of Evernote export files includes the ones in its subfolders, each as a section named for its folder and file.
+- Importing a Word file now says when equations are left out, and when a document or page ends up empty. Before, they disappeared without a word.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

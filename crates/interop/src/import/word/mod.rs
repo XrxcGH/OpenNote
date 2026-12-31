@@ -53,7 +53,7 @@ use crate::error::{InteropError, Result};
 use crate::page_builder::PageBuilder;
 use crate::report::{PageReport, Report};
 use crate::sink::{ImportEnv, ImportSink};
-use entries::{cut_entries, found_entries, loss_entries};
+use entries::{cut_entries, empty_page_entry, found_entries, loss_entries, no_pages_entry};
 use opennote_core::model::{JsonMap, Paper};
 use opennote_core::{Clock, ElementId, PageId};
 
@@ -342,6 +342,7 @@ pub(super) fn convert_archive<R: Read + Seek>(
     cut_entries(cut, raw_pages.len(), &mut general);
     found_entries(&doc, options.changes, &mut general);
     loss_entries(&doc.stats, &doc.setup_report, &package, &mut general);
+    no_pages_entry(raw_pages.len(), name, &mut general);
     let mut converted = Converted {
         pages: Vec::new(),
         general: general.entries,
@@ -402,6 +403,7 @@ fn convert_page<R: Read + Seek>(
     } = input;
     let created = raw.created.or(package.props.created).unwrap_or_else(|| env.clock.now());
     let modified = package.props.modified.unwrap_or(created).max(created);
+    let emptied = raw.only_equations();
     let (mut blocks, fmts): (Vec<Block>, Vec<Vec<Option<Fmt>>>) = assemble::formatted(raw.items).into_iter().unzip();
     let mut report = PageReport {
         title: title.clone(),
@@ -415,6 +417,7 @@ fn convert_page<R: Read + Seek>(
     let over_before = package.over_budget;
     let (placed, lost) = place_images(&mut blocks, &mut builder, package);
     let too_big = package.over_budget - over_before;
+    empty_page_entry(emptied, &mut report);
     let tables = blocks.iter().filter(|b| matches!(b, Block::Table { .. })).count();
     let formatted: Vec<Formatted> = blocks.into_iter().zip(fmts).collect();
     push_formatted(&mut builder, formatted, &doc.records, &package.numbering, env.clock);

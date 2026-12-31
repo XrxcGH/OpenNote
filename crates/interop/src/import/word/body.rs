@@ -80,6 +80,8 @@ pub(super) struct Para {
     pub shaded: bool,
     /// Its formatting.
     pub fmt: Fmt,
+    /// Whether it held an equation, which is left out.
+    pub equation: bool,
 }
 
 /// A piece of the body.
@@ -98,6 +100,7 @@ pub(super) struct Stats {
     pub text_boxes: usize,
     pub shapes: usize,
     pub objects: usize,
+    pub equations: usize,
     pub note_marks: usize,
     pub hidden_runs: usize,
     pub images: usize,
@@ -271,8 +274,17 @@ impl<'a> Reader<'a> {
                 "w:customxml" | "w:smarttag" | "w:txbxcontent" => self.block_content(e, items),
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
+                "m:omath" | "m:omathpara" => self.equation(e),
                 _ => {}
             }
+        }
+    }
+
+    /// Counts the equations of a `m:oMath` or `m:oMathPara`, which are not imported. One that the import's
+    /// choice about tracked changes removes is not a loss.
+    fn equation(&mut self, e: &Element) {
+        if self.change_marks().is_some() {
+            self.stats.equations += children(e, "m:omath").count().max(1);
         }
     }
 
@@ -310,7 +322,9 @@ impl<'a> Reader<'a> {
         }
         let mut inlines = Vec::new();
         let mut link = None;
+        let equations = self.stats.equations;
         self.inline_content(p, &Marks::none(), &mut link, &mut inlines);
+        let equation = self.stats.equations > equations;
         let kind = props.map_or(Kind::Styled(StyleKind::Normal), |props| self.kind(props));
         // Only the shading OpenNote gives its callouts makes a callout. Other shading is the paragraph's own
         // formatting (DESIGN 9.1 `shade`), which the paragraph keeps.
@@ -333,7 +347,11 @@ impl<'a> Reader<'a> {
         };
         let frame = fmt.para.contains_key("dropCap");
         let (inlines, fmt, bookmarks, trailing) = join_drop_cap(items, cap, inlines, fmt, bookmarks);
+        let start = items.len();
         self.emit(kind, shaded, bookmarks, inlines, fmt, items);
+        if let Some(Item::Para(para)) = items[start..].last_mut() {
+            para.equation = equation;
+        }
         items.extend(trailing);
         let after = self.pending.len();
         items.append(&mut self.pending);
@@ -405,6 +423,7 @@ impl<'a> Reader<'a> {
                 bookmarks: bookmarks.clone(),
                 shaded,
                 fmt: fmt.clone(),
+                equation: false,
             })
         };
         for inline in inlines {
@@ -527,6 +546,7 @@ impl<'a> Reader<'a> {
                 }
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
+                "m:omath" | "m:omathpara" => self.equation(e),
                 _ => {}
             }
         }

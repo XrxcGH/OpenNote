@@ -28,6 +28,7 @@ pub use latex::{
 pub use pdf::{export_pdf_bundle, NoPdfRenderer, PdfRenderer, PreparedPdfRenderer};
 pub use plan::Scope;
 pub use pptx::export_pptx;
+pub(crate) use share::MANIFEST as SHARE_MANIFEST;
 pub use share::{export_share, export_share_with, EXTENSION as SHARE_EXTENSION};
 pub use single::export_html_single;
 pub use tables::{export_tables, TableFormat};

@@ -37,6 +37,13 @@ pub(super) struct RawPage {
     pub created: Option<Timestamp>,
 }
 
+impl RawPage {
+    /// Whether the body is empty because all it held was equations.
+    pub fn only_equations(&self) -> bool {
+        is_blank(&self.items) && self.items.iter().any(|i| matches!(i, Item::Para(p) if p.equation))
+    }
+}
+
 /// What the split decided, for the report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Cut {

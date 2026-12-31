@@ -138,8 +138,8 @@ pub fn detect(path: &Path) -> Result<Detected> {
     }
     let ext = extension(path);
     match ext.as_str() {
-        "zip" => detect_zip(path),
-        "opennote" => detect_share(path),
+        "zip" if !is_share(path) => detect_zip(path),
+        "zip" | "opennote" => detect_share(path),
         "one" => Ok(detected(SourceKind::OneNoteFile, "OneNote section")),
         "goodnotes" | "note" | "sdocx" => detect_notes_app(path, &ext),
         "onepkg" => Ok(detected(SourceKind::OneNoteFile, "OneNote notebook package")),
@@ -184,20 +184,28 @@ fn detect_share(path: &Path) -> Result<Detected> {
             "This file was locked by an early beta of OpenNote. Share it again from a current version.",
         ));
     }
-    if starts_with(path, crate::lock::MAGIC) {
+    let locked = starts_with(path, crate::lock::MAGIC);
+    // A shared file says what it is, so the files attached to its notes do not decide its kind.
+    if locked || is_share(path) {
+        let label = if locked {
+            "Shared OpenNote file (locked)"
+        } else {
+            "Shared OpenNote file"
+        };
         return Ok(Detected {
-            kind: SourceKind::Markdown,
-            label: "Shared OpenNote file (locked)".to_owned(),
-            supported: true,
             zipped: true,
-            advice: None,
-            needs_password: true,
-            legacy: false,
+            needs_password: locked,
+            ..detected(SourceKind::Markdown, label)
         });
     }
     let mut found = detect_zip(path)?;
     found.label = "Shared OpenNote file".to_owned();
     Ok(found)
+}
+
+/// Whether a ZIP archive holds the manifest that sharing as a file writes.
+fn is_share(path: &Path) -> bool {
+    ZipArchive::open(path).is_ok_and(|archive| archive.find(crate::export::SHARE_MANIFEST).is_some())
 }
 
 fn detected(kind: SourceKind, label: impl Into<String>) -> Detected {
