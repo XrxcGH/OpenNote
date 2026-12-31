@@ -1,3 +1,4 @@
+// checks-disable-file modifiability: the frame is one group whose parts share its state; split it when it grows again
 // The frame around lassoed ink (design 7.3): drag inside it to move, drag a corner to resize, and the bar above it
 // deletes, recolors, and makes the ink thicker or thinner. Text and images the lasso held move with the ink. The
 // frame is a group of real buttons, so a keyboard reaches each part: arrow keys move, Delete deletes, and Escape

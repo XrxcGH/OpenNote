@@ -1,3 +1,4 @@
+// checks-disable-file modifiability: one describe block per feature
 // The title bar (ARCHITECTURE.md section 10) with the native window frame (ADR 0012): the window commands, the
 // breadcrumb, the history arrows, overflow, and the setup and compact variants.
 

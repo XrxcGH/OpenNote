@@ -59,7 +59,7 @@
 
   /* In a short window the list stops above the window's bottom edge, so the palette keeps its corners and shadow.
      ResultList measures the room; this sum is only for the first paint. Below the palette's top line it leaves
-     174 px: the dialog layer's padding 16, the dialog's padding and border 50, the input, chips and their gaps 92,
+     174 px: the dialog layer's padding 16, the dialog's padding with its border 50, the input and chips with their gaps 92,
      and 16 px under the palette. */
   .list {
     display: grid;

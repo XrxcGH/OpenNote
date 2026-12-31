@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - To-do items show their check box right away, not only after you click into the text, and screen readers can find it.
 - In a narrow window, the title bar during setup keeps Maximize and Close in view.
 - In a narrow window, the keyboard shortcuts dialog no longer breaks "None" into one letter per line.
-- Borders, fields, the protected page bar and its error message use the theme's colors. Before, some borders and backgrounds were missing or plain.
+- Borders, fields, the protected page bar, and its error message use the theme's colors. Before, some borders and backgrounds were missing or plain.
 - With the dark theme and "Always paper white", the page title and other text on the page can be read again.
 - With a Windows contrast theme, filled buttons such as Done, Import and Empty Trash, and the selected calendar day, show their labels.
 - Simplify keeps the multiplied exponent of a power of a power, so (e^x)^2 is e^(2x), and the square root of x^2 is |x|.
@@ -40,8 +40,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.
 - In the statistics kit, the Open a file button no longer crowds the data box.
 - Equations in the worked steps of the tool kits have a little more room below them.
-- Tabs and buttons in the tool kits, the Code studio, the graph view and the periodic table have more space between them, so they are easier to hit.
-- With touch, small check boxes, tabs, sliders and pickers in the kits, the Code studio, the graph block and several dialogs are full size. The Translate dialog's two pickers look like the app's other pickers.
+- Tabs and buttons in the tool kits, the Code studio, the graph view, and the periodic table have more space between them, so they are easier to hit.
+- With touch, small check boxes, tabs, sliders, and pickers in the kits, the Code studio, the graph block, and several dialogs are full size. The Translate dialog's two pickers look like the app's other pickers.
 - A table's tools stay full size when the page is zoomed out, and no longer run past the edge of a landscape page.
 - Text boxes in the tool kits grow with what you type, up to a limit, instead of scrolling after a few lines.
 - In a short window, search shows its results without scrolling the whole panel. The filters fold into one row until you open them.
