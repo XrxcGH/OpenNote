@@ -282,7 +282,7 @@ fn hidden_text_comes_in_visible_and_is_counted() {
     assert!(text.contains("1 piece of hidden text"), "{text}");
 }
 
-/// Imports a body and returns the pages made and the report's skipped parts, document-wide and by page.
+/// Imports a body. Returns how many pages it made, then what the report skipped in the document, then in its pages.
 fn skipped_of(body: &str) -> (usize, Vec<String>, Vec<String>) {
     let dir = tempfile::tempdir().expect("a temp folder");
     let path = dir.path().join("Document.docx");
