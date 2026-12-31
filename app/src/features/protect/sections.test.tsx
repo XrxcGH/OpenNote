@@ -1,6 +1,7 @@
 // Password-protected sections (A1-39, A2-16, A4-47). The dialogs send what the person typed and say plainly when
 // it's wrong. A locked section's pane offers the way in. Sections lock again after the chosen time and when the
 // person leaves them. Their pages stay out of recent pages, and the settings are kept.
+// checks-disable-file modifiability: one describe block per feature
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';

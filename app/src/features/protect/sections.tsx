@@ -265,7 +265,7 @@ export async function sectionStatus(section: NodeSummary): Promise<SectionStatus
 export async function protectSection(section: NodeSummary): Promise<boolean> {
   const title = titleOf(section);
   const done = await askPassword('protect', title, false, async ({ password }) => {
-    let left = 0;
+    let left: number;
     try {
       const answer = await shellCall<{ left?: number } | null>('protect.protect', { id: section.id, password });
       left = answer?.left ?? 0;

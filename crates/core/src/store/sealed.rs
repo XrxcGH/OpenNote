@@ -10,7 +10,8 @@
 //! nothing but sealed bytes reaches the disk. Its `section.json` reads with `"unlocked": true` in the header,
 //! which lets the core edit the section while it still keeps every other rule of spec 5.7: no `page.md`, no
 //! `ink.svg`, no history, no cache entries, and nothing for the search index. Journals of its pages stay in
-//! memory, and what they still hold when the section locks stays there, sealed, until the next unlock. While a section is locked, its folder reads as it is on disk: a section with no pages, read-only.
+//! memory, and what they still hold when the section locks stays there, sealed, until the next unlock. While a
+//! section is locked, its folder reads as it is on disk: a section with no pages, read-only.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};

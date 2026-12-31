@@ -512,9 +512,9 @@ fn copy_assets(fs: &dyn Fs, src: &Path, dst: &Path, page: &Page) -> Result<(), C
 /// Removes the copies a failed move made in `dir`: the folders of `ids`, of which `arrived` have their final names.
 ///
 /// The order keeps every crash point safe for the heal (see `heal_moves`). Each final name first goes back to the
-/// partial one, in one rename, so the heal never takes a half-removed folder for a complete copy: while any final
-/// name is left, it completes the move from whole folders. `uncommit` then removes what else commits a move, and
-/// only after that are the partial folders deleted.
+/// partial one, in one rename, so the heal never takes a half-removed folder for a complete copy. While any final
+/// name is left, the heal completes the move from whole folders. `uncommit` then removes what else commits a move.
+/// The partial folders are deleted last.
 fn drop_copies(
     fs: &dyn Fs,
     dir: &Path,

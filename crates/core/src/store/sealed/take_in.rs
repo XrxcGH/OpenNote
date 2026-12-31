@@ -129,7 +129,7 @@ impl SealedFs {
         }
     }
 
-    /// Fails unless every ink segment and asset the page lists is whole, here or already sealed.
+    /// Fails unless every ink segment and asset the page lists is whole. It may be sealed already.
     fn complete(&self, open: &Unlocked, name: &str, page: &Page) -> Result<(), FsError> {
         let ink = page.ink.segments().iter();
         let ink = ink.map(|s| (format!("{name}/{INK_DIR}/{}.onk", s.id), s.bytes));
