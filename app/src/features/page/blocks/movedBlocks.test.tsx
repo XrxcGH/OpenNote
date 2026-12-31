@@ -6,6 +6,7 @@ import { newTableData } from '../../../editor/table/mapping';
 import type { TableData } from '../../../editor/schema/specs';
 import type { BlockJson, Edit } from '../../../services/pages/types';
 import { toastStore } from '../../../state/toasts';
+// eslint-disable-next-line opennote/feature-boundaries -- the test runs the search pane's own replace
 import { applyReplace } from '../../search/replace/apply';
 import { shownReplaceTarget } from '../find/replaceTarget';
 import { createPanelInner } from '../panels/panelBlock';
