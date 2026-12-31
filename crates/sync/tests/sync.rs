@@ -1,12 +1,19 @@
 //! Two or three devices syncing real note files through shared storage.
+// checks-disable-file modifiability: one set of device tests on shared helpers; split it when it grows again
 
 mod common;
 
+use std::collections::BTreeSet;
+use std::fs;
 use std::sync::Arc;
 
 use common::*;
-use opennote_core::format::tree_json::read_section;
-use opennote_core::Limits;
+use opennote_core::format::tree_json::{read_section, write_section};
+use opennote_core::id::{PageId, SectionId};
+use opennote_core::store::fs::Fs;
+use opennote_core::store::sealed::{SealedFs, Secret};
+use opennote_core::store::std_fs::StdFs;
+use opennote_core::{Limits, Timestamp, Timings};
 use opennote_sync::{Backend, MemoryBackend, SyncError};
 
 fn pair() -> (MemoryBackend, Vec<Device>) {
@@ -203,6 +210,7 @@ fn ordinary_files_changed_on_both_devices_keep_a_conflicted_copy() {
 fn an_edit_beats_a_delete_made_without_seeing_it() {
     let (_, d) = pair();
     d[0].write("Bio/todo.txt", b"base");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/todo.txt");
     d[1].write("Bio/todo.txt", b"still needed");
@@ -392,6 +400,7 @@ fn unused_chunks_go_only_after_the_grace_period_and_every_device_moved_on() {
 fn deleted_files_keep_their_chunks_for_a_concurrent_edit() {
     let (store, d) = pair();
     d[0].write("Bio/a.txt", b"keep me");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/a.txt");
     settle(&d, 2);
@@ -441,6 +450,8 @@ fn names(list: &[&str]) -> std::collections::BTreeSet<String> {
 #[test]
 fn sealed_blobs_deleted_by_a_second_reseal_do_not_come_back() {
     let (_, d) = pair();
+    // As in every notebook: a file the re-seals don't touch shows that the folder was not emptied.
+    d[0].write("Bio/notebook.json", b"{}");
     d[0].write(&format!("{SEALED}/manifest"), b"sealed manifest one");
     d[0].write(&format!("{SEALED}/aaaa"), b"blob a");
     settle(&d, 2);
@@ -471,6 +482,7 @@ fn sealed_blobs_deleted_by_a_second_reseal_do_not_come_back() {
 #[test]
 fn a_protected_section_changed_on_two_devices_keeps_both_whole() {
     let (_, d) = pair();
+    d[0].write("Bio/notebook.json", b"{}");
     d[0].write(&format!("{SEALED}/manifest"), b"base manifest");
     d[0].write(&format!("{SEALED}/aaaa"), b"blob a");
     settle(&d, 2);
@@ -515,6 +527,350 @@ fn a_protected_section_changed_on_two_devices_keeps_both_whole() {
         "{:?}",
         quiet.summary
     );
+}
+
+/// The protected section of the tests below, in a device's `Bio` notebook.
+fn section_folder(d: &Device) -> std::path::PathBuf {
+    d.root().join(section_path()).parent().expect("folder").to_path_buf()
+}
+
+/// The app's file system on a device, which seals protected sections.
+fn sealed_fs(d: &Device) -> SealedFs {
+    let inner = Arc::new(StdFs::new(&Timings::default()));
+    SealedFs::new(inner, d.dir.path().join("journal"))
+}
+
+fn passphrase() -> Secret<'static> {
+    Secret::Password(PASS)
+}
+
+/// Two devices with one section of one page, which the first has just protected and not yet synced.
+fn protected_on_the_first() -> (Vec<Device>, SealedFs) {
+    let (_, d) = pair();
+    d[0].write(&section_path(), &section(&[(1, "One", 1_000)], 1_000));
+    d[0].write(
+        &format!("{}/page.json", page_dir(1)),
+        &page(1, "One", 1, &[], 1_000, &[]),
+    );
+    settle(&d, 2);
+    let fs = sealed_fs(&d[0]);
+    let id = SectionId(id(1)).to_string();
+    fs.protect(&section_folder(&d[0]), &id, PASS).expect("protects");
+    (d, fs)
+}
+
+/// The public `section.json` of a device, which must be a protected one.
+fn assert_protected(d: &Device) {
+    let bytes = d.read(&section_path()).expect("section.json");
+    let file = read_section(&bytes, &Limits::default()).expect("reads");
+    assert!(file.encryption.is_some(), "{}: the key header is there", d.tag);
+    assert!(file.pages.is_empty(), "{}: no page is listed in the open", d.tag);
+}
+
+/// Locks and unlocks the section on a device, and returns its title and the pages it lists and can open.
+fn open_section(d: &Device) -> (String, BTreeSet<PageId>) {
+    let (fs, dir) = (sealed_fs(d), section_folder(d));
+    let id = SectionId(id(1)).to_string();
+    fs.unlock(&dir, &id, passphrase()).expect("unlocks");
+    let bytes = fs.read(&dir.join("section.json"), 1 << 20).expect("sealed section");
+    let file = read_section(&bytes, &Limits::default()).expect("reads");
+    for entry in &file.pages {
+        fs.read(&dir.join(entry.id.to_string()).join("page.json"), 1 << 20)
+            .expect("the page opens");
+    }
+    (file.title, file.pages.iter().map(|e| e.id).collect())
+}
+
+/// Syncs both devices until they agree, with `first` going first.
+fn settle_from(d: &[Device], first: usize) {
+    for i in [first, 1 - first, first, 1 - first, first] {
+        d[i].engine.sync().expect("syncs");
+    }
+    assert_eq!(d[0].files(), d[1].files(), "the devices agree");
+}
+
+fn renamed(bytes: &[u8]) -> Vec<u8> {
+    let mut file = read_section(bytes, &Limits::default()).expect("reads");
+    file.title = "Renamed".into();
+    file.changed = Timestamp::from_unix_ms(5_000);
+    write_section(&file)
+}
+
+#[test]
+fn protecting_on_one_device_and_renaming_on_another_keeps_the_key_and_every_page() {
+    for first in [0, 1] {
+        let (d, _) = protected_on_the_first();
+        let bytes = d[1].read(&section_path()).expect("section.json");
+        d[1].write(&section_path(), &renamed(&bytes));
+        settle_from(&d, first);
+        for device in &d {
+            assert_protected(device);
+        }
+        let (title, pages) = open_section(&d[1]);
+        assert_eq!(title, "Renamed");
+        assert_eq!(pages, BTreeSet::from([PageId(id(1))]));
+    }
+}
+
+#[test]
+fn pages_added_and_edited_while_another_device_protected_the_section_are_all_kept() {
+    let edited = page(1, "Edited", 3, &[1], 3_000, &[]);
+    for first in [0, 1] {
+        let (d, _) = protected_on_the_first();
+        let two_pages = section(&[(1, "One", 1_000), (2, "Two", 2_000)], 2_000);
+        d[1].write(&section_path(), &renamed(&two_pages));
+        d[1].write(
+            &format!("{}/page.json", page_dir(2)),
+            &page(2, "Two", 2, &[], 2_000, &[]),
+        );
+        d[1].write(&format!("{}/page.json", page_dir(1)), &edited);
+        settle_from(&d, first);
+        for device in &d {
+            assert_protected(device);
+        }
+        let (title, pages) = open_section(&d[0]);
+        assert_eq!(title, "Renamed");
+        assert_eq!(pages, BTreeSet::from([PageId(id(1)), PageId(id(2))]));
+        for n in [1, 2] {
+            let plain = d[0].read(&format!("{}/page.json", page_dir(n)));
+            assert_eq!(plain, None, "no plain copy of page {n} stays");
+        }
+        // The other device gets the sealed pages, and the edit is there as the page's other version.
+        settle_from(&d, 0);
+        let (_, pages) = open_section(&d[1]);
+        assert_eq!(pages, BTreeSet::from([PageId(id(1)), PageId(id(2))]));
+        let (fs, dir) = (sealed_fs(&d[1]), section_folder(&d[1]));
+        fs.unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
+            .expect("unlocks");
+        let conflicts = dir.join(PageId(id(1)).to_string()).join(".conflicts");
+        let kept = fs.read_dir(&conflicts).expect("the other version is kept");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs.read(&conflicts.join(&kept[0].name), 1 << 20).expect("reads"), edited);
+    }
+}
+
+/// The second device unlocks the section, changes it, and the first removes protection before seeing that.
+fn removal_against(change: impl Fn(&SealedFs, &std::path::Path), first: usize) -> Vec<Device> {
+    let (d, fs) = protected_on_the_first();
+    settle(&d, 3);
+    let theirs = sealed_fs(&d[1]);
+    let dir = section_folder(&d[1]);
+    theirs
+        .unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
+        .expect("unlocks");
+    change(&theirs, &dir);
+    fs.unprotect(&section_folder(&d[0])).expect("removes protection");
+    settle_from(&d, first);
+    d
+}
+
+#[test]
+fn removing_protection_while_another_device_renames_the_section_keeps_it_protected_and_whole() {
+    for first in [0, 1] {
+        let d = removal_against(
+            |fs, dir| {
+                let path = dir.join("section.json");
+                let bytes = fs.read(&path, 1 << 20).expect("reads");
+                fs.replace_durable(&path, &renamed(&bytes)).expect("renames");
+            },
+            first,
+        );
+        for device in &d {
+            assert_protected(device);
+            let (title, pages) = open_section(device);
+            assert_eq!(title, "Renamed");
+            assert_eq!(pages, BTreeSet::from([PageId(id(1))]));
+        }
+    }
+}
+
+#[test]
+fn removing_protection_while_another_device_edits_a_page_keeps_the_edit_openable() {
+    let edited = page(1, "Edited", 2, &[1], 2_000, &[]);
+    for first in [0, 1] {
+        let d = removal_against(
+            |fs, dir| {
+                let path = dir.join(PageId(id(1)).to_string()).join("page.json");
+                fs.replace_durable(&path, &edited).expect("edits");
+            },
+            first,
+        );
+        assert_protected(&d[0]);
+        let (_, pages) = open_section(&d[0]);
+        assert_eq!(pages, BTreeSet::from([PageId(id(1))]));
+        let fs = sealed_fs(&d[0]);
+        let dir = section_folder(&d[0]);
+        fs.unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
+            .expect("unlocks");
+        let path = dir.join(PageId(id(1)).to_string()).join("page.json");
+        assert_eq!(fs.read(&path, 1 << 20).expect("reads"), edited);
+        // Removing protection again now brings every file back.
+        fs.unprotect(&dir).expect("removes protection");
+        assert_eq!(d[0].read(&format!("{}/page.json", page_dir(1))), Some(edited.clone()));
+    }
+}
+
+const OTHER_PASS: &str = "staple battery horse correct";
+
+/// Writes `section.json` with its key header changed.
+fn write_header(d: &Device, bytes: &[u8], change: impl Fn(&mut serde_json::Value)) {
+    let mut file = read_section(bytes, &Limits::default()).expect("reads");
+    change(file.encryption.as_mut().expect("a key header"));
+    d.write(&section_path(), &write_section(&file));
+}
+
+/// Makes the key header one from a version before key IDs.
+fn remove_key_id(d: &Device) {
+    let bytes = d.read(&section_path()).expect("section.json");
+    write_header(d, &bytes, |header| {
+        header.as_object_mut().expect("an object").remove("key_id");
+    });
+}
+
+/// Both devices protect the section before they sync, the second with this password. `old` is one that runs a
+/// version from before key IDs.
+fn protected_on_both(password: &str, old: Option<usize>) -> Vec<Device> {
+    let (d, _) = protected_on_the_first();
+    d[1].write(
+        &format!("{}/page.json", page_dir(1)),
+        &page(1, "Edited", 2, &[1], 2_000, &[]),
+    );
+    sealed_fs(&d[1])
+        .protect(&section_folder(&d[1]), &SectionId(id(1)).to_string(), password)
+        .expect("protects");
+    if let Some(old) = old {
+        remove_key_id(&d[old]);
+    }
+    d
+}
+
+fn opens(d: &Device, password: &str) -> bool {
+    let id = SectionId(id(1)).to_string();
+    sealed_fs(d)
+        .prepare_unlock(&section_folder(d), &id, Secret::Password(password))
+        .is_ok()
+}
+
+/// Which device's password opens the section, on both devices.
+fn winner(d: &[Device]) -> usize {
+    let found: Vec<usize> = [PASS, OTHER_PASS]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, password)| d.iter().all(|device| opens(device, password)))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(found.len(), 1, "one password opens the section on both devices");
+    found[0]
+}
+
+/// Puts the kept version in the section's place with the header kept beside it, and opens it.
+fn assert_kept_version_opens(d: &Device, password: &str) {
+    let dir = section_folder(d);
+    let names = |at: &std::path::Path, start: &str| -> Vec<std::path::PathBuf> {
+        let entries = std::fs::read_dir(at).expect("lists");
+        let paths = entries.map(|e| e.expect("an entry").path());
+        paths
+            .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(start)))
+            .collect()
+    };
+    let kept = names(&dir, ".sealed-conflict-");
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let headers = names(&kept[0], "header-");
+    assert_eq!(headers.len(), 1, "{headers:?}");
+    let header: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&headers[0]).expect("reads")).expect("a header");
+    let bytes = d.read(&section_path()).expect("section.json");
+    write_header(d, &bytes, |current| *current = header.clone());
+    std::fs::rename(dir.join(".sealed"), dir.join("set-aside")).expect("moves");
+    std::fs::rename(&kept[0], dir.join(".sealed")).expect("moves");
+    assert!(opens(d, password), "the other version opens with its own password");
+}
+
+#[test]
+fn a_section_both_devices_protected_opens_with_one_password_and_keeps_the_other_version() {
+    for (first, old) in [(0, None), (1, None), (0, Some(0)), (1, Some(0))] {
+        let d = protected_on_both(OTHER_PASS, old);
+        settle_from(&d, first);
+        for device in &d {
+            assert_protected(device);
+        }
+        let won = winner(&d);
+        assert_kept_version_opens(&d[0], [OTHER_PASS, PASS][won]);
+    }
+}
+
+#[test]
+fn a_section_both_devices_protected_with_the_same_password_keeps_the_other_version_too() {
+    let d = protected_on_both(PASS, None);
+    settle_from(&d, 0);
+    assert!(d.iter().all(|device| opens(device, PASS)));
+    assert_kept_version_opens(&d[1], PASS);
+}
+
+#[test]
+fn protecting_again_while_another_device_edits_keeps_each_key_with_its_version() {
+    let edited = page(1, "Edited", 2, &[1], 2_000, &[]);
+    for (first, old) in [(0, false), (1, false), (0, true), (1, true)] {
+        let (d, fs) = protected_on_the_first();
+        if old {
+            remove_key_id(&d[0]);
+        }
+        settle(&d, 3);
+        let (dir, section) = (section_folder(&d[1]), SectionId(id(1)).to_string());
+        let theirs = sealed_fs(&d[1]);
+        theirs.unlock(&dir, &section, passphrase()).expect("unlocks");
+        let path = dir.join(PageId(id(1)).to_string()).join("page.json");
+        theirs.replace_durable(&path, &edited).expect("edits");
+        let own = section_folder(&d[0]);
+        fs.unprotect(&own).expect("removes protection");
+        fs.protect(&own, &section, OTHER_PASS).expect("protects again");
+        settle_from(&d, first);
+        let won = winner(&d);
+        assert_kept_version_opens(&d[0], [OTHER_PASS, PASS][won]);
+    }
+}
+
+#[test]
+fn a_header_an_older_version_put_beside_the_wrong_sealed_files_is_put_right() {
+    // Which device's sealed files stay depends on their random bytes. This needs the first one's.
+    let mut tries = std::iter::repeat_with(|| {
+        let d = protected_on_both(OTHER_PASS, None);
+        let own = d[1].read(&section_path()).expect("section.json");
+        d[0].engine.sync().expect("syncs");
+        d[1].engine.sync().expect("syncs");
+        (opens(&d[1], PASS), d, own)
+    });
+    let (_, d, own) = tries.by_ref().take(30).find(|(first, ..)| *first).expect("a try");
+    // The second device's merge keeps its own header, as an older version's could, and the first one hasn't seen it.
+    d[1].write(&section_path(), &own);
+    d[1].engine.sync().expect("syncs");
+    assert!(!opens(&d[1], PASS) && !opens(&d[1], OTHER_PASS), "neither opens now");
+    settle_from(&d, 0);
+    assert_eq!(winner(&d), 0);
+    assert_kept_version_opens(&d[1], OTHER_PASS);
+}
+
+#[test]
+fn a_key_header_goes_with_sealed_files_that_were_removed() {
+    let (_, d) = pair();
+    let protected = |title: &str, changed| {
+        let mut file = read_section(&section(&[], changed), &Limits::default()).expect("reads");
+        file.title = title.into();
+        file.encryption = Some(serde_json::json!({"v": 1}));
+        write_section(&file)
+    };
+    d[0].write(&section_path(), &protected("Cells", 1_000));
+    let manifest = format!("{}/.sealed/manifest", section_path().trim_end_matches("/section.json"));
+    d[0].write(&manifest, b"sealed");
+    settle(&d, 2);
+    d[0].remove(&manifest);
+    d[0].write(&section_path(), &section(&[(1, "One", 1_000)], 1_000));
+    d[1].write(&section_path(), &protected("Renamed", 5_000));
+    settle_from(&d, 0);
+    let bytes = d[0].read(&section_path()).expect("section.json");
+    let file = read_section(&bytes, &Limits::default()).expect("reads");
+    assert_eq!((file.encryption, file.title.as_str()), (None, "Renamed"));
+    assert_eq!(file.pages.len(), 1);
 }
 
 /// Storage where another device's garbage collection removes `victim` just before this device writes its head.
@@ -581,6 +937,7 @@ fn a_moved_file_is_copied_from_its_old_place_without_storage() {
     let (store, mut d) = pair();
     let big = vec![9u8; 3 * 1024 * 1024 + 11];
     d[0].write("Bio/assets/recording.webm", &big);
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].write("Bio/moved/recording.webm", &big);
     d[0].remove("Bio/assets/recording.webm");
@@ -620,6 +977,7 @@ fn paths_that_differ_only_in_case_end_up_the_same_on_every_device() {
 fn a_tombstone_every_device_took_in_leaves_the_heads_after_the_grace_period() {
     let (store, d) = pair();
     d[0].write("Bio/a.txt", b"gone soon");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/a.txt");
     settle(&d, 2);
@@ -643,13 +1001,14 @@ fn a_tombstone_every_device_took_in_leaves_the_heads_after_the_grace_period() {
     let late = join(Arc::new(store.clone()), "d2");
     late.engine.sync().expect("syncs");
     assert!(!has(&late));
-    assert_eq!(late.files().len(), 4);
+    assert_eq!(late.files().len(), 5);
 }
 
 #[test]
 fn a_tombstone_stays_while_a_device_has_not_taken_it_in() {
     let (_, d) = pair();
     d[0].write("Bio/a.txt", b"x");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/a.txt");
     d[0].engine.sync().expect("syncs");
@@ -665,4 +1024,184 @@ fn a_tombstone_stays_while_a_device_has_not_taken_it_in() {
     settle(&d, 3);
     assert_eq!(d[1].read("Bio/a.txt"), None, "the delete still reaches it");
     assert_eq!(d[0].read("Bio/a.txt"), None, "and the file doesn't come back");
+}
+
+const NOTES: [&str; 3] = ["Bio/a.txt", "Bio/b.txt", "Bio/c.txt"];
+
+/// Two devices that both hold [`NOTES`].
+fn synced_pair() -> (MemoryBackend, Vec<Device>) {
+    let (store, d) = pair();
+    for path in NOTES {
+        d[0].write(path, path.as_bytes());
+    }
+    settle(&d, 2);
+    (store, d)
+}
+
+#[test]
+fn switching_to_an_empty_notes_folder_deletes_nothing_and_fills_it() {
+    let (store, mut d) = synced_pair();
+    let before = d[1].files();
+    d[0].folder = "other".into();
+    fs::create_dir_all(d[0].root()).expect("folder");
+    d[0].restart(Arc::new(store.clone()));
+    let preview = d[0].engine.plan().expect("plans");
+    assert!(preview.summary.delete.is_empty(), "{:?}", preview.summary);
+    assert_eq!(preview.summary.download, NOTES);
+    d[0].engine.sync().expect("syncs");
+    d[1].engine.sync().expect("syncs");
+    assert_eq!(d[0].files(), before);
+    assert_eq!(d[1].files(), before);
+}
+
+#[test]
+fn a_missing_notes_folder_stops_the_round_and_deletes_nothing() {
+    let (_, d) = synced_pair();
+    let before = d[1].files();
+    fs::remove_dir_all(d[0].root()).expect("removes");
+    assert!(matches!(d[0].engine.sync(), Err(SyncError::Local(_))));
+    assert!(!d[0].root().exists(), "the folder isn't made again");
+    d[1].engine.sync().expect("syncs");
+    assert_eq!(d[1].files(), before);
+}
+
+#[test]
+fn a_moved_notes_folder_keeps_syncing_edits_and_deletes() {
+    let (store, mut d) = synced_pair();
+    let old = d[0].root();
+    d[0].folder = "moved".into();
+    fs::rename(old, d[0].root()).expect("moves");
+    d[0].restart(Arc::new(store.clone()));
+    // The first round after the move records the new folder; a delete before it would come back.
+    settle(&d, 1);
+    d[0].write("Bio/a.txt", b"edited after the move");
+    d[0].remove("Bio/b.txt");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"edited after the move"[..]));
+    assert_eq!(d[1].read("Bio/b.txt"), None);
+    assert_eq!(d[1].files(), d[0].files());
+}
+
+#[test]
+fn deleting_some_files_deletes_them_but_an_emptied_folder_fills_again() {
+    let (_, d) = synced_pair();
+    d[0].remove("Bio/a.txt");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt"), None);
+    let before = d[1].files();
+    d[0].remove("Bio/b.txt");
+    d[0].remove("Bio/c.txt");
+    settle(&d, 3);
+    assert_eq!(d[0].files(), before);
+    assert_eq!(d[1].files(), before);
+}
+
+#[test]
+fn a_crash_while_an_emptied_folder_fills_again_deletes_nothing() {
+    for points in 0.. {
+        assert!(points < 100, "the round ends");
+        let (store, mut d) = synced_pair();
+        let before = d[1].files();
+        for path in NOTES {
+            d[0].remove(path);
+        }
+        d[0].engine.fail_after(Some(points));
+        let crashed = d[0].engine.sync();
+        d[0].restart(Arc::new(store.clone()));
+        settle(&d, 4);
+        assert_eq!(d[0].files(), before, "after {points} points");
+        assert_eq!(d[1].files(), before, "after {points} points");
+        if crashed.is_ok() {
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_state_from_before_the_folder_was_recorded_still_loads() {
+    let (_, d) = synced_pair();
+    let path = d[0].dir.path().join("state.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&path).expect("state")).expect("json");
+    json.as_object_mut().expect("object").remove("folder");
+    fs::write(&path, serde_json::to_vec(&json).expect("json")).expect("writes");
+    assert!(d[0].engine.state().expect("loads").folder.is_empty());
+    // The folder may be another one, so the first round deletes nothing. After it, deletes work again.
+    d[0].remove("Bio/a.txt");
+    settle(&d, 3);
+    assert!(d[1].read("Bio/a.txt").is_some());
+    assert_eq!(d[0].files(), d[1].files());
+    assert!(!d[0].engine.state().expect("state").folder.is_empty(), "recorded now");
+    d[0].remove("Bio/a.txt");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt"), None);
+}
+
+#[test]
+fn another_folder_chosen_before_the_folder_was_recorded_deletes_nothing() {
+    let (store, mut d) = synced_pair();
+    let before = d[1].files();
+    let path = d[0].dir.path().join("state.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&path).expect("state")).expect("json");
+    json.as_object_mut().expect("object").remove("folder");
+    fs::write(&path, serde_json::to_vec(&json).expect("json")).expect("writes");
+    // The new folder holds one of the known paths, unchanged.
+    let old = d[0].root().join("Bio/a.txt");
+    d[0].folder = "other".into();
+    fs::create_dir_all(d[0].root().join("Bio")).expect("makes");
+    fs::rename(old, d[0].root().join("Bio/a.txt")).expect("moves");
+    d[0].restart(Arc::new(store.clone()));
+    settle(&d, 3);
+    assert_eq!(d[1].files(), before);
+    assert_eq!(d[0].files(), before);
+}
+
+#[test]
+fn a_new_notebook_with_an_old_name_in_an_emptied_folder_deletes_nothing() {
+    let (_, d) = synced_pair();
+    for path in NOTES {
+        d[0].remove(path);
+    }
+    d[0].write("Bio/a.txt", b"a new notebook");
+    settle(&d, 3);
+    for path in ["Bio/b.txt", "Bio/c.txt"] {
+        assert_eq!(d[1].read(path).as_deref(), Some(path.as_bytes()));
+    }
+    assert_eq!(d[0].files(), d[1].files());
+}
+
+#[test]
+fn a_round_says_how_many_pages_came_back() {
+    let (_, d) = pair();
+    let p = page_dir(1);
+    d[0].write(&format!("{p}/page.json"), &page(1, "One", 1, &[], 1_000, &[]));
+    settle(&d, 2);
+    // The page's history too: any known file left would mean the folder was not emptied.
+    for path in d[0].files().keys() {
+        d[0].remove(path);
+    }
+    assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 1);
+    assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 0);
+}
+
+#[test]
+fn renaming_the_only_notebook_moves_it_on_the_other_device() {
+    let (_, d) = synced_pair();
+    fs::rename(d[0].root().join("Bio"), d[0].root().join("Biology")).expect("renames");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt"), None);
+    assert_eq!(d[1].read("Biology/a.txt").as_deref(), Some(&b"Bio/a.txt"[..]));
+    assert_eq!(d[1].files(), d[0].files());
+}
+
+#[test]
+fn another_folders_file_at_the_same_path_replaces_nothing() {
+    let (store, mut d) = synced_pair();
+    d[0].folder = "other".into();
+    d[0].write("Bio/a.txt", b"another note");
+    d[0].restart(Arc::new(store.clone()));
+    settle(&d, 3);
+    assert_eq!(d[1].files(), d[0].files());
+    let files = d[1].files();
+    assert!(files.values().any(|t| t == b"Bio/a.txt"), "the old note is kept");
+    assert!(files.values().any(|t| t == b"another note"), "and so is the new one");
 }

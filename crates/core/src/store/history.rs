@@ -73,7 +73,6 @@ pub fn write_version(
         };
         (listed, snapshot)
     });
-    let mut list = listed?;
     let path = NotebookLayout::version_path(files.dir, page.revision.id);
     match files.fs.create_durable(&path, &snapshot) {
         // Another snapshot of the same revision already holds that revision's bytes.
@@ -81,6 +80,8 @@ pub fn write_version(
         Err(err) if err.kind == FsErrorKind::AlreadyExists => {}
         Err(err) => return Err(err.into()),
     }
+    // After the snapshot: with a list that can't be read, the version is still kept and listed later.
+    let mut list = listed?;
     fail_point!("save.history.written");
     list.page = page.id;
     match list.versions.iter_mut().find(|v| v.revision == page.revision.id) {
@@ -131,14 +132,19 @@ fn write_list(files: &PageFiles<'_>, list: &VersionsFile) -> Result<(), CoreErro
 /// Reads `versions.json`, rebuilding it from the snapshots if it is missing or damaged.
 ///
 /// Entries whose snapshot is gone are left out, and snapshots without an entry are added with the reason
-/// `unknown`, so the list always matches the files. A changed list is written back.
+/// `unknown`, so the list always matches the files. A changed list is written back. A list that can't be read now is
+/// an error: a rebuilt one would lose its names and reasons.
 pub fn list_versions(files: &PageFiles<'_>, limits: &Limits) -> Result<VersionsFile, CoreError> {
     let snapshots = snapshot_files(files)?;
-    let listed = files
+    let listed = match files
         .fs
         .read(&NotebookLayout::versions_json(files.dir), limits.page_json_bytes)
-        .ok()
-        .and_then(|bytes| files.codec.read_versions(&bytes, limits).ok());
+    {
+        Ok(bytes) => files.codec.read_versions(&bytes, limits).ok(),
+        // A list over the limit counts as damaged.
+        Err(err) if matches!(err.kind, FsErrorKind::NotFound | FsErrorKind::TooLarge) => None,
+        Err(err) => return Err(err.into()),
+    };
     let original = listed.as_ref().map(|list| list.versions.clone());
     let mut list = listed.unwrap_or_else(|| VersionsFile {
         page: page_id_of(files.dir),

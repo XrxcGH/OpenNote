@@ -26,6 +26,10 @@ export interface TitleBand {
   readonly textbox: HTMLElement;
   /** Undo or another window changed the title. Ignored while the person is typing in it. */
   setTitle(title: string): void;
+  /** Whether typing waits to be sent. */
+  waiting(): boolean;
+  /** The title that waits to be sent, counted as sent from now, or null. */
+  take(): string | null;
   destroy(): void;
 }
 
@@ -75,13 +79,17 @@ export function createTitle(world: HTMLElement, options: TitleOptions): TitleBan
 
   let sent = options.title;
   let timer = 0;
-  const flush = () => {
+  const take = () => {
     window.clearTimeout(timer);
     timer = 0;
     const title = (textbox.textContent ?? '').replace(/\s+/g, ' ').trim();
-    if (title === sent) return;
+    if (title === sent) return null;
     sent = title;
-    options.send(title);
+    return title;
+  };
+  const flush = () => {
+    const title = take();
+    if (title !== null) options.send(title);
   };
   const onInput = () => {
     window.clearTimeout(timer);
@@ -107,6 +115,8 @@ export function createTitle(world: HTMLElement, options: TitleOptions): TitleBan
       sent = title;
       textbox.textContent = title;
     },
+    waiting: () => timer !== 0,
+    take,
     destroy() {
       flush();
       textbox.removeEventListener('input', onInput);

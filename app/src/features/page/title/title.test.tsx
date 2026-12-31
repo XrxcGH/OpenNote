@@ -25,4 +25,24 @@ describe('the page title', () => {
     expect(band.element.scrollWidth).toBeLessThanOrEqual(band.element.clientWidth + 1);
     band.destroy();
   });
+
+  it('hands over a title typed just before the page closes, once', async () => {
+    const page = await renderPage({ fixture: textPageFixture('Text') });
+    const sent: string[] = [];
+    const band = createTitle(page.viewport.world, {
+      title: 'Before',
+      changed: null,
+      readOnly: false,
+      send: (title) => void sent.push(title),
+      enterPage: () => undefined,
+    });
+    expect(band.waiting()).toBe(false);
+    band.textbox.textContent = 'After';
+    band.textbox.dispatchEvent(new InputEvent('input'));
+    expect(band.waiting()).toBe(true);
+    expect(band.take()).toBe('After');
+    expect(band.take()).toBeNull();
+    band.destroy();
+    expect(sent).toEqual([]);
+  });
 });

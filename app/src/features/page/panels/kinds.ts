@@ -49,6 +49,11 @@ export interface PanelProps {
   readOnly: boolean;
   /** Merges `data` into the block's data as one undo step. `fallback` replaces the block's fallback text. */
   patch(data: Record<string, unknown>, fallback?: string): void;
+  /**
+   * Typing the panel has not patched yet: the page calls `save` before it finishes a flush, such as at a page switch
+   * or exit. `save` patches it; null says nothing waits.
+   */
+  hold?(save: (() => void) | null): void;
   announce(text: string): void;
 }
 

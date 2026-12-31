@@ -11,7 +11,7 @@ import { starterProject } from '../project/model';
 import { StudioController } from './controller';
 import type { Channel, RelayMessage } from './relay';
 import { remoteSource, serveRelay } from './relay';
-import { blockSource, PAGE_LEAVING_EVENT, scratchSource } from './source';
+import { blockSource, EXITING_EVENT, PAGE_LEAVING_EVENT, scratchSource } from './source';
 import type { ProjectSource } from './source';
 
 const BLOCK = 'p1';
@@ -127,6 +127,18 @@ describe('the studio and the shown page', () => {
     studio.controller.store?.flush();
     expect(first.texts(studio.id)).toEqual(['seen = 1']);
     expect(studio.controller.dirty.has(studio.id)).toBe(true);
+    studio.stop();
+  });
+
+  it('sends the waiting text as OpenNote starts to close, and goes on if the close is refused', () => {
+    const first = fakeMount(starterProject('One', 'print(0)') as unknown as Record<string, unknown>);
+    const studio = studioOn(first.mounted);
+    studio.type('seen = 1');
+    window.dispatchEvent(new CustomEvent(EXITING_EVENT));
+    expect(first.texts(studio.id)).toEqual(['seen = 1']);
+    studio.type('more = 2');
+    studio.controller.store?.flush();
+    expect(first.texts(studio.id)).toEqual(['seen = 1', 'more = 2']);
     studio.stop();
   });
 

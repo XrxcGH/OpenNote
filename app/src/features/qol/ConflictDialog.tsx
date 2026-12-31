@@ -42,8 +42,10 @@ function ConflictContent(props: {
   const resolve = async (choice: Choice) => {
     try {
       await shellCall('conflict.resolve', { pageId: props.pageId, revision: props.revision, choice });
-    } catch {
-      showToast({ message: t('qol.conflict.failed'), tone: 'danger' });
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+      const why = code === 'inkMissing' || code === 'inkDamaged' ? code : 'failed';
+      showToast({ message: t(`qol.conflict.${why}`), tone: 'danger' });
       return;
     }
     props.done();

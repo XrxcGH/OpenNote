@@ -78,6 +78,8 @@ pub struct MemBackend {
     trees: Mutex<HashMap<NotebookKey, MemIntentLog>>,
     journal: Arc<JournalState>,
     fail_saves: Mutex<Option<FsErrorKind>>,
+    fail_conflicts: Mutex<Option<FsErrorKind>>,
+    fail_versions: Mutex<Option<FsErrorKind>>,
 }
 
 impl MemBackend {
@@ -93,6 +95,8 @@ impl MemBackend {
             trees: Mutex::default(),
             journal: Arc::default(),
             fail_saves: Mutex::default(),
+            fail_conflicts: Mutex::default(),
+            fail_versions: Mutex::default(),
         }
     }
 
@@ -104,6 +108,16 @@ impl MemBackend {
     /// Makes every save fail with `kind` until called with `None`.
     pub fn fail_saves(&self, kind: Option<FsErrorKind>) {
         *self.fail_saves.lock().unwrap_or_else(PoisonError::into_inner) = kind;
+    }
+
+    /// Makes keeping another version in `.conflicts/` fail with `kind` until called with `None`.
+    pub fn fail_conflicts(&self, kind: Option<FsErrorKind>) {
+        *self.fail_conflicts.lock().unwrap_or_else(PoisonError::into_inner) = kind;
+    }
+
+    /// Makes writing a version fail with `kind` until called with `None`.
+    pub fn fail_versions(&self, kind: Option<FsErrorKind>) {
+        *self.fail_versions.lock().unwrap_or_else(PoisonError::into_inner) = kind;
     }
 
     /// Makes journals report that they can't be written.
@@ -269,6 +283,9 @@ impl Backend for MemBackend {
     }
 
     fn keep_conflict(&self, dir: &Path, theirs: &[u8]) -> Result<RevisionId, CoreError> {
+        if let Some(kind) = *self.fail_conflicts.lock().unwrap_or_else(PoisonError::into_inner) {
+            return Err(FsError::new(kind, dir).into());
+        }
         let read = self.codec.read_page(theirs, &self.limits)?;
         let revision = read.page.revision.id;
         let path = NotebookLayout::conflict_path(dir, revision);
@@ -315,6 +332,9 @@ impl Backend for MemBackend {
     }
 
     fn write_version(&self, version: VersionToWrite<'_>) -> Result<(), CoreError> {
+        if let Some(kind) = *self.fail_versions.lock().unwrap_or_else(PoisonError::into_inner) {
+            return Err(FsError::new(kind, version.dir).into());
+        }
         let revision = &version.page.revision;
         let path = NotebookLayout::version_path(version.dir, revision.id);
         if let Some(parent) = path.parent() {

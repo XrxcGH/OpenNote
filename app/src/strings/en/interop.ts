@@ -147,8 +147,9 @@ export const interop = {
     notebook: 'Opened files',
     section: 'Files',
     updated: '"{name}" changed in another app, so the page now shows the file as it is.',
-    conflict: '"{name}" changed in another app while you typed. Your page is kept, and it saves over the file.',
-    loadFile: "Use the file's version",
+    conflict: '"{name}" and this page both changed, so they are no longer linked. Both are kept as they are.',
+    copy: '"{name}" has formatting OpenNote can\'t write back exactly, so it opened as a copy. The original stays as it is.',
+    loadFile: "Open the file's version",
     cantOpen: 'OpenNote couldn\'t open "{name}". Check that the file is there, then try again.',
   },
   share: {

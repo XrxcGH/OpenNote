@@ -74,7 +74,7 @@ export async function applyView(inst: SmartInstance, id: string | null): Promise
   const next: SmartData = { ...rest, filters: view.filters.map((filter) => ({ ...filter })), savedActive: view.id };
   if (view.sort) next.sort = { ...view.sort };
   else delete next.sort;
-  const change = view.sort ? sortRows(inst.model(), inst.locale, view.sort) : null;
+  const change = view.sort ? sortRows(inst.model(), inst.locale, view.sort, inst.host.cache) : null;
   await inst.commit(next, change ?? undefined);
   inst.host.announce(t('smart.saved.applied', { name: view.name }));
   return true;

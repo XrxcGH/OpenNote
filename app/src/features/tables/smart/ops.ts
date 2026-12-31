@@ -3,6 +3,7 @@
 // undo step through the table block, so Ctrl+Z puts everything back.
 import { newId } from '../../../editor/ids';
 import { parseCell, serializeCell } from '../../../editor/markdown';
+import type { MarkdownCache } from '../../../editor/markdown';
 import { tableSchema } from '../../../editor/schema/schema';
 import type { TableData } from '../../../editor/schema/specs';
 import { t } from '../../../strings/t';
@@ -12,7 +13,7 @@ import { chartConfigFor, checkFormulaInput, formatValue, sortedIndices, toCanoni
 import type { ChartKind, ColumnType, FilterOp, Locale, TotalKind } from '../engine';
 import type { ChartSmart, SmartData, SortSmart, ViewSmart } from './data';
 import { withColumn } from './data';
-import { filledText } from './fill';
+import { filledText, shiftFormula } from './fill';
 import type { SmartModel } from './model';
 
 export interface Range {
@@ -46,18 +47,49 @@ function caretCell(inst: SmartInstance): { row: number; column: number } | null 
   return row < 0 ? null : { row, column: caret.column };
 }
 
-/** A change that stores the table's rows in the order the sort gives, or null when they already are. */
+/** A cell's Markdown with `change` made to its formula, which keeps its first mark. Other cells stay as they are. */
+function changedFormula(source: string, cache: MarkdownCache, change: (text: string) => string): string {
+  // A formula is read from the text, whatever marks it has.
+  const paragraph = parseCell(source);
+  const text = paragraph.textContent;
+  const next = text.startsWith('=') ? change(text) : text;
+  if (next === text) return source;
+  const marks = paragraph.firstChild?.marks ?? [];
+  return serializeCell(tableSchema.nodes.paragraph.create(null, tableSchema.text(next, marks)), cache);
+}
+
+/**
+ * A change that stores the table's rows in the order the sort gives, or null when they already are. A formula that
+ * moves with its row has its relative references moved as far, as in Excel.
+ */
 export function sortRows(
   model: SmartModel,
   locale: Locale,
   sort: SortSmart,
+  cache: MarkdownCache,
 ): ((data: TableData) => TableData | null) | null {
   const column = model.columnIds.indexOf(sort.column);
   if (column < 0) return null;
   const order = sortedIndices(model.table, [{ column, desc: sort.desc === true }], locale);
   if (order.every((from, to) => from === to)) return null;
   return (data) => {
-    const rows = [...data.rows.slice(0, model.offset), ...order.map((from) => data.rows[from + model.offset])];
+    const sorted = order.map((from, to) => {
+      const row = data.rows[from + model.offset];
+      if (!row || from === to) return row;
+      const cells = { ...row.cells };
+      model.columnIds.forEach((id, c) => {
+        // Only what the engine runs: text in a cell of the Text format can start with "=" too.
+        if (model.table.rows[from]?.cells[c]?.formula === undefined) return;
+        const markdown = changedFormula(
+          cells[id].markdown,
+          cache,
+          (text) => `=${shiftFormula(text.slice(1), to - from, 0, '#REF!')}`,
+        );
+        cells[id] = { ...cells[id], markdown };
+      });
+      return { ...row, cells };
+    });
+    const rows = [...data.rows.slice(0, model.offset), ...sorted];
     return rows.some((row) => !row) ? null : { ...data, rows };
   };
 }
@@ -65,7 +97,7 @@ export function sortRows(
 export async function sortColumn(inst: SmartInstance, column: number, desc: boolean): Promise<boolean> {
   const model = inst.model();
   const sort: SortSmart = { column: model.columnIds[column], ...(desc ? { desc: true } : {}) };
-  const change = sortRows(model, inst.locale, sort);
+  const change = sortRows(model, inst.locale, sort, inst.host.cache);
   // A range that holds a merge across rows is not sorted (ADR 0064).
   if (change) {
     const data = inst.host.table();
@@ -174,18 +206,7 @@ function fillData(
       const sourceColumn = direction === 'down' ? c : from.column;
       const source = data.rows[sourceRow]?.cells[data.columns[sourceColumn]?.id]?.markdown;
       if (source === undefined) continue;
-      // A formula is read from the text, whatever marks it has, and keeps its first mark when it moves.
-      const paragraph = parseCell(source);
-      const text = paragraph.textContent;
-      const next = text.startsWith('=')
-        ? serializeCell(
-            tableSchema.nodes.paragraph.create(
-              null,
-              tableSchema.text(filledText(text, r - sourceRow, c - sourceColumn), paragraph.firstChild?.marks ?? []),
-            ),
-            inst.host.cache,
-          )
-        : source;
+      const next = changedFormula(source, inst.host.cache, (text) => filledText(text, r - sourceRow, c - sourceColumn));
       const id = data.columns[c].id;
       if (cells[id]?.markdown !== next) {
         cells[id] = { markdown: next };

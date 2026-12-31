@@ -142,7 +142,12 @@ function calculusAnswer(text: string, functions: ReadonlyMap<string, KnownFuncti
     loadCalculus();
     return null;
   }
-  return calculus.suggestion(text, { mode: 'text', functions: (name) => functions.get(name) })?.text ?? null;
+  // This runs inside the editor's transaction, where a throw loses what is typed after it.
+  try {
+    return calculus.suggestion(text, { mode: 'text', functions: (name) => functions.get(name) })?.text ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export interface NotesState {
@@ -247,7 +252,13 @@ const REFRESH = 'opennoteNotesRefresh';
 function compute(state: EditorState, region: NotesRegion, before: readonly string[]): NotesState {
   if (!lineAnswersOn()) return EMPTY;
   const caret = liveSolveOn() && state.selection.empty ? state.selection.from : null;
-  return notesState(state.doc, region, before, caret);
+  // The plugin's state is worked out inside each transaction: a throw here would lose the typing with it.
+  try {
+    return notesState(state.doc, region, before, caret);
+  } catch (error) {
+    console.error('line answers failed', error);
+    return EMPTY;
+  }
 }
 
 export function notesExtension(): Extension {

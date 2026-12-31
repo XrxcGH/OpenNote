@@ -35,6 +35,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Solve on an equation that is always true says so instead of freezing the page, and it lists at most ten solutions.
 - The parallel RLC circuit tool shows its peak current again instead of 0 A.
 - Rotate 90 degrees on a lassoed text box or picture keeps it in place and upright instead of moving it away.
+- Typing after some calculus lines, such as `d/dx(x!) =`, is no longer lost while OpenNote says Saved.
+- Closing OpenNote or switching pages now waits for every edit to be saved.
+- Adding or deleting rows and columns no longer overwrites what you just typed in another table that reads this one.
+- In suggesting mode, text you cut or paste is now saved with its suggestion marks.
+- A table with formulas now saves cell formats, and Ctrl+B no longer removes bold saved earlier.
+- Tags and paragraph formatting no longer move to another line after a blank line.
+- Adding a line above a tagged line and leaving the page right away no longer moves the tag.
+- What you type in a code cell, a page's title and properties, or Code studio is saved even if you leave the page or close OpenNote right away.
+- In Quick capture, a first line longer than 200 characters is no longer cut off: the note's body keeps the whole line.
+- Opening a Markdown or text file no longer rewrites it when you type. A file that OpenNote can't write back exactly, such as one with front matter or tables, opens as a copy, and is never changed.
+- A text file opened as a page keeps its lines and characters, and a saved file keeps its line endings and last newline.
+- A change made to an opened file while OpenNote was closed is no longer overwritten. When the page and the file both changed, neither is written over.
+- Typing on a page linked to a file is saved even if you leave the page or close OpenNote right away.
+- Sorting a table with formulas now gives the right numbers. A formula that moves with its row has its references moved as far, as in Excel, in Sort and in saved views.
+- A circle drawn around content is no longer lost when you leave the page, close OpenNote, or press Undo within a second.
+- One Undo brings back one pass of the eraser, not every erasure made in a row.
+- Sync no longer deletes notes on your other devices when this device's notes folder is missing, emptied, or changed. A missing folder stops sync with an error. An empty or different one is filled from sync again, and OpenNote says how many pages came back. After this update, notes you deleted since the last sync come back once.
+- Syncing with a WebDAV server over HTTPS no longer closes OpenNote.
+- A scheduled backup goes on to the other notebooks when one fails, and a failed run is tried again within an hour instead of after a whole interval.
+- A list of notebooks, a settings file for backups and other app choices, or a page's version list that can't be read for a moment is no longer replaced with an empty or rebuilt one.
+- Settings and window state that can't be saved are tried again instead of being dropped.
+- Opening a file whose path has non-ASCII letters no longer closes the app.
+- A webhook no longer sends a page whose section was protected while the delivery waited.
+- Copies of attachments opened from a protected section are removed from the temporary folder when the section locks, unless they hold changes that were not saved back. A copy another program still has open is removed when OpenNote next closes or starts.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.
@@ -50,9 +74,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The days in the daily calendar and the menus in the table format bar are 4 px apart.
 - Moving the pointer from one button to the next shows the next tooltip at once.
 - Opening a page keeps keyboard focus on its title when another page was already open. Before, focus could be lost.
+- A page that can't be saved when it closes, for example because the disk is full, keeps its edits. Opening it again shows them, and OpenNote keeps trying to save. Before, it opened without them until the notebook was opened again, and saving it then could drop them for good.
+- A page with edits that can't be saved is no longer moved to another notebook or deleted. OpenNote reports the problem instead of leaving the edits behind.
+- When another program or device changed a page and its version can't be kept as a conflict copy, OpenNote no longer saves over it. It keeps your edits and tries again.
+- When a sync tool brings another device's changes to a protected section that is unlocked here, saving no longer writes over them. If both devices changed the same page, the other version is kept as a conflict copy.
+- A protected section changed on two devices before they synced no longer loses pages. Syncing keeps its key, so it still opens with its password. Unlocking it seals the pages that the other device added or edited instead of deleting them, and no longer deletes encrypted files that are still arriving. If one device removes protection while the other changes the section, the section stays protected, and you can remove protection again. The readable files on the device that removed it stay on disk until you next unlock the section there. If two devices each protect the same section before they sync, one password opens it, and the other version is kept whole with its own key. OpenNote can't open that other version yet.
+- Locking a protected section no longer loses edits that can't be saved. The section stays unlocked and OpenNote says so. When Windows locks or the PC sleeps, one notebook that fails no longer keeps the sections of other notebooks unlocked.
+- After you protect a section, OpenNote says how many items in Trash still hold readable copies of its pages, and offers to delete them for good.
+- "Keep theirs" and restoring a version no longer replace your text when a copy of it can't be kept in page history.
+- A move to another notebook that fails part way is undone. A page you edit after a failed move is no longer replaced by the older copy at the next start.
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
 - Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.
+- Recovery no longer saves an old page over a newer one that another device made from it. The newer page stays, without a conflict copy.
+- Protecting a section deletes the recovery files of its pages on this PC, and it is refused while changes to one of them still wait to be recovered. Recovery no longer writes readable pages into a protected section that isn't unlocked.
+- Protecting a section keeps files you put in its folder, and damaged copies of pages, encrypted. Before, it deleted them. If a readable file can't be removed, OpenNote says so.
+- The protection dialog says that page history, named and kept versions included, is deleted.
+- Removing protection that fails part way no longer leaves readable files behind.
+- When a protected section's page can't be saved as Windows locks or the PC sleeps, its changes come back when you unlock the section, if OpenNote stayed open. OpenNote also says which notebook had the problem.
+- "Keep both" and "Keep the other version" no longer lose handwriting that hasn't arrived from sync yet. OpenNote says so and keeps both versions.
 
 ## 0.1.0-beta.15 - 2026-12-20
 

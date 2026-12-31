@@ -142,6 +142,12 @@ export const qol = {
     loading: 'Loading both versions.',
     unreadable: 'The other version could not be read.',
     failed: 'The page could not be updated.',
+    inkMissing:
+      // checks-disable-next-line length: one message kept whole
+      "Some handwriting of the other version hasn't arrived yet, so nothing changed and both versions are kept. Try again after sync finishes.",
+    inkDamaged:
+      // checks-disable-next-line length: one message kept whole
+      'Some handwriting of the other version is damaged, so nothing changed and both versions are kept.',
     done: {
       keepMine: 'Kept this version.',
       keepTheirs: 'Kept the other version.',

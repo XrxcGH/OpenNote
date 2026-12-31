@@ -3,7 +3,7 @@
 // its values against the textbook's answer (an antiderivative may differ by a constant); a number is checked as text.
 import { describe, expect, it } from 'vitest';
 import type { Node } from '../../../core/expr';
-import { calculusAnswer } from './index';
+import { calculusAnswer, suggestion } from './index';
 import { evaluator, parameterValues } from './numeric';
 import { expression } from './read';
 
@@ -206,5 +206,11 @@ describe('questions that have no answer', () => {
     for (const source of ['rent = 1200', 'x + 2 = 5', 'd = 4', 'the integral of x', 'lim =', '2 + 2 =']) {
       expect(calculusAnswer(source, { mode: 'text' }), source).toBeNull();
     }
+  });
+});
+
+describe('lines that once threw', () => {
+  it.each(['lim_(n->oo) n!/n^n =', 'd/dx(x!) =', 'int pi (1+1/x) dx =', 'd/dx(x/0) ='])('%s', (line) => {
+    expect(() => suggestion(line, { mode: 'text' })).not.toThrow();
   });
 });

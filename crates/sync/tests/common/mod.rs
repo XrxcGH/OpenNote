@@ -23,11 +23,13 @@ pub struct Device {
     pub dir: tempfile::TempDir,
     pub engine: Engine,
     pub tag: String,
+    /// The notes folder's name inside `dir`. [`Device::restart`] points the engine at it.
+    pub folder: String,
 }
 
 impl Device {
     pub fn root(&self) -> PathBuf {
-        self.dir.path().join("notes")
+        self.dir.path().join(&self.folder)
     }
 
     pub fn write(&self, rel: &str, bytes: &[u8]) {
@@ -110,6 +112,7 @@ pub fn join(backend: Arc<dyn Backend>, tag: &str) -> Device {
         dir,
         engine,
         tag: tag.to_owned(),
+        folder: "notes".to_owned(),
     }
 }
 

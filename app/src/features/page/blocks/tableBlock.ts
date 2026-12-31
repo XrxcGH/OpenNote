@@ -40,7 +40,7 @@ import type { StaticPool } from '../pool/pool';
 import { blockLaidOut } from '../seams/geometry';
 import { acceptRemoteText, attachTableSync } from '../sync';
 import type { TableSyncHandle } from '../sync';
-import { applyMergePatch } from '../../../platform/mergePatch';
+import { applyMergePatch, composeMergePatch } from '../../../platform/mergePatch';
 import { domFitInputs } from '../tables/fitInputs';
 import { loadSheetApi, sheetApi } from '../tables/lazySheet';
 import { tableExtras } from '../tables/extras';
@@ -257,7 +257,8 @@ class TableView implements InnerView {
     let out = extra;
     for (const handle of this.extras) {
       const more = handle.withEdit?.(data, out);
-      if (more) out = { ...out, ...more };
+      // Both may patch `sheet` (formats and formula results), so the patches join at every level.
+      if (more) out = composeMergePatch(out, more) as Record<string, unknown>;
     }
     return out;
   }
@@ -270,6 +271,11 @@ class TableView implements InnerView {
   ): Promise<unknown> {
     const { header, columns, rows } = next;
     const block = this.current.id;
+    // The other tables show their change too, or their next typing sends their old rows over it.
+    for (const one of also) {
+      const other = this.ctx.blocks?.().find((candidate) => candidate.id === one.block);
+      if (other) this.ctx.local?.({ ...other, data: applyMergePatch(other.data, one.data) });
+    }
     return this.ctx.sync.send({
       edits: [
         { edit: 'patchBlock', block, data: { header, columns, rows, ...this.withExtras(next, extra) } },

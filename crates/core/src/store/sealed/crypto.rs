@@ -224,11 +224,12 @@ pub fn open_slot(section: &str, header: &Value, secret: Secret<'_>) -> Result<Ke
     Err(if found { SealError::Wrong } else { SealError::NoSlot })
 }
 
-/// A new header with one password slot.
+/// A new header with one password slot. Its random key ID tells this content key from one that another device made.
 pub fn new_header(section: &str, content: &Key, password: &str) -> Result<Value, SealError> {
     Ok(json!({
         "v": 1,
         "cipher": "xchacha20poly1305",
+        "key_id": hex(&random::<16>()?),
         "keys": [make_slot(section, content, Secret::Password(password), None)?],
     }))
 }

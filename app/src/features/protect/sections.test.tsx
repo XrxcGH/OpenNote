@@ -4,7 +4,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { resetFakeShell, setFakeShell } from '../../platform/shellqol';
+import { emitFakeShellEvent, resetFakeShell, setFakeShell } from '../../platform/shellqol';
 import type { NodeId, NodeSummary } from '../../services/notes';
 import { sessionStore } from '../../state/session';
 import { pressChord, renderApp } from '../../test';
@@ -20,6 +20,7 @@ import {
   startSectionLocks,
   unlockSection,
   unlockedSections,
+  switchVersion,
 } from './sections';
 
 const SECTION = '01m3sa12426sg32pmtyffjaqs1' as NodeId;
@@ -96,6 +97,55 @@ describe('protected sections', () => {
     expect(calls.find(([name]) => name === 'protect.protect')?.[1]).toEqual({ id: SECTION, password: 'correct horse' });
   });
 
+  it('says what protecting deletes, and not that a section is protected while a readable file is left', async () => {
+    await renderApp();
+    shell((name) => (name === 'protect.protect' ? { ok: true, left: 2 } : ok(name)));
+    const done = protectSection(node({}));
+    const dialog = await screen.findByRole('dialog', { name: 'Protect “Diary” with a password?' });
+    expect(within(dialog).getByText(/page history with every named and kept version/)).toBeTruthy();
+    const [first, second] = within(dialog).getAllByLabelText(/password/i);
+    await userEvent.type(first, 'correct horse');
+    await userEvent.type(second, 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
+    expect(await done).toBe(true);
+    expect(await screen.findByText(/“Diary” still has 2 readable files or folders/)).toBeTruthy();
+    expect(screen.queryByText('“Diary” is protected.')).toBeNull();
+  });
+
+  it('says at the next unlock which notebook had a problem when the sections locked', async () => {
+    await renderApp();
+    startSectionLocks();
+    const section = seed('locked');
+    shell();
+    emitFakeShellEvent({ kind: 'sectionsLocked', reason: 'slept', unsaved: ['Biology'] });
+    const done = unlockSection(section);
+    const dialog = await screen.findByRole('dialog', { name: 'Unlock “Diary”' });
+    await userEvent.type(within(dialog).getByLabelText('Password'), 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+    expect(await done).toBe(true);
+    expect(await screen.findByText(/a problem saving “Biology”/)).toBeTruthy();
+  });
+
+  it('says that Trash holds copies of a newly protected section, and deletes them only when asked', async () => {
+    await renderApp();
+    const calls = shell((name) => (name === 'protect.trashCopies' ? { items: ['item-1'] } : ok(name)));
+    const done = protectSection(node({}));
+    const dialog = await screen.findByRole('dialog', { name: 'Protect “Diary” with a password?' });
+    const [first, second] = within(dialog).getAllByLabelText(/password/i);
+    await userEvent.type(first, 'correct horse');
+    await userEvent.type(second, 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
+    const copies = await screen.findByRole('dialog', { name: 'Readable copies of “Diary” are in Trash' });
+    expect(within(copies).getByText(/1 item in Trash holds/)).toBeTruthy();
+    expect(calls.some(([name]) => name === 'protect.purgeTrashCopies')).toBe(false);
+    await userEvent.click(within(copies).getByRole('button', { name: 'Delete them for good' }));
+    expect(await done).toBe(true);
+    expect(calls.find(([name]) => name === 'protect.purgeTrashCopies')?.[1]).toEqual({
+      id: SECTION,
+      items: ['item-1'],
+    });
+  });
+
   it('says when the password is wrong, offers Windows Hello when it is set up, and unlocks', async () => {
     await renderApp();
     const section = seed('locked');
@@ -169,6 +219,17 @@ describe('a protected section changed on two devices', () => {
     expect(calls.filter(([name]) => name === 'protect.removeVersion').map(([, args]) => args)).toEqual([
       { id: SECTION, name: '.sealed-conflict-99aa' },
     ]);
+  });
+
+  it('says why it does not switch to a version with a key of its own, and where that version is', async () => {
+    await renderApp();
+    const section = seed('locked');
+    shell((name) => {
+      if (name === 'protect.switchVersion') throw Object.assign(new Error('other'), { code: 'otherKey' });
+      return ok(name);
+    });
+    expect(await switchVersion(section, '.sealed-conflict-1a2b3c4d')).toBe(false);
+    expect(await screen.findByText(/Nothing was deleted: .* in \.sealed-conflict-1a2b3c4d\./)).toBeTruthy();
   });
 
   it('shows nothing when sync kept no other version', async () => {

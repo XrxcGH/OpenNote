@@ -66,6 +66,11 @@ impl SealedFs {
     }
 }
 
+/// The lock of a journal that is only in memory, where no other process can reach it.
+struct MemLock;
+
+impl FsLock for MemLock {}
+
 /// Where a path goes.
 pub(super) enum Route {
     /// The real file system.
@@ -105,7 +110,10 @@ impl SealedFs {
                 .and_then(parse_journal_file_name)
                 .and_then(|(page, _)| page);
             if let Some(page) = page {
-                if open.iter().any(|s| s.pages().contains(&page)) || self.journals().contains_key(path) {
+                // One this run keeps in memory, or a new one of an unlocked page. One left on disk from before the
+                // section was protected is read from there, so that recovery finds what it holds.
+                let new = || open.iter().any(|s| s.pages().contains(&page)) && self.inner.metadata(path).is_err();
+                if self.journals().contains_key(path) || new() {
                     return Route::Journal;
                 }
             }
@@ -376,7 +384,11 @@ impl Fs for SealedFs {
     }
 
     fn try_lock(&self, path: &Path) -> Result<Option<Box<dyn FsLock>>, FsError> {
-        self.inner.try_lock(path)
+        match self.route(path) {
+            // Locking it on disk would leave an empty file that reads as a damaged journal.
+            Route::Journal => Ok(Some(Box::new(MemLock))),
+            _ => self.inner.try_lock(path),
+        }
     }
 
     fn volume(&self, path: &Path) -> Result<VolumeInfo, FsError> {

@@ -1,4 +1,8 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+/* eslint-disable opennote/feature-boundaries -- The test runs the page's own sync queue. */
+import { createSyncQueue } from '../../page/sync/queue';
+import type { SyncHost } from '../../page/sync/queue';
 import { lineStroke } from '../geometry/fixtures';
 import { createStrokeIndex } from '../geometry/strokeIndex';
 import type { Vec } from '../geometry/types';
@@ -11,7 +15,7 @@ import type { InkSurface } from './surface';
 const inkStroke = (id: string, from: Vec, to: Vec): InkStroke =>
   ({ ...lineStroke(id, from, to), block: 'layer', slot: 1, color: [0, 0, 0, 255] }) as InkStroke;
 
-function setup() {
+function setup(queue: unknown = null) {
   const index = createStrokeIndex();
   // Three short strokes of a word, inside the shapes the tests draw around them.
   for (const [i, x] of [-30, 0, 30].entries()) index.put(inkStroke(`word${i}`, { x, y: -4 }, { x: x + 20, y: 4 }));
@@ -34,7 +38,7 @@ function setup() {
   } as unknown as InkSurface;
   const host = {
     layer: { get: () => null },
-    queue: { get: () => null },
+    queue: { get: () => queue },
     selection: { get: () => ({ blocks: [], strokes: [] }) },
     select: (next: { strokes: string[] }) => void calls.selected.push(next.strokes),
   } as unknown as InkHost;
@@ -98,6 +102,20 @@ describe('the pen gestures', () => {
     gestures.down({ x: 400, y: 400 });
     await vi.advanceTimersByTimeAsync(0);
     expect(calls.add).toEqual([[loop]]);
+  });
+
+  it('adds a waiting circle before the queue goes on to an undo, a page switch, or exit', async () => {
+    const page = { initial: { blocks: [] }, onFrame: () => undefined };
+    const queue = createSyncQueue({ page } as unknown as SyncHost);
+    const { gestures, surface, calls } = setup(queue);
+    const loop = asStroke(circle(2, 80, { x: 0, y: 0 }));
+    await gestures.ended({ strokes: [loop], tool: 'pen', endAt: 1000, downAt: 0, travelPx: 300 }, surface);
+    expect(queue.hasUnsent()).toBe(true);
+    await queue.flushAll('pageSwitch');
+    expect(calls.add).toEqual([[loop]]);
+    expect(queue.hasUnsent()).toBe(false);
+    await vi.advanceTimersByTimeAsync(CIRCLE_WAIT_MS + 10);
+    expect(calls.add).toHaveLength(1);
   });
 
   it('leaves ordinary strokes alone', async () => {

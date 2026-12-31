@@ -50,6 +50,9 @@ impl Engine {
     /// Carries out a plan.
     pub fn apply(&self, plan: Plan) -> Result<Report> {
         let mut state = self.state()?;
+        if plan.start_over {
+            state.start_over();
+        }
         let mut staged: HashMap<String, Staged> = HashMap::new();
         // Steps 2 to 4: nothing is published until every download is staged and every chunk is up.
         let prepared = self
@@ -79,6 +82,20 @@ impl Engine {
             generation: plan.publish.then_some(generation),
             ..Report::default()
         };
+        // Starting over, the state is saved before any file lands, with everything merged still waiting. After a
+        // crash half way, the files that did come back then can't make the others look deleted.
+        if plan.start_over {
+            state.deferred = plan.merged.clone();
+            state.folder = self.folder();
+            state.generation = generation;
+            state.seen = plan.seen.clone();
+            state.promised = plan.promised.clone();
+            state.vault = state.vault.max(plan.vault);
+            if let Err(error) = self.save_state(&state) {
+                discard_all(&mut staged);
+                return Err(error);
+            }
+        }
         // Steps 5 and 6.
         let moved = self.move_into_place(&plan, &mut staged, &mut report);
         if let Some(error) = self.save_round(&plan, &mut state, moved, generation)? {
@@ -193,6 +210,7 @@ impl Engine {
                 deferred.insert(path.clone(), entry.clone());
             }
         }
+        state.folder = self.folder();
         state.files = files;
         state.deferred = deferred;
         state.generation = generation;

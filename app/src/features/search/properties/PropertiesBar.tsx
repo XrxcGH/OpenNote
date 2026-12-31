@@ -11,7 +11,7 @@ import { TextTIcon } from '@phosphor-icons/react/dist/csr/TextT';
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { newId } from '../../../editor/ids';
-import type { OpenPage } from '../../../services/pages/types';
+import type { EditBatch, OpenPage } from '../../../services/pages/types';
 import type { PageSuggestion } from '../../../services/search/types';
 import { t } from '../../../strings/t';
 import { Button } from '../../../ui';
@@ -146,7 +146,16 @@ function Value({ field, onChange }: { field: Field; onChange(patch: Partial<Fiel
  * The properties header. The sync queue of the page view, when given, carries the edits, so they take their turn after
  * typed text and the Undo button and Ctrl+Z can take them back (Beta 8 walk B2-B13-2). Without one they go to the page.
  */
-export function PropertiesBar({ page, sync }: { page: OpenPage; sync?: Pick<OpenPage, 'send'> }) {
+export function PropertiesBar({
+  page,
+  sync,
+  track,
+}: {
+  page: OpenPage;
+  sync?: Pick<OpenPage, 'send'>;
+  /** Lets the page send typing that still waits before it closes (page/sync/pageTyping.ts). */
+  track?(waiting: () => boolean, take: () => EditBatch | null): () => void;
+}) {
   const [fields, setFields] = useState<Field[]>(() => readFields(page.initial.view));
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState<FieldType>('text');
@@ -166,31 +175,34 @@ export function PropertiesBar({ page, sync }: { page: OpenPage; sync?: Pick<Open
     [page],
   );
 
+  /** The change that waits for a pause, handed over once. */
+  const take = useCallback((): EditBatch | null => {
+    if (!timer.current) return null;
+    clearTimeout(timer.current);
+    timer.current = null;
+    return { edits: [{ edit: 'setPage', view: viewPatch(latest.current) }] };
+  }, []);
+  const sendWaiting = useCallback(() => {
+    const batch = take();
+    if (batch) void (sync ?? page).send(batch).catch(() => undefined);
+  }, [page, sync, take]);
   const save = useCallback(
     (next: Field[], now = false) => {
       latest.current = next;
       setFields(next);
       if (timer.current) clearTimeout(timer.current);
-      const send = () =>
-        void (sync ?? page)
-          .send({ edits: [{ edit: 'setPage', view: viewPatch(latest.current) }] })
-          .catch(() => undefined);
-      if (now) send();
-      else timer.current = setTimeout(send, 500);
+      timer.current = setTimeout(sendWaiting, 500);
+      if (now) sendWaiting();
     },
-    [page, sync],
+    [sendWaiting],
   );
-  useEffect(
-    () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current);
-        void (sync ?? page)
-          .send({ edits: [{ edit: 'setPage', view: viewPatch(latest.current) }] })
-          .catch(() => undefined);
-      }
-    },
-    [page, sync],
-  );
+  useEffect(() => {
+    const untrack = track?.(() => timer.current !== null, take);
+    return () => {
+      untrack?.();
+      sendWaiting();
+    };
+  }, [sendWaiting, take, track]);
 
   const toggle = () => {
     // The panel opens closed on every page and is never remembered, so it cannot cover the next page's title.

@@ -11,8 +11,10 @@
 //! Each copy has
 //! a record of the bytes it last shared with the note, so a copy is never overwritten while it holds changes the
 //! note lacks, and is removed once it holds none. The WebView names a page and an asset, never a path.
+//! A protected section's copies are plain files, so they are removed when it locks, on the same terms.
 
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -27,7 +29,7 @@ use opennote_core::{
     ops::resolve::{Edit, TxnRequest},
     session::page::PageHandle,
     store::assets::{mime_for_name, AssetSource},
-    AssetId, BlockId, EditError, PageId,
+    AssetId, BlockId, EditError, PageId, SectionId,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -505,6 +507,42 @@ pub fn shutdown() {
             remove_copy(&watch.path);
         }
     }
+}
+
+/// The watched copies of pages in protected sections, or in the one `section`. Asked before they lock, while their
+/// pages are still listed.
+pub fn protected_copies(bridge: &Bridge, section: Option<SectionId>) -> Vec<PathBuf> {
+    let mut pages = HashSet::new();
+    for notebook in bridge.core.notebooks() {
+        for found in &notebook.tree().sections {
+            if found.encrypted && section.is_none_or(|one| one == found.id) {
+                pages.extend(found.pages.iter().map(|page| page.id.to_string()));
+            }
+        }
+    }
+    let watches = WATCHES.lock().unwrap_or_else(PoisonError::into_inner);
+    watches
+        .iter()
+        .filter(|watch| pages.contains(&watch.page))
+        .map(|watch| watch.path.clone())
+        .collect()
+}
+
+/// After a lock: removes those of `copies` that hold nothing the note lacks, and ends their watches. One with a change
+/// that didn't come back is kept. One another program holds open stays watched, for the exit or the next start.
+pub fn remove_locked_copies(copies: &[PathBuf]) {
+    let mut watches = WATCHES.lock().unwrap_or_else(PoisonError::into_inner);
+    watches.retain(|watch| {
+        if !copies.contains(&watch.path) || !in_sync(&watch.path) {
+            return true;
+        }
+        remove_copy(&watch.path);
+        let held = watch.path.exists();
+        if !held {
+            watch.stop.store(true, Ordering::Relaxed);
+        }
+        held
+    });
 }
 
 /// The watched copy of a page's asset, if it is still there: the copy a watch made of it or of a later version, or
@@ -1443,6 +1481,57 @@ mod tests {
             setup.bytes(setup.shown()) == b"a,b\n4,4\n"
         });
         assert_eq!(setup.watches(), 1, "the watch goes on");
+    }
+
+    #[test]
+    fn a_locked_section_keeps_no_copy_but_one_with_unsaved_changes() {
+        // The watch never looks during the test, so a change stays unsaved.
+        const IDLE: Timing = Timing {
+            poll: Duration::from_secs(3600),
+            ..FAST
+        };
+        for edited in [false, true] {
+            let setup = Setup::new(false, false);
+            let bridge = &setup.notes.bridge;
+            let folder = Some(setup.notes.notes.clone());
+            bridge
+                .notes(folder.clone(), |b| {
+                    let (root, section) =
+                        b.core
+                            .notebooks()
+                            .iter()
+                            .find_map(|notebook| {
+                                let tree = notebook.tree();
+                                let section = tree.sections.iter().find(|section| {
+                                    section.pages.iter().any(|page| page.id.to_string() == setup.page)
+                                })?;
+                                Some((notebook.path().to_path_buf(), section.id))
+                            })
+                            .expect("the page's section");
+                    b.core
+                        .protect_section(&root, section, "correct horse")
+                        .map_err(|error| IpcError::new(codes::IO, format!("{error:?}")))
+                })
+                .expect("protects");
+            let asset = setup.asset.to_string();
+            let copy = open_copy(&setup.notes, &setup.page, &asset, "Budget.csv", IDLE).expect("opens");
+            if edited {
+                save_in_other_app(&copy, b"a,b\n8,8\n");
+            }
+            bridge
+                .notes(folder, |b| {
+                    let copies = protected_copies(b, None);
+                    b.core.lock_all_sections(&mut Vec::new()).map_err(io_error)?;
+                    remove_locked_copies(&copies);
+                    Ok(())
+                })
+                .expect("locks");
+            assert_eq!(copy.exists(), edited);
+            if edited {
+                assert_eq!(std::fs::read(&copy).expect("the copy"), b"a,b\n8,8\n");
+                remove_copy(&copy);
+            }
+        }
     }
 
     #[test]

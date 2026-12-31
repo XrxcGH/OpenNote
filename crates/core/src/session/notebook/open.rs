@@ -317,8 +317,7 @@ impl NotebookShared {
     pub(crate) fn open_page(&self, page: PageId, client: ClientId) -> Result<PageHandle, CoreError> {
         self.check_open()?;
         let existing = self.pages().get(&page).cloned();
-        if let Some(session) = existing.filter(|s| !s.state().closed) {
-            session.add_client(&client);
+        if let Some(session) = existing.filter(|s| s.add_client(&client)) {
             return Ok(PageHandle { session, client });
         }
         let _pause = self.ctx.maintenance.pause();
@@ -336,17 +335,17 @@ impl NotebookShared {
         let fresh = PageSession::new(self.ctx.clone(), self.me.clone(), opening);
         let session = {
             let mut pages = self.pages();
-            let current = pages.get(&page).filter(|s| !s.state().closed).cloned();
+            let current = pages.get(&page).filter(|s| s.add_client(&client)).cloned();
             match current {
                 Some(open) => open,
                 None => {
+                    fresh.add_client(&client);
                     pages.insert(page, fresh.clone());
                     fresh
                 }
             }
         };
         self.ctx.register_session(&session);
-        session.add_client(&client);
         Ok(PageHandle { session, client })
     }
 
@@ -468,8 +467,12 @@ impl NotebookShared {
         }
         self.closed.store(true, Ordering::SeqCst);
         let _ = self.tree().store.cache.save(self.ctx.fs.as_ref());
-        // A closing notebook locks its protected sections: their keys and journals leave memory (ADR 0042).
+        // A closing notebook locks its protected sections: their keys leave memory, and their journals are sealed (ADR 0042).
         if let Some(sealed) = self.ctx.fs.sealed() {
+            // The journal thread finishes with the closed pages' journals first, so that all of each is kept.
+            if sealed.unlocked().iter().any(|d| d.starts_with(&self.root)) {
+                let _ = self.ctx.backend.flush_journals(std::time::Duration::from_secs(2));
+            }
             sealed.lock_under(&self.root);
         }
         self.ctx.closed_pages().forget_notebook(&self.key());
@@ -480,12 +483,17 @@ impl NotebookShared {
 }
 
 impl PageSession {
-    /// Adds a client, or one more handle of a client.
-    pub(crate) fn add_client(&self, client: &ClientId) {
+    /// Adds a client, or one more handle of a client. Returns false if the session closed, as a page with no client
+    /// does as soon as it is saved.
+    pub(crate) fn add_client(&self, client: &ClientId) -> bool {
         let mut st = self.state();
+        if st.closed {
+            return false;
+        }
         let entry = st.clients.entry(client.clone()).or_default();
         entry.opens = entry.opens.saturating_add(1);
         st.used = self.ctx.clock.monotonic();
+        true
     }
 }
 

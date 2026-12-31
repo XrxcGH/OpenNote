@@ -345,13 +345,13 @@ impl PageHandle {
 
     /// The other version of a conflict as plain text.
     pub fn conflict_text(&self, rev: RevisionId) -> Result<String, CoreError> {
-        self.session.conflict_page(rev).map(|(_, _, page)| page.plain_text())
+        self.session.conflict_page(rev).map(|(_, _, page, _)| page.plain_text())
     }
 
     /// The blocks that differ between the page now and the other version of a conflict, as JSON, so each block
     /// type can show its own compare view (ADR 0089).
     pub fn conflict_blocks(&self, rev: RevisionId) -> Result<Vec<serde_json::Value>, CoreError> {
-        let (_, _, other) = self.session.conflict_page(rev)?;
+        let (_, _, other, _) = self.session.conflict_page(rev)?;
         Ok(crate::merge::differing_blocks_json(&self.session.state().page, &other))
     }
 
@@ -384,7 +384,8 @@ impl PageHandle {
         }
     }
 
-    /// Closes the page for a client, saving it when the last client leaves.
+    /// Closes the page for a client, saving it when the last client leaves. If that save fails, the page keeps its
+    /// edits in memory and tries again, and a client that opens it meanwhile finds them.
     pub fn close(self, client: &ClientId) -> Result<(), CoreError> {
         let last = {
             let mut st = self.session.state();
@@ -401,7 +402,7 @@ impl PageHandle {
             st.clients.is_empty()
         };
         if last {
-            self.session.finish(save::Why::Close)
+            self.session.leave()
         } else {
             Ok(())
         }

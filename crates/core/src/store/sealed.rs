@@ -10,7 +10,7 @@
 //! nothing but sealed bytes reaches the disk. Its `section.json` reads with `"unlocked": true` in the header,
 //! which lets the core edit the section while it still keeps every other rule of spec 5.7: no `page.md`, no
 //! `ink.svg`, no history, no cache entries, and nothing for the search index. Journals of its pages stay in
-//! memory. While a section is locked, its folder reads as it is on disk: a section with no pages, read-only.
+//! memory, and what they still hold when the section locks stays there, sealed, until the next unlock. While a section is locked, its folder reads as it is on disk: a section with no pages, read-only.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -29,13 +29,14 @@ mod error;
 mod fs_impl;
 mod manifest;
 mod section;
+mod take_in;
 #[cfg(test)]
 mod tests;
 
 pub use crypto::{SealError, Secret};
 pub use error::ProtectError;
 use fs_impl::MemFile;
-use manifest::{is_blob_name, Manifest};
+use manifest::{plain_rel, Manifest};
 use section::{with_encryption, OpenState, Unlocked};
 
 /// The hidden folder of a protected section's sealed files.
@@ -43,6 +44,15 @@ pub const SEALED_DIR: &str = ".sealed";
 /// The start of a folder's name beside [`SEALED_DIR`] that keeps another version of the section's sealed files,
 /// which sync wrote when two devices changed the section before syncing (ADR 0049).
 pub const SEALED_CONFLICT: &str = ".sealed-conflict-";
+
+/// The start of a file's name in a kept version's folder that holds the `encryption` header of another key, which
+/// opens that version. Sync writes it when two devices each protected the section.
+pub const SEALED_HEADER: &str = "header-";
+
+/// The ID of the content key that a section's `encryption` header holds. A header from before beta 16 has none.
+pub fn key_id(header: &Value) -> Option<&str> {
+    header.get("key_id").and_then(Value::as_str)
+}
 pub(crate) const MANIFEST: &str = "manifest";
 /// The key in `section.json`'s `encryption` header that says the section is open in memory. It is never written.
 pub const UNLOCKED: &str = "unlocked";
@@ -66,6 +76,8 @@ pub(super) fn fs_error(kind: FsErrorKind, path: &Path) -> FsError {
 pub struct Keyring {
     open: RwLock<Vec<Arc<Unlocked>>>,
     journals: Mutex<HashMap<PathBuf, MemFile>>,
+    /// The journals of locked sections' pages, by path: the section's folder, and the sealed bytes.
+    held: Mutex<HashMap<PathBuf, (PathBuf, Vec<u8>)>>,
 }
 
 /// The file system that seals protected sections. Every other path goes straight to the inner file system.
@@ -138,7 +150,9 @@ impl SealedFs {
     /// section becomes protected, then the plain files are removed. Readable copies (`page.md`, `ink.svg`) and
     /// history are dropped, as spec 5.7 keeps none for encrypted sections. A crash before that moment leaves the
     /// section plain; after it, the plain leftovers are removed at the next unlock and never read meanwhile.
-    pub fn protect(&self, dir: &Path, section: &str, password: &str) -> Result<(), ProtectError> {
+    /// Blobs left behind stay: they are sealed, and only cost space.
+    /// Returns the plain files and folders that couldn't be removed, which are still readable.
+    pub fn protect(&self, dir: &Path, section: &str, password: &str) -> Result<Vec<PathBuf>, ProtectError> {
         if self.public_header(dir)?.is_some() {
             return Err(ProtectError::Already);
         }
@@ -156,6 +170,7 @@ impl SealedFs {
             state: Mutex::new(OpenState {
                 header: header.clone(),
                 manifest: Manifest::default(),
+                unseen: BTreeSet::new(),
             }),
         });
         let mut files = Vec::new();
@@ -167,13 +182,13 @@ impl SealedFs {
         let section_json = self.inner.read(&dir.join(SECTION_JSON), 64 * 1024 * 1024)?;
         // Writing section.json seals the full file and then writes the public one: the commit point.
         unlocked.write(self.inner.as_ref(), SECTION_JSON, &section_json, false)?;
-        self.remove_plain(dir);
+        let left = self.remove_plain(dir);
         self.keys
             .open
             .write()
             .unwrap_or_else(PoisonError::into_inner)
             .push(unlocked);
-        Ok(())
+        Ok(left)
     }
 
     /// Lists the files to seal, and records the folders.
@@ -193,12 +208,16 @@ impl SealedFs {
             let top = rel.is_empty();
             let page_level = !top && !rel.contains('/');
             let skipped = name.starts_with('~')
-                || (top && (name == SEALED_DIR || name == SECTION_JSON || !entry.is_dir))
-                || (page_level && matches!(name, "page.md" | "ink.svg" | ".history" | ".damaged"));
+                || (top && (name == SEALED_DIR || name == SECTION_JSON))
+                || (page_level && matches!(name, "page.md" | "ink.svg" | ".history"));
             if skipped {
                 continue;
             }
             let path = if top { name.to_owned() } else { format!("{rel}/{name}") };
+            // A name the manifest can't hold stops protecting, rather than losing the file.
+            if !plain_rel(&path) {
+                return Err(fs_error(FsErrorKind::Unsupported, &dir.join(name)));
+            }
             if entry.is_dir {
                 dirs.insert(path.clone());
                 self.collect(dir, &path, files, dirs)?;
@@ -210,22 +229,43 @@ impl SealedFs {
     }
 
     /// Removes everything in a protected section's folder but `section.json`, `.sealed`, and the other versions of
-    /// `.sealed` that sync kept, and blobs the manifest doesn't name.
-    fn remove_plain(&self, dir: &Path) {
+    /// `.sealed` that sync kept. Only for protecting, which has just sealed all of it. Returns what couldn't be
+    /// removed, such as a file another program holds open; the next unlock tries again.
+    fn remove_plain(&self, dir: &Path) -> Vec<PathBuf> {
         let Ok(entries) = self.inner.read_dir(dir) else {
-            return;
+            return vec![dir.to_path_buf()];
         };
+        let mut left = Vec::new();
         for entry in entries {
             let kept = entry.is_dir && entry.name.starts_with(SEALED_CONFLICT);
             if entry.name == SECTION_JSON || entry.name == SEALED_DIR || kept {
                 continue;
             }
-            let path = dir.join(&entry.name);
-            let _ = if entry.is_dir {
-                self.inner.remove_dir_all(&path)
-            } else {
-                self.inner.remove_file(&path)
-            };
+            self.remove_tree(&dir.join(&entry.name), entry.is_dir, &mut left);
+        }
+        left
+    }
+
+    fn remove_tree(&self, path: &Path, is_dir: bool, left: &mut Vec<PathBuf>) {
+        if !is_dir {
+            if matches!(self.inner.remove_file(path), Err(e) if e.kind != FsErrorKind::NotFound) {
+                left.push(path.to_path_buf());
+            }
+            return;
+        }
+        if self.inner.remove_dir_all(path).is_ok() {
+            return;
+        }
+        // One file that is held open mustn't keep the others readable.
+        match self.inner.read_dir(path) {
+            Ok(entries) => {
+                for entry in entries {
+                    self.remove_tree(&path.join(&entry.name), entry.is_dir, left);
+                }
+                let _ = self.inner.remove_dir_all(path);
+            }
+            Err(e) if e.kind == FsErrorKind::NotFound => {}
+            Err(_) => left.push(path.to_path_buf()),
         }
     }
 
@@ -242,34 +282,26 @@ impl SealedFs {
             id: section.to_owned(),
             dir: dir.to_path_buf(),
             key,
-            state: Mutex::new(OpenState { header, manifest }),
+            state: Mutex::new(OpenState {
+                header,
+                manifest,
+                unseen: BTreeSet::new(),
+            }),
         })))
     }
 
-    /// Unlocks a prepared section, once its notebook is closed. Plain leftovers of protecting it, and blobs its
-    /// manifest doesn't name, are removed first.
+    /// Unlocks a prepared section, once its notebook is closed. What is plain in its folder is taken in and
+    /// removed first (see `take_in`). If the manifest on disk can't be read, the folder stays as it is. Blobs
+    /// the manifest doesn't name stay too: a sync tool may bring a newer manifest that names them.
     pub fn install(&self, prepared: Prepared) {
         let unlocked = prepared.0;
         if self.find(&unlocked.dir).is_some() {
             return;
         }
-        let dir = unlocked.dir.clone();
-        let named: BTreeSet<String> = unlocked
-            .state()
-            .manifest
-            .files
-            .values()
-            .map(|e| e.blob.clone())
-            .collect();
-        self.remove_plain(&dir);
-        if let Ok(blobs) = self.inner.read_dir(&dir.join(SEALED_DIR)) {
-            for blob in blobs
-                .iter()
-                .filter(|b| is_blob_name(&b.name) && !named.contains(&b.name))
-            {
-                let _ = self.inner.remove_file(&dir.join(SEALED_DIR).join(&blob.name));
-            }
+        if unlocked.refresh(self.inner.as_ref(), &mut unlocked.state()).is_ok() {
+            self.take_in(&unlocked);
         }
+        self.take_back(&unlocked);
         self.keys
             .open
             .write()
@@ -286,7 +318,7 @@ impl SealedFs {
         Ok(())
     }
 
-    /// Locks the section in `dir`: its key and its pages' journals leave memory.
+    /// Locks the section in `dir`: its key leaves memory, and its pages' journals are sealed.
     pub fn lock(&self, dir: &Path) {
         let gone: Vec<Arc<Unlocked>> = {
             let mut open = self.keys.open.write().unwrap_or_else(PoisonError::into_inner);
@@ -294,7 +326,7 @@ impl SealedFs {
             *open = kept;
             gone
         };
-        self.forget_journals(&gone);
+        self.put_away(&gone);
     }
 
     /// Locks every section inside `root`, as when its notebook closes. Returns how many were open.
@@ -305,7 +337,7 @@ impl SealedFs {
             *open = kept;
             gone
         };
-        self.forget_journals(&gone);
+        self.put_away(&gone);
         gone.len()
     }
 
@@ -318,7 +350,7 @@ impl SealedFs {
             .unwrap_or_else(PoisonError::into_inner)
             .drain(..)
             .collect();
-        self.forget_journals(&gone);
+        self.put_away(&gone);
         gone.len()
     }
 
@@ -336,11 +368,42 @@ impl SealedFs {
         self.open_list().iter().map(|u| u.dir.clone()).collect()
     }
 
-    fn forget_journals(&self, gone: &[Arc<Unlocked>]) {
-        let pages: Vec<String> = gone.iter().flat_map(|u| u.pages()).map(|p| p.to_string()).collect();
-        self.journals().retain(|path, _| {
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, (PathBuf, Vec<u8>)>> {
+        self.keys.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes the journals of locked sections' pages out of the journal map. What they still hold, such as edits
+    /// that couldn't be saved, stays in memory sealed under the section's key, and never reaches the disk.
+    fn put_away(&self, gone: &[Arc<Unlocked>]) {
+        for section in gone {
+            let pages: Vec<String> = section.pages().iter().map(ToString::to_string).collect();
+            let mut held = self.held();
+            self.journals().retain(|path, file| {
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                if !pages.iter().any(|p| name.starts_with(p.as_str())) {
+                    return true;
+                }
+                if let Ok(sealed) = crypto::seal(&section.key, &crypto::aad(&section.id, name), &file.bytes()) {
+                    held.insert(path.clone(), (section.dir.clone(), sealed));
+                }
+                false
+            });
+        }
+    }
+
+    /// Opens the journals that locking the section put away, for recovery to read.
+    fn take_back(&self, section: &Unlocked) {
+        self.held().retain(|path, (dir, sealed)| {
+            if *dir != section.dir {
+                return true;
+            }
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            !pages.iter().any(|p| name.starts_with(p.as_str()))
+            let Ok(plain) = crypto::open(&section.key, &crypto::aad(&section.id, name), sealed) else {
+                return true;
+            };
+            self.journals()
+                .insert(path.clone(), MemFile(Arc::new(Mutex::new(plain))));
+            false
         });
     }
 
@@ -348,27 +411,65 @@ impl SealedFs {
     pub fn unprotect(&self, dir: &Path) -> Result<(), ProtectError> {
         let open = self.find(dir).ok_or(ProtectError::Locked)?;
         let (dirs, files): (Vec<String>, Vec<String>) = {
-            let st = open.state();
+            let mut st = open.state();
+            open.refresh(self.inner.as_ref(), &mut st)?;
             (
                 st.manifest.dirs.iter().cloned().collect(),
                 st.manifest.files.keys().cloned().collect(),
             )
         };
-        for rel in &dirs {
-            match self.inner.create_dir_durable(&open.path_of(rel)) {
-                Err(e) if e.kind != FsErrorKind::AlreadyExists => return Err(e.into()),
-                _ => {}
+        let mut made = Vec::new();
+        if let Err(error) = self.write_plain(&open, &dirs, &files, &mut made) {
+            // Still protected, so what this wrote mustn't stay readable.
+            if matches!(self.public_header(dir), Ok(Some(_))) {
+                for (path, is_dir) in made.iter().rev() {
+                    // A folder goes only once empty: it may hold the copy `keep_plain` made.
+                    if *is_dir {
+                        self.remove_if_empty(path);
+                    } else {
+                        let _ = self.inner.remove_file(path);
+                    }
+                }
+            }
+            return Err(error);
+        }
+        self.lock(dir);
+        let _ = self.inner.remove_dir_all(&dir.join(SEALED_DIR));
+        Ok(())
+    }
+
+    /// Writes the section's files back as plain ones, `section.json` last, which ends the protection. Records in
+    /// `made` each file and folder that wasn't there before, and whether it is a folder.
+    fn write_plain(
+        &self,
+        open: &Unlocked,
+        dirs: &[String],
+        files: &[String],
+        made: &mut Vec<(PathBuf, bool)>,
+    ) -> Result<(), ProtectError> {
+        for rel in dirs {
+            let path = open.path_of(rel);
+            match self.inner.create_dir_durable(&path) {
+                Ok(_) => made.push((path, true)),
+                Err(e) if e.kind == FsErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e.into()),
             }
         }
         for rel in files.iter().filter(|r| r.as_str() != SECTION_JSON) {
             let bytes = open.read(self.inner.as_ref(), rel)?;
-            self.inner.replace_durable(&open.path_of(rel), &bytes)?;
+            let path = open.path_of(rel);
+            match self.inner.read(&path, u64::MAX) {
+                Err(e) if e.kind == FsErrorKind::NotFound => made.push((path.clone(), false)),
+                Err(e) => return Err(e.into()),
+                // A plain file that wasn't taken in, such as a page still arriving, is kept beside this one.
+                Ok(theirs) if theirs != *bytes.as_slice() => self.keep_plain(open, rel, &theirs)?,
+                Ok(_) => {}
+            }
+            self.inner.replace_durable(&path, &bytes)?;
         }
         let stored = open.read(self.inner.as_ref(), SECTION_JSON)?;
         self.inner
-            .replace_durable(&dir.join(SECTION_JSON), &with_encryption(&stored, None))?;
-        self.lock(dir);
-        let _ = self.inner.remove_dir_all(&dir.join(SEALED_DIR));
+            .replace_durable(&open.path_of(SECTION_JSON), &with_encryption(&stored, None))?;
         Ok(())
     }
 
@@ -394,6 +495,8 @@ impl SealedFs {
     }
 
     fn rewrite_header(&self, open: &Arc<Unlocked>, edit: impl FnOnce(&Value) -> Value) -> Result<(), ProtectError> {
+        // Before the edit, so that a header from disk doesn't replace the edited one at the write.
+        open.refresh(self.inner.as_ref(), &mut open.state())?;
         let stored = open.read(self.inner.as_ref(), SECTION_JSON)?;
         {
             let mut st = open.state();
