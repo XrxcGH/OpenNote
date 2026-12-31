@@ -384,7 +384,8 @@ impl PageHandle {
         }
     }
 
-    /// Closes the page for a client, saving it when the last client leaves.
+    /// Closes the page for a client, saving it when the last client leaves. If that save fails, the page keeps its
+    /// edits in memory and tries again, and a client that opens it meanwhile finds them.
     pub fn close(self, client: &ClientId) -> Result<(), CoreError> {
         let last = {
             let mut st = self.session.state();
@@ -401,7 +402,7 @@ impl PageHandle {
             st.clients.is_empty()
         };
         if last {
-            self.session.finish(save::Why::Close)
+            self.session.leave()
         } else {
             Ok(())
         }

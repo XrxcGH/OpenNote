@@ -315,7 +315,7 @@ impl NotebookHandle {
     /// plain, so it can't hold them (ADR 0042). Returns the pages deleted.
     pub fn delete_sealed_pages(&self, pages: &[PageId]) -> Result<Vec<PageId>, CoreError> {
         let nodes: Vec<NodeRef> = pages.iter().map(|p| NodeRef::Page(*p)).collect();
-        self.close_pages(&self.pages_under(&nodes));
+        self.close_pages(&self.pages_under(&nodes))?;
         self.change(true, |t| {
             t.undo.clear();
             t.store.delete_sealed_pages(pages)
@@ -361,7 +361,8 @@ impl NotebookHandle {
         self.reverse(true)
     }
 
-    /// Opens a page for a client, running its recovery first if journals wait.
+    /// Opens a page for a client. Recovery ran when the notebook opened: a page whose journals still wait opens
+    /// read-only.
     pub fn open_page(&self, page: PageId, client: ClientId) -> Result<PageHandle, CoreError> {
         self.inner.open_page(page, client)
     }

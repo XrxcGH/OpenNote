@@ -320,30 +320,42 @@ impl PageSession {
             Ok(loaded) => loaded,
             Err(error) => return self.unreadable_change(snapshot, error),
         };
-        let mut st = self.state();
-        st.saving = false;
-        restore(&mut st, snapshot.hint, snapshot.before);
+        let (base, ours) = {
+            let st = self.state();
+            (st.base, st.page.revision.clone())
+        };
         let decision = self
             .ctx
             .backend
-            .classify_change(&loaded.page.revision, st.base, &st.page.revision, true);
-        st.stamp = Some(loaded.stamp);
+            .classify_change(&loaded.page.revision, base, &ours, true);
         // Another program can change the text and keep the revision fields. The revision then reads as ours,
         // but the bytes differ, so the outside edit is kept under a revision of its own (T2-D04-6).
-        let same_revision = loaded.page.revision.id == st.page.revision.id || loaded.page.revision.id == st.base;
+        let same_revision = loaded.page.revision.id == ours.id || loaded.page.revision.id == base;
         let outside_edit = same_revision && loaded.bytes[..] != snapshot.base[..];
-        let theirs: Arc<[u8]> = if outside_edit {
+        let theirs: Option<Arc<[u8]>> = if outside_edit {
             let mut page = loaded.page.clone();
             page.revision.parents = vec![loaded.page.revision.id];
             page.revision.ancestors.insert(0, loaded.page.revision.id);
             page.revision.id = crate::id::RevisionId::generate(self.ctx.clock.as_ref());
-            self.ctx.codec.write_page(&page).into()
+            Some(self.ctx.codec.write_page(&page).into())
         } else if matches!(decision, ExternalDecision::Unchanged | ExternalDecision::OlderOfOurs) {
-            return Ok(());
+            None
         } else {
-            loaded.bytes.clone()
+            Some(loaded.bytes.clone())
         };
-        if let Ok(revision) = self.ctx.backend.keep_conflict(&snapshot.dir, &theirs) {
+        // The other version is accepted only once its copy is kept. Until then every save fails and tries again, so
+        // the next one finds the same change.
+        let kept = match theirs.map(|bytes| self.ctx.backend.keep_conflict(&snapshot.dir, &bytes)) {
+            None => None,
+            Some(Ok(revision)) => Some(revision),
+            Some(Err(CoreError::Fs(error))) => return Err(self.failed(snapshot, SaveError::Fs(error))),
+            Some(Err(error)) => return Err(self.failed(snapshot, SaveError::Serializer(error.to_string()))),
+        };
+        let mut st = self.state();
+        st.saving = false;
+        restore(&mut st, snapshot.hint, snapshot.before);
+        st.stamp = Some(loaded.stamp);
+        if let Some(revision) = kept {
             if !st.conflicts.contains(&revision) {
                 st.conflicts.push(revision);
             }
@@ -435,14 +447,43 @@ impl PageSession {
         }
     }
 
-    /// Closes the session after its last client left, or when the notebook closes: a final save, a version
-    /// of the edits, the journal's close, and a place in the cache of closed pages if the page is clean.
+    /// Closes the session because its notebook closes, even if the final save fails: the journal keeps those edits,
+    /// and the notebook's next open recovers them.
     pub(crate) fn finish(&self, why: Why) -> Result<(), CoreError> {
         let saved = self.save(why);
+        self.end(|_| true);
+        saved.map(|_| ())
+    }
+
+    /// Closes the session after its last client left. If the final save fails, the session stays open without a
+    /// client, because the page can't be recovered from its journal until the notebook opens again. A new client
+    /// then finds the edits here, autosave tries again, and the first save that works closes the session.
+    pub(crate) fn leave(&self) -> Result<(), CoreError> {
+        self.save(Why::Close)?;
+        self.end(|st| st.dirty.is_none() && st.clients.is_empty());
+        Ok(())
+    }
+
+    /// Closes the session in every window, before its page moves away. Fails, and stays open, if it can't be saved.
+    pub(crate) fn close_saved(&self) -> Result<(), CoreError> {
+        loop {
+            self.save(Why::Close)?;
+            if self.end(|st| st.dirty.is_none()) {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Ends the session if `may` allows it: the journal's close, and a place in the cache of closed pages if the
+    /// page is clean. Returns whether the session is closed.
+    fn end(&self, may: impl FnOnce(&PageState) -> bool) -> bool {
         let io_guard = self.io.lock().unwrap_or_else(PoisonError::into_inner);
         let mut st = self.state();
         if st.closed {
-            return Ok(());
+            return true;
+        }
+        if !may(&st) {
+            return false;
         }
         st.closed = true;
         self.ctx.saver.cancel(self.serial);
@@ -474,7 +515,7 @@ impl PageSession {
             }
             notebook.page_closed(self);
         }
-        saved.map(|_| ())
+        true
     }
 
     /// Closes the page's journal after a flush, keeping the session: the next edit opens a new one. A clean
@@ -513,8 +554,14 @@ impl PageSession {
 
 impl Saveable for PageSession {
     fn autosave(&self) -> Option<Duration> {
-        // A save reschedules itself: after edits during the save, or after a failure.
-        let _ = self.save(Why::Auto);
+        // A save reschedules itself: after edits during the save, or after a failure. A page whose last client left
+        // while it couldn't be saved closes now.
+        let left = self.state().clients.is_empty();
+        let _ = if left {
+            self.leave()
+        } else {
+            self.save(Why::Auto).map(|_| ())
+        };
         None
     }
 }
