@@ -80,6 +80,19 @@ describe('CodeCellPanel', () => {
     );
   });
 
+  it('hands the page its typing to save before the pause is over', async () => {
+    const hold = vi.fn<(save: (() => void) | null) => void>();
+    const onChange = vi.fn();
+    const { container } = render(
+      <CodeCellPanel language="python" source="" readOnly={false} onChange={onChange} announce={vi.fn()} hold={hold} />,
+    );
+    await screen.findByRole('textbox', { name: 'Code' }, LONG);
+    viewOf(container).dispatch({ changes: { from: 0, insert: 'x = 1' } });
+    hold.mock.lastCall![0]!();
+    expect(onChange).toHaveBeenCalledWith({ language: 'python', source: 'x = 1', minEditor: 1, runtime: null });
+    expect(hold).toHaveBeenLastCalledWith(null);
+  });
+
   it('shows the open-in-studio button only when the page provides it', async () => {
     const first = await renderCell('x = 1');
     expect(screen.queryByRole('button', { name: 'Open in Code studio' })).toBeNull();

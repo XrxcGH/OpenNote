@@ -17,6 +17,16 @@ export function applyMergePatch<T>(target: T, patch: MergePatch<T> | unknown): T
   return result as T;
 }
 
+/** One patch that does what `first` and then `next` do. Nulls stay, since they still delete. */
+export function composeMergePatch(first: unknown, next: unknown): unknown {
+  if (!isObject(first) || !isObject(next)) return next;
+  const result: Record<string, unknown> = { ...first };
+  for (const [key, value] of Object.entries(next)) {
+    if (value !== undefined) result[key] = composeMergePatch(result[key], value);
+  }
+  return result;
+}
+
 /** A value with every key it lacks taken from `defaults`, recursively through plain objects. */
 export function fillDefaults<T>(defaults: T, value: unknown): T {
   if (value === undefined) return defaults;

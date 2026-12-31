@@ -20,6 +20,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Typing after some calculus lines, such as `d/dx(x!) =`, is no longer lost while OpenNote says Saved.
+- Closing OpenNote or switching pages now waits for every edit to be saved.
+- Adding or deleting rows and columns no longer overwrites what you just typed in another table that reads this one.
+- In suggesting mode, text you cut or paste is now saved with its suggestion marks.
+- A table with formulas now saves cell formats, and Ctrl+B no longer removes bold saved earlier.
+- Tags and paragraph formatting no longer move to another line after a blank line.
+- Adding a line above a tagged line and leaving the page right away no longer moves the tag.
+- What you type in a code cell is saved even if you leave the page right away.
+- In Quick capture, a first line longer than 200 characters is no longer cut off: the note's body keeps the whole line.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

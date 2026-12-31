@@ -12,6 +12,8 @@ export interface CodeCellBlockProps {
   readOnly: boolean;
   patch(data: Record<string, unknown>, fallback?: string): void;
   announce(text: string): void;
+  /** See PanelProps.hold: typing not yet patched. */
+  hold?(save: (() => void) | null): void;
   /** Converts the cell to a code project and opens the Code studio; absent when the studio is off. */
   openStudio?(cell: { language: CodeLanguage; engine: PythonEngine; source: string }): void;
 }
@@ -66,6 +68,7 @@ export function mountCodeCell(container: HTMLElement, props: CodeCellBlockProps)
         source={source}
         readOnly={next.readOnly}
         announce={next.announce}
+        hold={next.hold}
         onChange={(cell) => next.patch({ ...cell }, fallbackOf(cell.language, cell.source))}
       />,
     );
