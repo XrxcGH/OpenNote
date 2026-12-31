@@ -1,7 +1,7 @@
 // The page's blocks (owner after WP0: WP3), in the page chunk that loads after start-up: the editor, Markdown, and
 // sync code stay out of the start-up bundle. They mount imperatively, so React never re-renders on a keystroke.
 
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFlag } from '../../app/flags';
 import { useNotes } from '../../services/notes';
 import type { NodeId } from '../../services/notes';
@@ -105,13 +105,19 @@ export default function PageBody({ pageId, title, treeTitle, changed, band }: Pa
       .catch((error: unknown) => void whyNotOpen(error).then((failure) => !cancelled && setFailed(failure)));
     return () => {
       cancelled = true;
-      // The band goes back beside the page at once, before the page's slower teardown.
-      if (band) returnBand(band);
       void destroy?.();
     };
     // The title and the changed line are read once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageId, attempt]);
+  // The band goes back beside the page before React takes the page's elements out. A layout effect's cleanup is
+  // the last moment the band is still in the document, so focus on its heading is kept.
+  useLayoutEffect(
+    () => () => {
+      if (band) returnBand(band);
+    },
+    [pageId, attempt, band],
+  );
   // A damaged page.json: put back the newest saved version, then open the page again.
   const recover = pagesClient().admin?.recoverDamaged;
   const reopen = (done: boolean) => {

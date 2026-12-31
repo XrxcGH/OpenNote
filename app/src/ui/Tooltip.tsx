@@ -85,7 +85,8 @@ function useTooltipState(trigger: RefObject<HTMLElement | null>) {
       const control = trigger.current;
       if (pressed.current || !control || control.getAttribute('aria-expanded') === 'true') return;
       if (open) cancel();
-      else if (performance.now() - lastHiddenAt < WARM_MS) show();
+      // Another tooltip may still be in its grace time after the pointer left it.
+      else if (hideShowing || performance.now() - lastHiddenAt < WARM_MS) show();
       else later(tokens.interaction.tooltipDelayMs, show);
     },
     /** A touch hold: show at once, and hide again after a while. */

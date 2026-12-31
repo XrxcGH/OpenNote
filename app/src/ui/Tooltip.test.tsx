@@ -138,6 +138,14 @@ describe('tooltip pointer', () => {
     await expect.poll(() => tooltip()?.textContent, { timeout: 450 }).toBe('Settings');
   });
 
+  it('shows the next control’s tooltip while the last one is still up', async () => {
+    const { dark, settings } = renderButtons();
+    await userEvent.hover(dark);
+    await findTooltip();
+    fireEvent.pointerOver(settings, { pointerType: 'mouse' });
+    expect(tooltip()?.textContent).toBe('Settings');
+  });
+
   it('hides on a press and stays hidden until the pointer leaves', async () => {
     const { dark } = renderButtons();
     await userEvent.hover(dark);
