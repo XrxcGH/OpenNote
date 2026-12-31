@@ -202,7 +202,8 @@
   .math {
     overflow-x: auto;
     overflow-y: hidden;
-    padding-block: 2px;
+    /* As in the kits: a fraction reaches up to 3 px below its line (tools/kits/ui/kit.module.css). */
+    padding-block: var(--space-1) var(--space-3);
     color: var(--color-text-primary);
   }
 

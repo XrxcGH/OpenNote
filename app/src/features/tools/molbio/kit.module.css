@@ -204,6 +204,8 @@
   .math {
     display: block;
     overflow-x: auto;
+    /* As in the kits: a fraction reaches up to 3 px below its line (tools/kits/ui/kit.module.css). */
+    padding-block-end: var(--space-3);
   }
 
   .notes {

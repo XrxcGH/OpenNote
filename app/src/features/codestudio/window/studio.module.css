@@ -289,7 +289,9 @@
   .panelTab {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: var(--space-1);
+    min-inline-size: var(--target-size);
     min-block-size: var(--target-size);
     padding-inline: var(--space-2);
     color: var(--color-text-secondary);

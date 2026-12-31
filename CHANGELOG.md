@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - In the statistics kit, the Open a file button no longer crowds the data box.
 - Equations in the worked steps of the tool kits have a little more room below them.
 - Tabs and buttons in the tool kits, the Code studio, the graph view and the periodic table have more space between them, so they are easier to hit.
+- With touch, small check boxes, tabs, sliders and pickers in the kits, the Code studio, the graph block and several dialogs are full size. The Translate dialog's two pickers look like the app's other pickers.
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
 - Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.
