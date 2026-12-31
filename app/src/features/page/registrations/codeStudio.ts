@@ -7,7 +7,7 @@ import { windowKind } from '../../../app/windowKind';
 import { chord, defineCommand } from '../../../commands/registry';
 import type { CommandDef, CommandId } from '../../../commands/types';
 import { codeBlockAt } from '../../../editor/commands/codeBlockAt';
-import { commands, settingsSections } from '../../../registries';
+import { beforeExit, commands, settingsSections } from '../../../registries';
 import { t } from '../../../strings/t';
 import { announce } from '../../../ui';
 import { targetEditor } from '../formattingBar/target';
@@ -139,6 +139,16 @@ mountedPageHooks.register({
   id: 'code.studio.pageLeaving',
   attach: (mounted) => () => {
     window.dispatchEvent(new CustomEvent('opennote:codestudio-page-leaving', { detail: mounted }));
+  },
+});
+
+// Closing OpenNote does the same, before the page's own hook (order 10) waits for what was sent.
+beforeExit.register({
+  id: 'code.studio.exiting',
+  order: 9,
+  run: async () => {
+    window.dispatchEvent(new CustomEvent('opennote:codestudio-exiting'));
+    return { ok: true };
   },
 });
 

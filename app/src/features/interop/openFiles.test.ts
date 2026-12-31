@@ -129,6 +129,28 @@ describe('opening a file as a page', () => {
     expect(pageTexts.get(page)).toBe('# Plan\n\nFrom Notepad.');
   });
 
+  it('keeps typing that arrives while the file is read, and treats it as a change on both sides', async () => {
+    const { files, opened, pageTexts, disk, links } = world();
+    await files.open(PLAN);
+    const page = opened[0];
+    const file = { text: 'From Notepad.', modified: 99 };
+    let reads = 0;
+    disk.set(PLAN, {
+      modified: 99,
+      get text() {
+        // The person types between the look at the page and the file's text coming in.
+        if (reads++ === 0) pageTexts.set(page, 'Typed meanwhile');
+        return file.text;
+      },
+    });
+    await files.tick(page);
+    expect(pageTexts.get(page)).toBe('Typed meanwhile');
+    await files.tick(page);
+    expect(pageTexts.get(page)).toBe('Typed meanwhile');
+    expect(disk.get(PLAN)?.text).toBe('From Notepad.');
+    expect(links[page]).toBeUndefined();
+  });
+
   it.each([
     ['front matter and a table', '---\ntitle: A\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |\n'],
     ['mixed line endings', 'one\r\n\r\ntwo\n'],

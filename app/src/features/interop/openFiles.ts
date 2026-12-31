@@ -247,7 +247,7 @@ export class OpenFiles {
     const read = readFileText(file);
     if (!read.exact) return this.keepAsCopy(page, watched.path);
     const hash = await hashOf(read.body);
-    if (hash !== watched.hash) return this.pull(page, watched, file.modified, read, hash);
+    if (hash !== watched.hash) return this.pull(page, watched, text, file.modified, read, hash);
     Object.assign(watched, { modified: file.modified, eol: read.eol, trail: read.trail });
   }
 
@@ -267,7 +267,7 @@ export class OpenFiles {
       return this.remember(page, watched);
     }
     if (theirs === watched.hash) return this.save(page, watched, text, closing);
-    if ((await hashOf(mine)) === watched.hash) return this.pull(page, watched, file.modified, read, theirs);
+    if ((await hashOf(mine)) === watched.hash) return this.pull(page, watched, text, file.modified, read, theirs);
     if (!closing) await this.conflict(page, watched.path);
   }
 
@@ -297,15 +297,17 @@ export class OpenFiles {
     }
   }
 
-  /** Brings the file's text into the page. */
+  /** Brings the file's text into the page, unless the page was typed in since `seen` was read: the next look decides. */
   private async pull(
     page: string,
     watched: Watched,
+    seen: string,
     modified: number,
     read: { markdown: string; eol: string; trail: number },
     hash: string,
   ): Promise<void> {
     const { markdown: text, eol, trail } = read;
+    if (((await this.deps.shownText(page)) ?? (await this.stored(page))) !== seen) return;
     await this.replace(page, text);
     Object.assign(watched, { modified, text, hash, eol, trail });
     await this.remember(page, watched);
