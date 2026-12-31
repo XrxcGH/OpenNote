@@ -1,7 +1,7 @@
 // The words of the shown page and of the selection in it, for the word count. Text comes from each box as it is
 // now, so the count follows typing that the layer's copy of a block doesn't have yet.
 import type { MountedPage } from '../mount';
-import { liveText } from '../blocks/textBlock';
+import { liveBlock, liveText } from '../blocks/textBlock';
 import { countsOf, plainText, tableText } from './words';
 import type { Counts } from './words';
 
@@ -13,7 +13,7 @@ export function pageText(mounted: MountedPage): string {
       const live = liveText(mounted.layer.view(block.id));
       parts.push(live ? plainText(live.liveMarkdown()) : plainText(String(block.data.markdown ?? '')));
     } else if (block.type === 'table') {
-      parts.push(plainText(tableText(block.data)));
+      parts.push(plainText(tableText(liveBlock(mounted.layer, block).data)));
     }
   }
   return parts.join('\n');

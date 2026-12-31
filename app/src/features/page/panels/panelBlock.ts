@@ -21,6 +21,8 @@ export function createPanelInner(
   element.classList.add(blockStyles.block);
   const body = element.appendChild(document.createElement('div'));
   let latest = block;
+  // The data the page last handed over. A move or a lock hands the same again, which lacks what was patched since.
+  let given = block.data;
   let handle: PanelHandle | null = null;
   let gone = false;
   let held: (() => void) | null = null;
@@ -80,8 +82,10 @@ export function createPanelInner(
   return {
     element,
     editRoot: null,
+    liveData: () => latest.data,
     update(next) {
-      latest = next;
+      latest = next.data === given ? { ...next, data: latest.data } : next;
+      given = next.data;
       placeBlock(element, next);
       trackPanel(element, next.id, ctx.page.readOnly !== null);
       handle?.update(props());

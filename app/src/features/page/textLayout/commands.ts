@@ -7,6 +7,7 @@ import type { BlockJson } from '../../../services/pages/types';
 import { t } from '../../../strings/t';
 import { announce } from '../../../ui';
 import { openDialog } from '../audio/dialog';
+import { liveBlock } from '../blocks/textBlock';
 import { shownLayer } from '../mount';
 import { shownMounted } from '../pagesApi';
 import { shownPool } from '../pool/shown';
@@ -40,7 +41,12 @@ export async function changeLayout(change: Partial<TextLayout>): Promise<boolean
     announce(t('textLayout.announce.layoutFailed'));
     return false;
   }
-  layer.upsert({ ...block, data: applyLayoutPatch(block.data, patch) });
+  // Read again: the box may have changed or closed during the send.
+  const found = layer.block(block.id);
+  if (found) {
+    const now = liveBlock(layer, found);
+    layer.upsert({ ...now, data: applyLayoutPatch(now.data, patch) });
+  }
   return true;
 }
 

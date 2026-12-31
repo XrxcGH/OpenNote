@@ -4,6 +4,7 @@
 import { fromChange, runCommand } from '../../../editor/commands/command';
 import { t } from '../../../strings/t';
 import { announce } from '../../../ui';
+import { liveBlock } from '../blocks/textBlock';
 import { targetEditor } from '../formattingBar/target';
 import { shownMounted } from '../pagesApi';
 import { CHECKLIST_META, inChecklist, moveFinishedToBottom, setAllChecked } from './checklist';
@@ -33,10 +34,12 @@ export async function setFinishedMode(mode: FinishedMode): Promise<void> {
   const mounted = shownMounted.get();
   const block = editor?.view.dom.dataset.block;
   if (!editor || !mounted || !block) return;
-  const current = mounted.layer.block(block);
-  if (!current) return;
   const data = mode === 'keep' ? null : mode;
   await mounted.sync.send({ edits: [{ edit: 'patchBlock', block, data: { finished: data } }] }).catch(() => undefined);
+  // Read after the send: the box may have changed or closed during it.
+  const found = mounted.layer.block(block);
+  if (!found) return;
+  const current = liveBlock(mounted.layer, found);
   const next = { ...current.data };
   if (data === null) delete next.finished;
   else next.finished = data;

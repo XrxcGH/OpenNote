@@ -4,9 +4,9 @@
 // with frames relative to the first one; an image from another page is re-imported from its bytes.
 import { DOMSerializer } from '@tiptap/pm/model';
 import { newId } from '../../../editor/ids';
-import { serializeTextBlock } from '../../../editor/markdown';
 import type { BlockId, Edit, Frame, NewBlock } from '../../../services/pages/types';
 import { imageHandle, imageLabel } from '../blocks/imageBlock';
+import { liveText } from '../blocks/textBlock';
 import { assetTable } from '../images/assets';
 import type { Placement } from '../images/insert';
 import { showInserted } from '../images/insert';
@@ -57,11 +57,13 @@ function copyBlock(mounted: MountedPage, id: BlockId): { block: CopiedBlock; htm
       markdown: imageMarkdown(alt, image.asset()?.file ?? null, imageLabel(block)),
     };
   }
-  const editor = mounted.pool.editor(id);
-  if (editor) {
-    const markdown = serializeTextBlock(editor.state.doc, mounted.cache);
+  // A text box copies from its document, with or without an editor, so its formatting stays.
+  const live = liveText(view);
+  if (live) {
+    const doc = live.liveDoc();
+    const markdown = live.liveMarkdown();
     const holder = document.createElement('div');
-    holder.append(DOMSerializer.fromSchema(editor.schema).serializeFragment(editor.state.doc.content));
+    holder.append(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content));
     const floating = view.element.style.left !== '';
     return {
       block: { type: 'text', frame: floating ? { x: rect.x, y: rect.y, w: rect.w } : null, data: { markdown } },

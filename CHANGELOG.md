@@ -93,6 +93,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Removing protection that fails part way no longer leaves readable files behind.
 - When a protected section's page can't be saved as Windows locks or the PC sleeps, its changes come back when you unlock the section, if OpenNote stayed open. OpenNote also says which notebook had the problem.
 - "Keep both" and "Keep the other version" no longer lose handwriting that hasn't arrived from sync yet. OpenNote says so and keeps both versions.
+- Moving, resizing, or locking a mind map, code cell, table, or text box no longer brings back what it showed before your last changes.
+- Replace in all notebooks no longer erases what you typed in a table on the open page.
+- Ink drawn on typed text right after an Undo no longer disappears.
+- Cut no longer deletes tables, recordings, other blocks that can't be pasted back, or locked blocks. A text box you haven't clicked keeps its formatting when you copy or cut it.
+- Editing an imported flashcard no longer deletes its pictures.
 
 ## 0.1.0-beta.15 - 2026-12-20
 

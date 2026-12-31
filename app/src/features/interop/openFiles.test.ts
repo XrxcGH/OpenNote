@@ -2,13 +2,21 @@
 // Opening a Markdown or text file as a page. The page is made once and linked, typing saves back, and an outside edit
 // comes in. An edit on both sides changes neither, and a file the page can't write back exactly is never written.
 // checks-disable-file modifiability: one describe block per feature
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InteropClient } from '../../platform/interop';
-import type { PagesClient } from '../../platform/types';
+import type { PagesClient, Platform } from '../../platform/types';
+import { beforeExit } from '../../registries';
 import { createMemoryNotesService } from '../../services/notes/memory';
 import type { NodeId } from '../../services/notes/types';
 import type { EditBatch } from '../../services/pages/types';
-import { OpenFiles, fileTitle, pageText } from './openFiles';
+import type { MountedPage } from '../page';
+import { OpenFiles, fileTitle, installOpenFiles, openFiles, pageText } from './openFiles';
+
+vi.mock('../../app/flags', () => ({ isEnabled: () => true }));
+vi.mock('../page', async () => {
+  const { createStore } = await import('../../state/store');
+  return { shownMounted: createStore(null, 'shown page of the open files test') };
+});
 
 interface Disk {
   text: string;
@@ -39,6 +47,8 @@ function world() {
           file.modified += 1;
           writes.push(file.text);
           return { modified: file.modified };
+        case 'open_launch':
+          return { files: [] };
         case 'open_list':
           return { pages: { ...links }, seen: { ...seen } };
         case 'open_link':
@@ -89,7 +99,7 @@ function world() {
     await files.load();
     return files;
   };
-  return { disk, links, seen, writes, pageTexts, notes, opened, files: start(), restart };
+  return { disk, links, seen, writes, pageTexts, notes, opened, files: start(), restart, more, pages };
 }
 
 const PLAN = 'C:\\Notes\\Plan.md';
@@ -253,5 +263,56 @@ describe('opening a file as a page', () => {
     ];
     expect(pageText({ blocks } as never)).toBe('one\n\ntwo');
     expect(fileTitle('C:\\Notes\\todo.txt')).toBe('todo');
+  });
+});
+
+describe('leaving a linked page right after typing', () => {
+  let stop: () => void = () => undefined;
+  afterEach(() => stop());
+
+  /** The app's own wiring over a linked page that is shown, with typing the page has not been sent yet. */
+  async function typedOnShownPage() {
+    const { files, opened, pageTexts, disk, notes, more, pages } = world();
+    await files.open(PLAN);
+    const page = opened[0];
+    const { shownMounted } = await import('../page');
+    let typed: string | null = '# Plan\n\nBuy ink.';
+    const flushAll = () => {
+      if (typed !== null) pageTexts.set(page, typed);
+      typed = null;
+      return Promise.resolve();
+    };
+    shownMounted.set({ page: { id: page }, sync: { flushAll } } as unknown as MountedPage);
+    // The page's own flush, as in page/mount.ts.
+    const stopFlush = beforeExit.register({
+      id: 'page.flush.test',
+      order: 10,
+      run: async () => (await flushAll(), { ok: true }),
+    });
+    const stopFiles = installOpenFiles(
+      { pages, interop: { more }, window: { onForwardedArgs: () => () => undefined } } as unknown as Platform,
+      notes,
+    );
+    stop = () => (stopFiles(), stopFlush());
+    await vi.waitFor(() => {
+      expect(openFiles()?.linked(page)).toBe(PLAN);
+      expect(beforeExit.list().some((hook) => hook.id === 'interop.openFiles.save')).toBe(true);
+    });
+    const close = async () => {
+      for (const hook of [...beforeExit.list()].sort((a, b) => a.order - b.order)) await hook.run('close');
+    };
+    return { disk, shownMounted, close };
+  }
+
+  it('saves the typing to the file when another page is shown', async () => {
+    const { disk, shownMounted } = await typedOnShownPage();
+    shownMounted.set({ page: { id: 'another' } } as unknown as MountedPage);
+    await vi.waitFor(() => expect(disk.get(PLAN)?.text).toBe('# Plan\n\nBuy ink.'));
+  });
+
+  it('saves the typing to the file before OpenNote closes', async () => {
+    const { disk, close } = await typedOnShownPage();
+    await close();
+    expect(disk.get(PLAN)?.text).toBe('# Plan\n\nBuy ink.');
   });
 });

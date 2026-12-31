@@ -637,7 +637,7 @@ async function setAllTape(hidden: boolean): Promise<void> {
   });
   // The page core keeps the data but does not tell the views, so draw the change on each tape now.
   for (const block of tapes) {
-    mounted.layer.view(block.id)?.update({ ...block, data: { ...block.data, hidden } });
+    mounted.layer.upsert({ ...block, data: { ...block.data, hidden } });
   }
   announce(t(hidden ? 'study.tape.allHidden' : 'study.tape.allShown'));
 }
