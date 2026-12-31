@@ -231,13 +231,22 @@ function useRoomBelow(wrap: { current: HTMLDivElement | null }) {
     place();
     // A surface with no ResizeObserver (a test document) keeps the first placement.
     if (typeof ResizeObserver === 'undefined') return undefined;
-    const watch = new ResizeObserver(place);
+    // Changing the table's margin while the browser delivers sizes resizes outer elements that are watched too, and
+    // makes it report a "ResizeObserver loop" error. The next animation frame is still before paint.
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    });
     watch.observe(node);
     // Zoom changes no layout box, so the viewport's own --page-zoom is watched too (viewport.ts applyZoom).
     const viewport = node.closest('[style*="--page-zoom"]');
     const zoomWatch = new MutationObserver(place);
     if (viewport) zoomWatch.observe(viewport, { attributes: true, attributeFilter: ['style'] });
     return () => {
+      cancelAnimationFrame(frame);
       watch.disconnect();
       zoomWatch.disconnect();
       keepRoomBelow(node, 0);
