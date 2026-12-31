@@ -12,8 +12,8 @@ import type { Flushable, MountedPage } from '../../page';
 import { elementExtensions } from './plugin';
 
 const queue = vi.hoisted(() => ({ handles: [] as unknown[], enqueued: [] as unknown[] }));
-vi.mock('../../page/sync/queue', async (original) => ({
-  ...(await original<typeof import('../../page/sync/queue')>()),
+vi.mock('../../page/sync/internals', async (original) => ({
+  ...(await original<typeof import('../../page/sync/internals')>()),
   queueInternals: () => ({
     track: (handle: unknown) => {
       queue.handles.push(handle);

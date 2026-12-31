@@ -12,7 +12,7 @@ import type { SheetMeta } from '../keys/state';
 import type { Box, GridCell } from '../keys/grid';
 import { readSheet, sheetPatch, styleById } from '../sheet/model';
 import type { CellStyle, Sheet, StyleChange } from '../sheet/model';
-import { filteredRows } from '../smart/display';
+import { filteredRows } from '../smart/displayState';
 import { writeFormat } from '../sheet/formatTarget';
 import type { CellHost, Step } from '../sheet/formatTarget';
 import { edgesAlong } from './borders';

@@ -20,7 +20,7 @@ import type { Clip } from '../engine/paste/clip';
 import { boxOfSelection, selectBox } from '../sheet/formatTarget';
 import { readSheet, tableName } from '../sheet/model';
 import type { Box } from '../sheet/model';
-import { filteredRows } from '../smart/display';
+import { filteredRows } from '../smart/displayState';
 import { appLocale } from '../smart/locale';
 import { copyCells } from './copy';
 import { modeOf, type SheetMode } from '../keys/state';

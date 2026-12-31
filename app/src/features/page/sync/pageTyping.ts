@@ -1,7 +1,7 @@
 // Typing in the page's own fields, such as its title and properties, which waits for a pause before it is sent. The
 // queue asks for it before a page switch, an undo, or an exit, as it does for text blocks.
 import type { EditBatch } from '../../../services/pages/types';
-import { queueInternals, reportSendError } from './queue';
+import { queueInternals, reportSendError } from './internals';
 import type { SyncQueue } from './queue';
 
 /** `waiting` says whether typing waits; `take` hands it over once, or gives null. Returns the undo. */

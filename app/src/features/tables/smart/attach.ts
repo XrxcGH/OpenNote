@@ -26,15 +26,8 @@ import { Chrome } from './Chrome';
 import type { ChartItem, ChromeProps } from './Chrome';
 import type { ChartSmart, SmartData } from './data';
 import { readSmart, sameSmart, smartPatch } from './data';
-import {
-  buildDecorations,
-  decorationsOf,
-  displayKey,
-  displayPlugin,
-  displayState,
-  gridOf,
-  sameDisplay,
-} from './display';
+import { buildDecorations, displayKey, displayPlugin, gridOf, sameDisplay } from './display';
+import { decorationsOf, displayState } from './displayState';
 import { appLocale } from './locale';
 import { chartMenu, dataMenu, CHART_KINDS } from './menu';
 import type { Grid, Prepared, SmartModel } from './model';

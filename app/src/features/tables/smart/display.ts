@@ -16,6 +16,7 @@ import type { ErrorCode, Locale } from '../engine';
 import type { SmartData } from './data';
 import { choiceOf, readCell } from './choice';
 import type { ChoiceInfo } from './choice';
+import { displayState } from './displayState';
 import { shownFor } from './model';
 import type { Grid, SmartModel } from './model';
 import styles from './smart.module.css';
@@ -199,24 +200,6 @@ function editedCell(state: EditorState): number | null {
     if (role === 'cell' || role === 'header_cell') return $head.before(depth);
   }
   return null;
-}
-
-interface DisplayState {
-  set: DecorationSet;
-  /** Whether the table's editor has focus. Without focus no cell is being edited, so every result shows. */
-  focused: boolean;
-}
-
-export const displayState = new PluginKey<DisplayState>('opennote.smartDisplayState');
-
-/** The decorations of the editor, or empty ones before the plugin is added. */
-export const decorationsOf = (state: EditorState): DecorationSet =>
-  displayState.getState(state)?.set ?? DecorationSet.empty;
-
-/** The grid rows a filter hides, as the table shows them now. A change to a range leaves these rows alone. */
-export function filteredRows(state: EditorState): Set<number> {
-  const hidden = decorationsOf(state).find(undefined, undefined, (spec) => spec.kind === 'hidden');
-  return new Set(hidden.map((decoration) => state.doc.resolve(decoration.from).index()));
 }
 
 /** The views waiting for focus to leave their table block. */

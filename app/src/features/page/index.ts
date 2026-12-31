@@ -14,7 +14,7 @@ export const loadReplaceTarget = () => import('./find/replaceTarget');
 export type { MountedPage, MountedPageHook } from './pagesApi';
 export { shownQueue } from './sync/shown';
 /** Lets a feature that saves with a delay write what waits before a page switch, an undo, or exit. */
-export { queueInternals } from './sync/queue';
+export { queueInternals } from './sync/internals';
 export { trackPageTyping } from './sync/pageTyping';
 export type { Flushable } from './sync/queue';
 export { shownStrokes } from './seams/inkStrokes';

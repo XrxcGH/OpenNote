@@ -14,6 +14,7 @@ import { showToast } from '../../../ui/toast';
 import { describeStep } from './describe';
 import { applyFrame } from './frames';
 import type { FrameContext } from './frames';
+import { internals, notKept } from './internals';
 import { createMirror } from './mirror';
 import type { Mirror } from './mirror';
 
@@ -89,17 +90,12 @@ export interface QueueInternals {
 type UndoState = { canUndo: boolean; canRedo: boolean };
 type MoveEdit = Extract<Edit, { edit: 'moveBlock' }>;
 
+export { queueInternals, reportSendError } from './internals';
+
 /** How long a follower move waits for its block's text before it goes on its own. */
 const FOLLOWER_WAIT = 150;
 
-const internals = new WeakMap<SyncQueue, QueueInternals>();
 const resyncListeners = new WeakMap<SyncQueue, Set<(error: PageServiceError) => void>>();
-
-export function queueInternals(queue: SyncQueue): QueueInternals {
-  const found = internals.get(queue);
-  if (!found) throw new Error('This sync queue was not made by createSyncQueue.');
-  return found;
-}
 
 /**
  * Hears a send the core refused because the page is out of date (`resync`), so the page view can reopen the page
@@ -114,22 +110,6 @@ export function onResync(queue: SyncQueue, listener: (error: PageServiceError) =
 
 export function hasResyncListener(queue: SyncQueue): boolean {
   return (resyncListeners.get(queue)?.size ?? 0) > 0;
-}
-
-function notKept(error: unknown): string {
-  const code = (error as Partial<PageServiceError>).code;
-  if (code === 'readOnly') return t('pageSync.notKept.readOnly');
-  if (code === 'locked') return t('pageSync.notKept.locked');
-  return t('pageSync.notKept.other');
-}
-
-/** Reports a failed flush: a resync goes to the page view, and anything else is a toast. */
-export function reportSendError(queue: SyncQueue, error: unknown): void {
-  if (error instanceof PageServiceError && error.resync) {
-    queueInternals(queue).resync(error);
-    return;
-  }
-  showToast({ id: 'page-sync-not-kept', message: notKept(error), tone: 'danger' });
 }
 
 /**

@@ -9,7 +9,7 @@ import type { CommandId } from '../../../commands/types';
 import { t } from '../../../strings/t';
 import { daysToYmd, todayDays } from '../engine/dates';
 import type { DateOrder } from '../engine/locale';
-import { filteredRows } from '../smart/display';
+import { filteredRows } from '../smart/displayState';
 import { filledText } from '../smart/fill';
 import { address, lastUsed } from './grid';
 import type { Box, GridCell } from './grid';
