@@ -1,4 +1,5 @@
 //! Two or three devices syncing real note files through shared storage.
+// checks-disable-file modifiability: one set of device tests on shared helpers; split it when it grows again
 
 mod common;
 

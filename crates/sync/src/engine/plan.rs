@@ -157,6 +157,7 @@ impl Engine {
         floor: &HashMap<String, u64>,
         scanned: Vec<(String, Fingerprint)>,
         restart: Option<u64>,
+        // checks-disable-next-line modifiability: one pass over the folder's files; split it when it grows again
     ) -> Result<(Manifest, BTreeMap<String, Fingerprint>)> {
         let mut manifest = Manifest::new();
         let mut prints = BTreeMap::new();
