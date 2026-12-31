@@ -85,6 +85,8 @@ pub struct Status {
     pub error: Option<String>,
     /// How many conflicts the last round kept side by side.
     pub conflicts: usize,
+    /// How many pages came back since the app started, because the notes folder was not the one sync knew.
+    pub restored: u64,
 }
 
 struct Inner {
@@ -444,6 +446,7 @@ impl SyncService {
                         state: "synced",
                         last_sync: Some(now_ms()),
                         conflicts,
+                        restored: s.restored + value["summary"]["restored"].as_u64().unwrap_or(0),
                         ..Status::default()
                     };
                 }),

@@ -56,6 +56,9 @@ export const sync = {
   conflicts:
     // checks-disable-next-line length: one plural message; splitting it would lose its typed placeholders
     '{count, plural, one {One page was changed on two devices at once. Both versions are kept, and the page shows them to compare.} other {# pages were changed on two devices at once. Both versions are kept, and each page shows them to compare.}}',
+  restored:
+    // checks-disable-next-line length: one plural message; splitting it would lose its typed placeholders
+    '{count, plural, one {The notes folder on this device had no unchanged notes or was a different folder, so sync brought one page back and deleted nothing. To delete it on every device, delete it again in OpenNote.} other {The notes folder on this device had no unchanged notes or was a different folder, so sync brought # pages back and deleted nothing. To delete them on every device, delete them again in OpenNote, and keep at least one other page.}}',
   summary: {
     title: 'What the next sync does',
     nothing: 'Everything is already the same here and in storage.',

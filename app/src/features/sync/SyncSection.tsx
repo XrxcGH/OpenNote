@@ -93,6 +93,7 @@ function StatusLines({ view }: { view: SyncView }) {
       {view.backend && <p className={styles.help}>{placeText(view.backend)}</p>}
       {view.fingerprint && <p className={styles.help}>{t('sync.fingerprint', { code: view.fingerprint })}</p>}
       {status.conflicts > 0 && <p className={styles.notice}>{t('sync.conflicts', { count: status.conflicts })}</p>}
+      {status.restored > 0 && <p className={styles.notice}>{t('sync.restored', { count: status.restored })}</p>}
     </>
   );
 }

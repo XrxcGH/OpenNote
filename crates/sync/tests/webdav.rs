@@ -286,6 +286,21 @@ fn a_server_that_is_not_there_is_an_error_not_a_hang() {
 }
 
 #[test]
+fn an_https_address_fails_cleanly_instead_of_crashing() {
+    // ureq panics on https without a TLS provider. A server that answers in plain HTTP must give an error.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("binds");
+    let port = listener.local_addr().expect("addr").port();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        }
+    });
+    let store = backend(&format!("https://127.0.0.1:{port}/dav/"), shared_password());
+    assert!(matches!(store.get("vault"), Err(SyncError::Storage(_))));
+}
+
+#[test]
 fn a_server_that_refuses_head_is_asked_for_properties_instead() {
     let (url, dav) = server(false);
     dav.lock().expect("lock").no_head = true;

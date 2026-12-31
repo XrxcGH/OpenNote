@@ -41,6 +41,7 @@ Sync never throws away text.
 - **An ordinary file** changed on two devices keeps both copies, one named `(conflicted copy)`. Two files whose names differ only in capital letters, such as `Todo.txt` and `todo.txt`, can't sit side by side in a Windows folder, so the second becomes a `(conflicted copy)` too.
 - **A password-protected section** changed on two devices keeps both versions, and shows "This protected section was changed on two devices." Choose Switch to the other version to look at it; the one you had is kept, so you can switch back. Then remove the version you don't want.
 - **A delete.** An edit always wins over a delete made on a device that hadn't seen it.
+- **An empty or different notes folder.** If the notes folder is missing, sync stops. If it was emptied, or you chose another folder, sync brings your notes back instead of deleting them on your other devices, and says how many came back. So to delete all your notes everywhere, keep at least one page.
 
 ## Pause, preview, and Work offline
 

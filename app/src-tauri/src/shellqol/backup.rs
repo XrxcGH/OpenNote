@@ -1,10 +1,11 @@
 //! Scheduled backups: a thread checks once a minute whether a backup is due, and copies each notebook's changed
 //! files into a folder the person picked (a USB drive or a second disk) with the core's `backup_notebook`. Daily,
 //! weekly, and monthly sets are kept. Files are copied byte for byte, so protected sections stay encrypted. The
-//! choices live in `qol.json` under `backup`, and the last run under `backupLast`, which Settings shows.
+//! choices live in `qol.json` under `backup`, and the last run under `backupLast`, which Settings shows. There `at`
+//! is when the last run happened and `goodAt` when the last one without an error did.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
@@ -28,6 +29,9 @@ use crate::{
 
 /// How often the thread checks.
 const CHECK: Duration = Duration::from_secs(60);
+
+/// How long a failed run waits before the next try, when the schedule is slower than this.
+const RETRY: Duration = Duration::from_secs(3600);
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
@@ -83,6 +87,16 @@ impl Config {
     pub fn due(&self, last: Option<Timestamp>, now: Timestamp) -> bool {
         self.enabled && !self.destination.trim().is_empty() && backup_due(last, self.every(), now)
     }
+
+    /// Whether the schedule should run a backup, from the record of the last run. A run with an error isn't the last
+    /// backup, but it isn't tried again at once either.
+    fn due_after(&self, record: Option<&Value>, now: Timestamp) -> bool {
+        let failed = failed(record);
+        let good = time_of(record, if failed { "goodAt" } else { "at" });
+        let waiting =
+            failed && time_of(record, "at").is_some_and(|at| !backup_due(Some(at), RETRY.min(self.every()), now));
+        self.due(good, now) && !waiting
+    }
 }
 
 pub(crate) fn config(app: &AppHandle) -> Config {
@@ -97,11 +111,46 @@ fn last_run(app: &AppHandle) -> Option<Value> {
     prefs::read(app).get("backupLast").cloned()
 }
 
-fn last_time(app: &AppHandle) -> Option<Timestamp> {
-    last_run(app)?
-        .get("at")?
-        .as_str()
-        .and_then(|text| Timestamp::parse(text).ok())
+fn time_of(record: Option<&Value>, key: &str) -> Option<Timestamp> {
+    record?.get(key)?.as_str().and_then(|text| Timestamp::parse(text).ok())
+}
+
+fn failed(record: Option<&Value>) -> bool {
+    record.and_then(|record| record.get("ok")).and_then(Value::as_bool) == Some(false)
+}
+
+/// What `backupLast` holds after a run at `now`, given what it held before.
+fn record_of(outcome: &Outcome, now: Timestamp, before: Option<&Value>) -> Value {
+    let good = if outcome.error.is_none() {
+        Some(now)
+    } else {
+        time_of(before, if failed(before) { "goodAt" } else { "at" })
+    };
+    json!({
+        "at": now.to_rfc3339(),
+        "goodAt": good.map(|good| good.to_rfc3339()),
+        "ok": outcome.error.is_none(),
+        "notebooks": outcome.notebooks,
+        "copiedFiles": outcome.copied_files,
+        "error": outcome.error,
+    })
+}
+
+/// Runs `backup`, which answers how many files it copied, on every notebook. One that fails doesn't stop the rest.
+fn back_up_all<E: std::fmt::Display>(roots: &[PathBuf], mut backup: impl FnMut(&Path) -> Result<u32, E>) -> Outcome {
+    let mut outcome = Outcome::default();
+    let mut errors = Vec::new();
+    for root in roots {
+        match backup(root) {
+            Ok(copied) => {
+                outcome.notebooks += 1;
+                outcome.copied_files += copied;
+            }
+            Err(error) => errors.push(error.to_string()),
+        }
+    }
+    outcome.error = (!errors.is_empty()).then(|| errors.join("; "));
+    outcome
 }
 
 /// Minutes east of UTC, so a backup set is named for the person's own day.
@@ -160,26 +209,10 @@ fn run_inner(app: &AppHandle) -> IpcResult<Value> {
     let fs = StdFs::new(&Timings::default());
     let destination = PathBuf::from(config.destination.trim());
     let (now, offset, policy) = (SystemClock::new().now(), utc_offset_minutes(), config.policy());
-    let mut outcome = Outcome::default();
-    for root in &roots {
-        match backup_notebook(&fs, root, &destination, now, offset, &policy) {
-            Ok(report) => {
-                outcome.notebooks += 1;
-                outcome.copied_files += report.copied_files;
-            }
-            Err(error) => {
-                outcome.error = Some(error.to_string());
-                break;
-            }
-        }
-    }
-    let record = json!({
-        "at": now.to_rfc3339(),
-        "ok": outcome.error.is_none(),
-        "notebooks": outcome.notebooks,
-        "copiedFiles": outcome.copied_files,
-        "error": outcome.error,
+    let outcome = back_up_all(&roots, |root| {
+        backup_notebook(&fs, root, &destination, now, offset, &policy).map(|report| report.copied_files)
     });
+    let record = record_of(&outcome, now, last_run(app).as_ref());
     let mut patch = Map::new();
     patch.insert("backupLast".to_owned(), record.clone());
     prefs::write(app, &patch)?;
@@ -194,9 +227,11 @@ pub fn start(app: &AppHandle) {
         .spawn(move || loop {
             std::thread::sleep(CHECK);
             let config = config(&app);
-            if config.due(last_time(&app), SystemClock::new().now()) {
+            if config.due_after(last_run(&app).as_ref(), SystemClock::new().now()) {
                 if let Err(error) = run(&app) {
                     ::log::warn!("The scheduled backup didn't run: {error}");
+                    // Nothing was recorded, so without this the next check would try again at once.
+                    std::thread::sleep(RETRY);
                 }
             }
         });
@@ -270,6 +305,43 @@ mod tests {
             ..config
         };
         assert!(!nowhere.due(None, at("2026-10-02T08:00:00Z")));
+    }
+
+    #[test]
+    fn one_notebook_that_fails_leaves_the_others_backed_up() {
+        let roots = [PathBuf::from("a"), PathBuf::from("b"), PathBuf::from("c")];
+        let outcome = back_up_all(&roots, |root| {
+            if root == Path::new("a") {
+                Err("disk full")
+            } else {
+                Ok(2)
+            }
+        });
+        assert_eq!(
+            (outcome.notebooks, outcome.copied_files, outcome.error.as_deref()),
+            (2, 4, Some("disk full"))
+        );
+    }
+
+    #[test]
+    fn a_failed_run_is_not_the_last_good_backup_and_is_tried_again_later() {
+        let config = Config {
+            enabled: true,
+            destination: "E:\\Backups".to_owned(),
+            every_hours: 24,
+            ..Config::default()
+        };
+        let good = record_of(&Outcome::default(), at("2026-10-01T08:00:00Z"), None);
+        let bad = Outcome {
+            error: Some("disk full".to_owned()),
+            ..Outcome::default()
+        };
+        let first = record_of(&bad, at("2026-10-02T08:00:00Z"), Some(&good));
+        let second = record_of(&bad, at("2026-10-02T09:00:00Z"), Some(&first));
+        assert_eq!(time_of(Some(&second), "goodAt"), Some(at("2026-10-01T08:00:00Z")));
+        assert!(!config.due_after(Some(&second), at("2026-10-02T09:59:00Z")));
+        assert!(config.due_after(Some(&second), at("2026-10-02T10:00:00Z")));
+        assert!(!config.due_after(Some(&good), at("2026-10-01T10:00:00Z")));
     }
 
     #[test]
