@@ -24,6 +24,7 @@ import {
 } from '../../../editor/commands/tables';
 import type { CellAt, TableBook, TableChange, TableOp } from '../../../editor/commands/tables';
 import { createBlockEditor } from '../../../editor/extensions/kit';
+import { readBrowserSelection } from '../../../editor/keySelection';
 import { META_REMOTE } from '../../../editor/meta';
 import { renderStatic, staticOptions } from '../../../editor/schema/dom';
 import type { TableData } from '../../../editor/schema/specs';
@@ -675,6 +676,8 @@ class TableView implements InnerView {
   }
 
   update(next: BlockJson): void {
+    // New data draws the table again with the caret where the editor has it, so read a click it has not read yet.
+    if (this.editor) readBrowserSelection(this.editor.view);
     const same = next.data === this.given;
     this.given = next.data;
     this.current = same ? { ...next, data: this.current.data } : next;

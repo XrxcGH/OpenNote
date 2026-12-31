@@ -329,6 +329,8 @@ test('formats a column as currency and adds a total', async ({ page }) => {
 test('fills a formula down with its references moved', async ({ page }) => {
   await openSmart(page);
   await fillSales(page);
+  // Ctrl+D fills once the table's spreadsheet keys have loaded. On a busy runner that can take longer than the typing.
+  await expect(page.locator('table[role="grid"]')).toBeAttached();
   await shown(page, 2, 2).click();
   await page.keyboard.down('Shift');
   await shown(page, 3, 2).click();

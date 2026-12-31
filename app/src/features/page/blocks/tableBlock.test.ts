@@ -9,6 +9,7 @@ import type { Editor } from '@tiptap/core';
 import { CellSelection } from '@tiptap/pm/tables';
 import { executeCommand } from '../../../commands/registry';
 import type { TableData } from '../../../editor/schema/specs';
+import { readBrowserSelection } from '../../../editor/keySelection';
 import { newTableData } from '../../../editor/table/mapping';
 import type { BlockJson, Edit } from '../../../services/pages/types';
 import type { PageCommandId } from '../keys';
@@ -359,6 +360,51 @@ describe('table extras', () => {
     } finally {
       stop.forEach((undo) => undo());
     }
+  });
+});
+
+describe('a click the editor has not read yet', () => {
+  afterEach(() => vi.useRealTimers());
+
+  // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
+  const click = (editor: Editor, row: number, column: number) => {
+    const cell = editor.view.dom.querySelectorAll('tr')[row].querySelectorAll('td, th')[column];
+    document.getSelection()!.collapse(cell.querySelector('p') ?? cell, 0);
+  };
+  const caret = ({ state }: Editor) => [state.selection.$from.index(1), state.selection.$from.index(2)];
+
+  it('is kept when formula results arrive', async () => {
+    const { editor } = await tablePage();
+    const results = () =>
+      [...editor.view.dom.querySelectorAll<HTMLElement>('[data-shown]')].map((c) => c.dataset.shown);
+    const enter = (row: number, column: number, text: string) => {
+      click(editor, row, column);
+      readBrowserSelection(editor.view);
+      const { $from } = editor.state.selection;
+      editor.view.dispatch(editor.state.tr.insertText(text, $from.start(), $from.end()));
+    };
+    enter(1, 1, '=1+1');
+    click(editor, 0, 0);
+    readBrowserSelection(editor.view);
+    await vi.waitFor(() => expect(results()).toEqual(['2']));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    enter(1, 2, '=2+2');
+    click(editor, 2, 2);
+    vi.advanceTimersByTime(200);
+    expect(caret(editor)).toEqual([2, 2]);
+    expect(results()).toEqual(['2', '4']);
+  });
+
+  it('is kept when new data arrives', async () => {
+    const { page, editor } = await tablePage();
+    const block = page.service.held(page.page.id)!.blocks.find((one) => one.id === TABLE)!;
+    const next = structuredClone(block.data) as unknown as TableData;
+    next.rows[1].cells[next.columns[0].id] = { markdown: 'New' };
+    click(editor, 2, 2);
+    page.mounted.layer.view(TABLE)!.update({ ...block, data: next as unknown as Record<string, unknown> });
+    expect(editor.view.dom.textContent).toContain('New');
+    expect(caret(editor)).toEqual([2, 2]);
   });
 });
 

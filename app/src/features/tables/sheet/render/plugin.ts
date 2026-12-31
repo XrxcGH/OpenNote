@@ -11,6 +11,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
+import { readBrowserSelection } from '../../../../editor/keySelection';
 import { drawnRows, setPinnedRows, virtualRowsKey } from '../../../page';
 import { drawTable, styleText } from './draw';
 import type { Drawn, DrawInput, DrawnTable } from './draw';
@@ -161,7 +162,9 @@ export function changedRows(current: Measured, found: Measured, full: boolean): 
 }
 
 /** Makes the sheet render plugin draw again from its source, for a source that changed without a transaction. */
-export function refreshSheetRender(view: { state: { tr: Transaction }; dispatch: (tr: Transaction) => void }): void {
+export function refreshSheetRender(view: EditorView): void {
+  // A redraw writes the editor's selection into the page, so a click it has not read yet would be lost.
+  readBrowserSelection(view);
   view.dispatch(view.state.tr.setMeta(sheetRenderKey, { refresh: true } satisfies Meta).setMeta('addToHistory', false));
 }
 
@@ -287,6 +290,8 @@ function measuringView(view: EditorView) {
     frame = 0;
     const now = rows;
     rows = new Set();
+    // As in refreshSheetRender: read a new click before the redraw.
+    readBrowserSelection(view);
     // The table's decoration lands on the table, or on the element around it when a node view draws one.
     const marked = view.dom.querySelector<HTMLElement>('[data-sheet]');
     const dom = marked?.matches('table') ? marked : marked?.querySelector<HTMLElement>('table');

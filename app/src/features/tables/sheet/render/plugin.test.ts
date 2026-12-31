@@ -10,7 +10,7 @@ import type { TableData } from '../../../../editor/schema/specs';
 import { applyToRange, type Sheet } from '../model';
 import { drawTable } from './draw';
 import { measureTable } from './measure';
-import { decorationsFor, sheetRenderKey, sheetRenderPlugin } from './plugin';
+import { decorationsFor, refreshSheetRender, sheetRenderKey, sheetRenderPlugin } from './plugin';
 import type { SheetSource } from './plugin';
 
 function fixture(rows = 2, cols = 2): { data: TableData; sheet: Sheet } {
@@ -197,6 +197,7 @@ describe('the measuring pass in an editor', () => {
   afterEach(() => {
     view?.destroy();
     view = null;
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -253,5 +254,31 @@ describe('the measuring pass in an editor', () => {
     sent.length = 0;
     await frames(6);
     expect(sent).toHaveLength(0);
+  });
+
+  it('keeps a click the editor has not read yet when it draws again', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    let width = 100;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect(width) as DOMRect);
+    const { sent, root } = mount();
+    view!.focus();
+    // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
+    const click = (cell: number) =>
+      document.getSelection()!.collapse(root.querySelectorAll('td')[cell].querySelector('p') ?? null, 0);
+    const caretCell = () => view!.state.selection.$from.index(1) * 3 + view!.state.selection.$from.index(2);
+
+    click(4);
+    refreshSheetRender(view!);
+    expect(caretCell()).toBe(4);
+
+    for (let i = 0; i < 6; i += 1) vi.advanceTimersToNextFrame();
+    sent.length = 0;
+    width = 140;
+    refreshSheetRender(view!);
+    view!.dispatch(view!.state.tr.insertText('x'));
+    click(8);
+    vi.advanceTimersToNextFrame();
+    expect(sent.some((tr) => tr.getMeta(sheetRenderKey)?.measured)).toBe(true);
+    expect(caretCell()).toBe(8);
   });
 });

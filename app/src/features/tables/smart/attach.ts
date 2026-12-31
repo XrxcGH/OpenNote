@@ -6,6 +6,7 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { cellAt, selectionBox } from '../../../editor/commands/tables';
+import { readBrowserSelection } from '../../../editor/keySelection';
 import { t } from '../../../strings/t';
 import { openMenu } from '../../../ui';
 import type { TableData } from '../../../editor/schema/specs';
@@ -248,6 +249,8 @@ class SmartTable implements SmartInstance, TableExtraHandle, BookMember {
   /** The page's results for this table: draw them. Display only, so no undo step. */
   calculated(table: Table, busy: boolean, raw: Table): void {
     if (this.gone || this.editor.isDestroyed) return;
+    // A redraw writes the editor's selection into the page, so a click it has not read yet would be lost.
+    readBrowserSelection(this.editor.view);
     const prepared = this.prepare();
     // Kept with the cells they were calculated from, so model() does not take them for an edit made since.
     if (!busy) this.result = { raw, table };
