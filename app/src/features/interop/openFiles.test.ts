@@ -10,6 +10,7 @@ import { createMemoryNotesService } from '../../services/notes/memory';
 import type { NodeId } from '../../services/notes/types';
 import type { EditBatch } from '../../services/pages/types';
 import type { MountedPage } from '../page';
+import { installOpenFiles as startAtLaunch } from './index';
 import { OpenFiles, fileTitle, installOpenFiles, openFiles, pageText } from './openFiles';
 
 vi.mock('../../app/flags', () => ({ isEnabled: () => true }));
@@ -289,10 +290,7 @@ describe('leaving a linked page right after typing', () => {
       order: 10,
       run: async () => (await flushAll(), { ok: true }),
     });
-    const stopFiles = installOpenFiles(
-      { pages, interop: { more }, window: { onForwardedArgs: () => () => undefined } } as unknown as Platform,
-      notes,
-    );
+    const stopFiles = installOpenFiles({ pages, interop: { more } } as unknown as Platform, notes);
     stop = () => (stopFiles(), stopFlush());
     await vi.waitFor(() => {
       expect(openFiles()?.linked(page)).toBe(PLAN);
@@ -314,5 +312,25 @@ describe('leaving a linked page right after typing', () => {
     const { disk, close } = await typedOnShownPage();
     await close();
     expect(disk.get(PLAN)?.text).toBe('# Plan\n\nBuy ink.');
+  });
+});
+
+describe('at start-up', () => {
+  it('opens a file from a second launch that comes before the code for it has loaded', async () => {
+    const { links, notes, more, pages } = world();
+    let send: (args: string[]) => void = () => undefined;
+    const stop = startAtLaunch(
+      {
+        pages,
+        interop: { more },
+        window: { onForwardedArgs: (listener: typeof send) => ((send = listener), () => undefined) },
+      } as unknown as Platform,
+      notes,
+    );
+    send(['--flag', PLAN]);
+    expect(openFiles()).toBeNull();
+    await vi.waitFor(() => expect(Object.values(links)).toEqual([PLAN]));
+    stop();
+    expect(openFiles()).toBeNull();
   });
 });

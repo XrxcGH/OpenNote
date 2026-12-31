@@ -7,7 +7,6 @@
 // Import notes instead.
 import { lazy } from 'react';
 import { getLocation } from '../../app/location';
-import { isEnabled } from '../../app/flags';
 import { newId } from '../../editor/ids';
 import type { InteropClient } from '../../platform/interop';
 import type { Platform } from '../../platform/types';
@@ -346,9 +345,9 @@ export class OpenFiles {
   }
 }
 
-/** Opens the files the app was started with, and the ones a second launch forwards, and keeps linked pages saved. */
+/** Opens the files the app was started with, and keeps linked pages saved. The feature's index loads and starts it. */
 export function installOpenFiles(platform: Platform, notes: NotesService): () => void {
-  if (!isEnabled('interop.openFiles') || !platform.interop.more) return () => undefined;
+  if (!platform.interop.more) return () => undefined;
   const files = new OpenFiles({
     platform,
     notes,
@@ -403,16 +402,12 @@ export function installOpenFiles(platform: Platform, notes: NotesService): () =>
     .more<{ files: string[] }>('open_launch')
     .then(({ files: paths }) => paths.forEach((path) => void files.open(path)))
     .catch(() => undefined);
-  const stop = platform.window.onForwardedArgs((args) => {
-    for (const arg of args) if (TEXT.test(arg) || SHARED.test(arg)) void files.open(arg);
-  });
   const timer = setInterval(() => {
     const here = getLocation();
     const page = here.view === 'workspace' ? here.pageId : null;
     if (page && files.linked(page)) void files.tick(page);
   }, WATCH_MS);
   return () => {
-    stop();
     stopped = true;
     stopLeaving();
     clearInterval(timer);
@@ -421,6 +416,11 @@ export function installOpenFiles(platform: Platform, notes: NotesService): () =>
 }
 
 let current: OpenFiles | null = null;
+
+/** Opens the files among a second launch's arguments. */
+export function openForwarded(args: readonly string[]): void {
+  for (const arg of args) if (TEXT.test(arg) || SHARED.test(arg)) void current?.open(arg);
+}
 
 /** The running watcher, for Open file. */
 export function openFiles(): OpenFiles | null {
