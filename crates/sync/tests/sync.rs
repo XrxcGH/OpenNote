@@ -771,7 +771,8 @@ fn assert_kept_version_opens(d: &Device, password: &str) {
     assert_eq!(kept.len(), 1, "{kept:?}");
     let headers = names(&kept[0], "header-");
     assert_eq!(headers.len(), 1, "{headers:?}");
-    let header = serde_json::from_slice(&std::fs::read(&headers[0]).expect("reads")).expect("a header");
+    let header: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&headers[0]).expect("reads")).expect("a header");
     let bytes = d.read(&section_path()).expect("section.json");
     write_header(d, &bytes, |current| *current = header.clone());
     std::fs::rename(dir.join(".sealed"), dir.join("set-aside")).expect("moves");
