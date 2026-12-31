@@ -21,8 +21,9 @@ use opennote_core::store::layout::DataLayout;
 use opennote_core::store::sealed::{ProtectError, SealedFs, Secret};
 use opennote_core::store::std_fs::StdFs;
 use opennote_core::testing::fakes::{CollectingIndex, CollectingSink};
+use opennote_core::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule};
 use opennote_core::testing::sample::test_clock;
-use opennote_core::{CoreError, Limits, Timings};
+use opennote_core::{CoreError, FsErrorKind, Limits, Timings};
 use serde_json::json;
 
 /// A passphrase made fresh for each run, so no passphrase is written into the tests.
@@ -317,4 +318,79 @@ fn a_version_sync_kept_of_a_protected_section_can_be_switched_to_and_removed() {
     f.core.discard_sealed_conflict(&f.root, f.section, &kept[0]).unwrap();
     assert!(f.core.sealed_conflicts(&f.root, f.section).unwrap().is_empty());
     assert!(!dir.join(&kept[0]).exists());
+}
+
+#[test]
+fn a_section_whose_page_cannot_save_is_not_locked_by_hand_and_holds_back_no_other_notebook() {
+    let faults = FaultFs::new(DurabilityModel::Ntfs);
+    faults.mkdir_all(Path::new("/notes"));
+    faults.mkdir_all(Path::new("/data"));
+    let data = DataLayout::new(Path::new("/data"));
+    let fs: Arc<dyn Fs> = Arc::new(SealedFs::new(Arc::new(faults.clone()), data.journal_root()));
+    let config = CoreConfig {
+        data_dir: "/data".into(),
+        device: real_core::device(),
+        app_version: "opennote-test".into(),
+        fs,
+        codec: Arc::new(CanonicalCodec),
+        applier: Arc::new(OpsApplier),
+        clock: Arc::new(test_clock()),
+        limits: Limits::default(),
+        timings: Timings::for_crash_tests(),
+        caps: MemoryCaps::default(),
+    };
+    let core = Core::start(config, Arc::new(CollectingSink::default()), None).unwrap();
+    let top = NodePlacement {
+        parent: ParentRef::Notebook,
+        before: None,
+    };
+    let mut made = Vec::new();
+    for title in ["First", "Second"] {
+        let notebook = core.create_notebook(Path::new("/notes"), title).unwrap();
+        let root = notebook.path().to_path_buf();
+        let section = notebook.create_section("Diary", top).unwrap();
+        let page = notebook.create_page(section, inside(section)).unwrap();
+        drop(notebook);
+        core.protect_section(&root, section, pw()).unwrap();
+        made.push((root, section, page));
+    }
+    let (root, section, page) = made[0].clone();
+    let notebook = core.find_open(&root).unwrap();
+    let client = ClientId::parse("main-1").unwrap();
+    let handle = notebook.open_page(page, client).unwrap();
+    faults.inject(FaultRule {
+        pattern: "First/".into(),
+        kind: FsErrorKind::DiskFull,
+        times: None,
+    });
+    handle.apply(request(page, 1, vec![text(1, SECRET)])).unwrap();
+
+    assert!(core.lock_section(&root, section).is_err());
+    assert_eq!(core.section_protection(&root, section).unwrap(), Protection::Unlocked);
+    assert!(handle.has_unsaved());
+
+    assert!(core.lock_all_sections().is_err());
+    let (other, other_section, _) = made[1].clone();
+    assert_eq!(
+        core.section_protection(&other, other_section).unwrap(),
+        Protection::Locked
+    );
+}
+
+#[test]
+fn protecting_lists_the_trash_items_that_still_hold_the_sections_pages() {
+    let f = fixture();
+    let notebook = f.core.find_open(&f.root).unwrap();
+    let deleted = notebook.create_page(f.section, inside(f.section)).unwrap();
+    let unrelated = notebook.create_page(f.plain, inside(f.plain)).unwrap();
+    let items = notebook
+        .delete(&[
+            opennote_core::session::notebook::NodeRef::Page(deleted),
+            opennote_core::session::notebook::NodeRef::Page(unrelated),
+        ])
+        .unwrap();
+    drop(notebook);
+    f.core.protect_section(&f.root, f.section, pw()).unwrap();
+    let found = f.core.section_trash_copies(&f.root, f.section).unwrap();
+    assert_eq!(found, vec![(f.root.clone(), items[0])]);
 }

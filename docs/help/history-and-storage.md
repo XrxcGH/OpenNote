@@ -69,11 +69,15 @@ A protected section is encrypted in your notes folder. Its pages open only after
 
 A locked section shows a closed lock and its title, but none of its pages. Choose it and select Unlock section. You can also turn on Unlock with Windows Hello for a section while it is unlocked. Pages of a protected section stay out of search, recent pages, readable copies (`page.md`), and page history. Their lines don't become flashcards or Upcoming items either.
 
+Trash may still hold readable copies of the pages, such as pages you deleted before, or the originals of a section you moved from another notebook. After you protect a section, OpenNote says how many items in Trash hold them and offers to delete them for good. If you keep them, they stay readable for up to 30 days.
+
 Protected sections lock again on their own:
 
 - When Windows locks or the PC sleeps, and when OpenNote closes.
 - After a time without use, which you set in Settings, then Storage, under Protected sections.
 - When you leave the section, unless you turn that off there.
+
+If a page of the section can't be saved, for example because the disk is full, the section stays unlocked and OpenNote says so. This applies to Lock section, and to the lock after a time without use or when you leave the section.
 
 While a section is unlocked, OpenNote keeps its newest changes in memory and seals them when the page saves. If OpenNote or the PC crashes first, those changes are lost, and OpenNote can't warn you, so lock the section when you finish.
 

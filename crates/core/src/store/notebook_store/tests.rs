@@ -583,3 +583,76 @@ fn a_read_only_notebook_refuses_changes() {
     ));
     assert!(store.tree().access.is_read_only());
 }
+
+/// An empty "Chemistry" notebook with a section "Inbox".
+fn another_notebook(kit: &Kit) -> (NotebookStore, std::path::PathBuf, SectionId) {
+    let root = create_notebook(&kit.env, Path::new("/notes"), "Chemistry").unwrap();
+    let mut target = NotebookStore::open(
+        kit.env.clone(),
+        &root,
+        PageCache::detached(),
+        Box::new(crate::store::tree_log::MemIntentLog::new()),
+    )
+    .unwrap();
+    let section = target.create_section("Inbox", None, None).unwrap();
+    (target, root, section)
+}
+
+#[test]
+fn a_page_move_that_fails_part_way_is_undone() {
+    let (kit, mut store, section, [a, _b, _c]) = with_pages();
+    let a1 = store.create_page(section, Some(a), None, "A1").unwrap();
+    let (mut target, root, t_section) = another_notebook(&kit);
+    // A folder in the way makes the second rename into place fail.
+    let in_the_way = root.join(t_section.to_string()).join(a1.to_string());
+    kit.fs.inner.put(&in_the_way.join("other"), b"x");
+
+    assert!(store
+        .move_page_to(a, &mut target, &to_section(t_section, None))
+        .is_err());
+    assert!(!kit
+        .fs
+        .inner
+        .exists(&root.join(t_section.to_string()).join(a.to_string())));
+    assert!(kit.fs.inner.exists(&in_the_way.join("other")));
+    let mut again = kit.open().unwrap();
+    assert_eq!(again.roll_forward().unwrap(), 0, "nothing is left to finish");
+    assert!(again.tree().find_page(a).is_some());
+}
+
+#[test]
+fn a_move_left_unfinished_keeps_an_original_saved_since() {
+    let (kit, mut store, section, [a, _b, _c]) = with_pages();
+    let (_, root, t_section) = another_notebook(&kit);
+    let source = store.page_dir(a).unwrap();
+    // As after a move that failed and couldn't be undone: the copy has arrived, and the intent is open.
+    store.begin(crate::session::journal_thread::TreeOp::MovePageToNotebook {
+        page: a,
+        to_notebook: root.clone(),
+        to_section: t_section,
+    });
+    let copy = root.join(t_section.to_string()).join(a.to_string());
+    copy_tree(kit.env.fs.as_ref(), &source, &copy).unwrap();
+    // Then the person edits the original.
+    let loaded = read_page_files(kit.env.fs.as_ref(), &kit.codec, &source, &Limits::default()).unwrap();
+    let mut page = loaded.page;
+    page.title = "Edited".into();
+    let revision = crate::model::Revision::new(
+        crate::id::RevisionId::generate(kit.clock.as_ref()),
+        store.now(),
+        store.env.device.clone(),
+        "test",
+    );
+    let files = crate::store::PageFiles {
+        fs: kit.env.fs.as_ref(),
+        codec: &kit.codec,
+        dir: &source,
+    };
+    write_page_files(&files, kit.clock.as_ref(), &page, revision).unwrap();
+
+    let mut again = kit.open().unwrap();
+    assert_eq!(again.roll_forward().unwrap(), 1);
+    assert!(again.tree().find_page(a).is_some());
+    assert!(again.trash_items().is_empty());
+    assert_eq!(again.tree().section(section).unwrap().pages.len(), 3);
+}

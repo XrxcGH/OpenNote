@@ -22,7 +22,11 @@ Each blob and the manifest are sealed under the content key with a fresh random 
 
 The core reads and writes every file through a file system seam, and `SealedFs` wraps the real one. While a section is unlocked, every path inside its folder is served from the manifest and the blobs. Its pages' journals stay in memory. Its `section.json` reads with `"unlocked": true` in the header, which is never written. That lets the core change the section while it keeps every other rule of spec 5.7. The core already applies those rules to any section with an `encryption` key.
 
-Protecting, unlocking, locking, and removing protection close the notebook and open it again, so its pages save and close first. A wrong password is found before anything closes. Closing a notebook locks its sections. The shell locks every section when Windows locks or the PC sleeps. The interface locks them after a chosen idle time, and when the person leaves the section.
+Protecting, unlocking, locking, and removing protection close the notebook and open it again, so its pages save and close first. If a page can't be saved, the call fails and nothing closes. A wrong password is found before anything closes. Closing a notebook locks its sections. The shell locks every section when Windows locks or the PC sleeps. The interface locks them after a chosen idle time, and when the person leaves the section.
+
+A sync tool may replace the manifest while the section is unlocked, so every change reads it again first and builds on what is on disk. A file that changed there and wasn't read before a write is kept: a page's as a conflict copy, any other beside itself.
+
+Protecting doesn't purge Trash, which may hold readable copies of the section's pages. The interface says how many items do and offers to delete them.
 
 Pages can't move or copy into or out of a protected section. Trash can't hold them either, because Trash is plain. Deleting a page there deletes it for good, after a warning. A locked section can go to Trash as a whole, sealed. Backups copy what is on disk, so they hold sealed files. Recordings write straight to disk, so a protected section has none for now.
 

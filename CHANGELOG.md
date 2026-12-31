@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A page that can't be saved when it closes, for example because the disk is full, keeps its edits. Opening it again shows them, and OpenNote keeps trying to save. Before, it opened without them until the notebook was opened again, and saving it then could drop them for good.
 - A page with edits that can't be saved is no longer moved to another notebook or deleted. OpenNote reports the problem instead of leaving the edits behind.
 - When another program or device changed a page and its version can't be kept as a conflict copy, OpenNote no longer saves over it. It keeps your edits and tries again.
+- When a sync tool brings another device's changes to a protected section that is unlocked here, saving no longer writes over them. If both devices changed the same page, the other version is kept as a conflict copy.
+- Locking a protected section no longer loses edits that can't be saved. The section stays unlocked and OpenNote says so. When Windows locks or the PC sleeps, one notebook that fails no longer keeps the sections of other notebooks unlocked.
+- After you protect a section, OpenNote says how many items in Trash still hold readable copies of its pages, and offers to delete them for good.
+- "Keep theirs" and restoring a version no longer replace your text when a copy of it can't be kept in page history.
+- A move to another notebook that fails part way is undone. A page you edit after a failed move is no longer replaced by the older copy at the next start.
 - After a crash, a notebook whose journals can't be listed opens read-only, and the next open recovers it. Before, it opened for editing without the changes that waited in the journals.
 - On Linux and macOS, a file deleted while its folder is being listed no longer makes the whole listing fail.
 - Opening a notebook deletes the temporary files that a crash left in its journal and cache folders.

@@ -96,6 +96,26 @@ describe('protected sections', () => {
     expect(calls.find(([name]) => name === 'protect.protect')?.[1]).toEqual({ id: SECTION, password: 'correct horse' });
   });
 
+  it('says that Trash holds copies of a newly protected section, and deletes them only when asked', async () => {
+    await renderApp();
+    const calls = shell((name) => (name === 'protect.trashCopies' ? { items: ['item-1'] } : ok(name)));
+    const done = protectSection(node({}));
+    const dialog = await screen.findByRole('dialog', { name: 'Protect “Diary” with a password?' });
+    const [first, second] = within(dialog).getAllByLabelText(/password/i);
+    await userEvent.type(first, 'correct horse');
+    await userEvent.type(second, 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Protect' }));
+    const copies = await screen.findByRole('dialog', { name: 'Readable copies of “Diary” are in Trash' });
+    expect(within(copies).getByText(/1 item in Trash holds/)).toBeTruthy();
+    expect(calls.some(([name]) => name === 'protect.purgeTrashCopies')).toBe(false);
+    await userEvent.click(within(copies).getByRole('button', { name: 'Delete them for good' }));
+    expect(await done).toBe(true);
+    expect(calls.find(([name]) => name === 'protect.purgeTrashCopies')?.[1]).toEqual({
+      id: SECTION,
+      items: ['item-1'],
+    });
+  });
+
   it('says when the password is wrong, offers Windows Hello when it is set up, and unlocks', async () => {
     await renderApp();
     const section = seed('locked');

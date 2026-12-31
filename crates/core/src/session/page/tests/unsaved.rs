@@ -104,3 +104,25 @@ fn another_version_is_not_replaced_until_its_copy_is_kept() {
     let kept = s.kit.codec.read_page(&bytes, &Limits::default()).unwrap().page;
     assert_eq!(kept.title, "Theirs");
 }
+
+#[test]
+fn keep_theirs_replaces_nothing_when_history_cannot_be_written() {
+    let s = setup();
+    let c = client("main-1");
+    let handle = s.notebook.open_page(s.page, c.clone()).unwrap();
+    let dir = s.notebook.inner.tree().store.page_dir(s.page).unwrap();
+    handle
+        .commit_for_tests(&retitle(s.kit.clock.as_ref(), &c, "Photosynthesis", "Mine"))
+        .unwrap();
+    let mut theirs = on_disk(&s);
+    theirs.title = "Theirs".into();
+    write_page_dir(&s.kit.fs, &s.kit.codec, &dir, &theirs).unwrap();
+    handle.save_now().unwrap();
+    let conflict = handle.conflicts().unwrap()[0].revision;
+
+    s.kit.backend.fail_versions(Some(FsErrorKind::DiskFull));
+    assert!(handle.resolve_conflict(conflict, ConflictChoice::KeepTheirs).is_err());
+    assert_eq!(on_disk(&s).title, "Mine");
+    assert_eq!(handle.page_for_tests().title, "Mine");
+    assert_eq!(handle.conflicts().unwrap().len(), 1);
+}

@@ -167,6 +167,16 @@ export const storage = {
     helloFailed: "Windows Hello didn't unlock the section. Type the password instead.",
     locked: '“{title}” is locked.',
     lockedAll: 'Protected sections are locked.',
+    lockFailed: "Couldn't lock “{title}”. It stays unlocked, so that no change is lost.",
+    lockAllFailed: "Something went wrong while locking. A change that wasn't saved may be lost.",
+    copiesTitle: 'Readable copies of “{title}” are in Trash',
+    copiesBody:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      '{count, plural, one {# item in Trash holds} other {# items in Trash hold}} pages of this section in plain text. Trash keeps them for up to 30 days. A deleted section group goes with everything in it. Deleting for good is permanent.',
+    copiesDelete: 'Delete them for good',
+    copiesKeep: 'Keep them',
+    copiesDeleted: 'The copies in Trash are deleted.',
+    copiesUnchecked: "Couldn't check Trash for copies of “{title}”. Readable copies may stay there for up to 30 days.",
     lockedWindows: 'Protected sections locked when Windows locked.',
     lockedSlept: 'Protected sections locked while the PC slept.',
     lockedIdle: '“{title}” locked after a while without use.',

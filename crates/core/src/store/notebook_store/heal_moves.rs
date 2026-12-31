@@ -6,6 +6,9 @@
 //! originals in Trash. Before that, nothing in the target is visible, so the heal deletes the partial copies
 //! and leaves the source untouched, as the spec's portable mark says.
 //!
+//! A move that failed while the app ran may still be unfinished at the next start, with the originals edited
+//! since. An original that the copy doesn't include stays, and nothing goes to Trash.
+//!
 //! A section or group move also counts as committed once its groups are in the target's `notebook.json`,
 //! because rolling back would leave them there empty. Page folders that arrive without a target entry are
 //! added by the target's scan, at the end of their section.
@@ -18,7 +21,7 @@ use crate::error::CoreError;
 use crate::id::{GroupId, Id, PageId, SectionId, TrashItemId};
 use crate::model::{TrashOrigin, TrashReason};
 use crate::session::notebook::NodeRef;
-use crate::store::layout::{NotebookLayout, PartialFolder};
+use crate::store::layout::{NotebookLayout, PartialFolder, PAGE_JSON};
 
 impl NotebookStore {
     /// Heals a page move to the section folder `target` of another notebook.
@@ -35,7 +38,11 @@ impl NotebookStore {
         for item in pending {
             self.heal_delete(item)?;
         }
-        if self.section_of(page).is_some() && !self.hidden.contains(&page.0) {
+        let stays = |id: &Id| {
+            let source = self.page_dir(PageId(*id));
+            source.is_some_and(|dir| self.newer_than_copy(&dir, &target.join(id.to_string())))
+        };
+        if self.section_of(page).is_some() && !self.hidden.contains(&page.0) && !ids.iter().any(stays) {
             self.delete(&[NodeRef::Page(page)], TrashReason::Moved)?;
         }
         Ok(())
@@ -52,7 +59,17 @@ impl NotebookStore {
             self.heal_delete(item)?;
         }
         let nodes = self.transfer_roots(sections, &groups);
-        if !nodes.is_empty() {
+        let stays = sections.iter().any(|id| {
+            let Some(state) = self.sections.get(id) else {
+                return false;
+            };
+            let copy = target.join(id.to_string());
+            state.file.pages.iter().any(|e| {
+                let page = e.id.to_string();
+                self.newer_than_copy(&state.dir.join(&page), &copy.join(&page))
+            })
+        });
+        if !nodes.is_empty() && !stays {
             self.delete(&nodes, TrashReason::Moved)?;
         }
         Ok(())
@@ -109,6 +126,31 @@ impl NotebookStore {
             fs.rename_dir(&partial, &dir)?;
         }
         Ok(true)
+    }
+
+    /// Whether the page in `source` holds something its copy in `copy` doesn't: it was saved after the copy was
+    /// made. A copy that was edited since, and so is newer itself, includes the source's revision.
+    fn newer_than_copy(&self, source: &Path, copy: &Path) -> bool {
+        let fs = self.env.fs.as_ref();
+        let read = |dir: &Path| fs.read(&dir.join(PAGE_JSON), self.env.limits.page_json_bytes);
+        let Ok(ours) = read(source) else {
+            // No page to lose, unless it can't be read just now.
+            return fs.metadata(&source.join(PAGE_JSON)).is_ok();
+        };
+        let Ok(theirs) = read(copy) else {
+            return true;
+        };
+        if ours == theirs {
+            return false;
+        }
+        let revision = |bytes: &[u8]| {
+            let page = self.env.codec.read_page(bytes, &self.env.limits).ok()?;
+            Some(page.page.revision)
+        };
+        match (revision(&ours), revision(&theirs)) {
+            (Some(ours), Some(theirs)) => !(theirs.ancestors.contains(&ours.id) || theirs.parents.contains(&ours.id)),
+            _ => true,
+        }
     }
 
     /// The folder of a page or section in this notebook.

@@ -264,7 +264,7 @@ export async function sectionStatus(section: NodeSummary): Promise<SectionStatus
 /** Protects a plain section with a new password. */
 export async function protectSection(section: NodeSummary): Promise<boolean> {
   const title = titleOf(section);
-  return askPassword('protect', title, false, async ({ password }) => {
+  const done = await askPassword('protect', title, false, async ({ password }) => {
     try {
       await shellCall('protect.protect', { id: section.id, password });
     } catch (error) {
@@ -278,6 +278,39 @@ export async function protectSection(section: NodeSummary): Promise<boolean> {
     announce(t('storage.sections.protected', { title }));
     return null;
   });
+  if (done) await offerTrashPurge(section);
+  return done;
+}
+
+/**
+ * Trash may still hold readable copies of a newly protected section's pages. Says how many items do, and deletes
+ * them for good only when the person chooses that.
+ */
+async function offerTrashPurge(section: NodeSummary): Promise<void> {
+  const title = titleOf(section);
+  let items: string[];
+  try {
+    const found = await shellCall<{ items?: string[] } | null>('protect.trashCopies', { id: section.id });
+    items = found?.items ?? [];
+  } catch {
+    showToast({ message: t('storage.sections.copiesUnchecked', { title }), tone: 'danger' });
+    return;
+  }
+  if (items.length === 0) return;
+  try {
+    const sure = await confirm({
+      title: t('storage.sections.copiesTitle', { title }),
+      body: t('storage.sections.copiesBody', { count: items.length }),
+      confirmLabel: t('storage.sections.copiesDelete'),
+      cancelLabel: t('storage.sections.copiesKeep'),
+      danger: true,
+    });
+    if (!sure) return;
+    await shellCall('protect.purgeTrashCopies', { id: section.id, items });
+    announce(t('storage.sections.copiesDeleted'));
+  } catch {
+    showToast({ message: t('tree.trash.purgeFailed'), tone: 'danger' });
+  }
 }
 
 /** Unlocks a locked section with its password, or with Windows Hello when it is set up. */
@@ -303,12 +336,13 @@ export async function unlockSection(section: NodeSummary): Promise<boolean> {
   });
 }
 
-/** Locks an unlocked section. Its open pages are saved and closed. */
+/** Locks an unlocked section. Its open pages are saved and closed; if one can't be saved, it stays unlocked. */
 export async function lockSection(section: NodeSummary, message?: string): Promise<boolean> {
   const title = titleOf(section);
   try {
     await shellCall('protect.lock', { id: section.id });
   } catch {
+    showToast({ id: 'protect.lockFailed', message: t('storage.sections.lockFailed', { title }), tone: 'danger' });
     return false;
   }
   await refresh(section);
@@ -321,10 +355,10 @@ export async function lockAll(): Promise<void> {
   try {
     await shellCall('protect.lockAll');
   } catch {
-    return;
+    showToast({ message: t('storage.sections.lockAllFailed'), tone: 'danger' });
   }
   await Promise.all(open.map((section) => refresh(section)));
-  announce(t('storage.sections.lockedAll'));
+  if (unlockedSections().length === 0) announce(t('storage.sections.lockedAll'));
 }
 
 export async function unprotectSection(section: NodeSummary): Promise<boolean> {

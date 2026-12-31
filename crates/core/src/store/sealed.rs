@@ -156,6 +156,7 @@ impl SealedFs {
             state: Mutex::new(OpenState {
                 header: header.clone(),
                 manifest: Manifest::default(),
+                unseen: BTreeSet::new(),
             }),
         });
         let mut files = Vec::new();
@@ -242,18 +243,24 @@ impl SealedFs {
             id: section.to_owned(),
             dir: dir.to_path_buf(),
             key,
-            state: Mutex::new(OpenState { header, manifest }),
+            state: Mutex::new(OpenState {
+                header,
+                manifest,
+                unseen: BTreeSet::new(),
+            }),
         })))
     }
 
     /// Unlocks a prepared section, once its notebook is closed. Plain leftovers of protecting it, and blobs its
-    /// manifest doesn't name, are removed first.
+    /// manifest doesn't name, are removed first. The manifest is the one on disk now: if it can't be read, no
+    /// blob is removed.
     pub fn install(&self, prepared: Prepared) {
         let unlocked = prepared.0;
         if self.find(&unlocked.dir).is_some() {
             return;
         }
         let dir = unlocked.dir.clone();
+        let current = unlocked.refresh(self.inner.as_ref(), &mut unlocked.state()).is_ok();
         let named: BTreeSet<String> = unlocked
             .state()
             .manifest
@@ -262,7 +269,7 @@ impl SealedFs {
             .map(|e| e.blob.clone())
             .collect();
         self.remove_plain(&dir);
-        if let Ok(blobs) = self.inner.read_dir(&dir.join(SEALED_DIR)) {
+        if let Some(Ok(blobs)) = current.then(|| self.inner.read_dir(&dir.join(SEALED_DIR))) {
             for blob in blobs
                 .iter()
                 .filter(|b| is_blob_name(&b.name) && !named.contains(&b.name))
@@ -348,7 +355,8 @@ impl SealedFs {
     pub fn unprotect(&self, dir: &Path) -> Result<(), ProtectError> {
         let open = self.find(dir).ok_or(ProtectError::Locked)?;
         let (dirs, files): (Vec<String>, Vec<String>) = {
-            let st = open.state();
+            let mut st = open.state();
+            open.refresh(self.inner.as_ref(), &mut st)?;
             (
                 st.manifest.dirs.iter().cloned().collect(),
                 st.manifest.files.keys().cloned().collect(),
@@ -394,6 +402,8 @@ impl SealedFs {
     }
 
     fn rewrite_header(&self, open: &Arc<Unlocked>, edit: impl FnOnce(&Value) -> Value) -> Result<(), ProtectError> {
+        // Before the edit, so that a header from disk doesn't replace the edited one at the write.
+        open.refresh(self.inner.as_ref(), &mut open.state())?;
         let stored = open.read(self.inner.as_ref(), SECTION_JSON)?;
         {
             let mut st = open.state();

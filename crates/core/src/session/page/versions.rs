@@ -131,10 +131,11 @@ impl PageSession {
     }
 
     /// Saves the current state as a version, then makes `content` the page's next revision and saves it. The
-    /// undo history is cleared, because older edits no longer describe the page.
+    /// undo history is cleared, because older edits no longer describe the page. Fails, and changes nothing, if the
+    /// version can't be kept.
     fn replace_content(&self, content: Page, reason: VersionReason) -> Result<RevisionInfo, CoreError> {
         self.save(Why::Now)?;
-        self.version_of_base(reason);
+        self.version_of_base(reason)?;
         {
             let mut st = self.state();
             if let Some(reason) = &st.read_only {
@@ -152,21 +153,19 @@ impl PageSession {
     }
 
     /// Writes the base revision as a version.
-    fn version_of_base(&self, reason: VersionReason) {
+    fn version_of_base(&self, reason: VersionReason) -> Result<(), CoreError> {
         let (dir, bytes) = {
             let st = self.state();
             (st.dir.clone(), st.bytes.clone())
         };
-        let Ok(read) = self.ctx.codec.read_page(&bytes, &self.ctx.limits) else {
-            return;
-        };
-        let _ = self.ctx.backend.write_version(VersionToWrite {
+        let read = self.ctx.codec.read_page(&bytes, &self.ctx.limits)?;
+        self.ctx.backend.write_version(VersionToWrite {
             dir: &dir,
             bytes: &bytes,
             page: &read.page,
             reason,
             name: None,
-        });
+        })
     }
 
     /// The saved revision the page is based on.
@@ -187,7 +186,7 @@ impl PageSession {
             if rev != self.state().base {
                 return Err(CoreError::NotFound(format!("version {rev}")));
             }
-            self.version_of_base(VersionReason::Named);
+            self.version_of_base(VersionReason::Named)?;
             file = self.ctx.backend.list_versions(&dir)?;
         }
         let entry = file.versions.iter_mut().find(|v| v.revision == rev);
@@ -295,7 +294,7 @@ impl PageSession {
             (st.dir.clone(), st.page.clone())
         };
         let repaired = self.ctx.backend.repair_ink(&dir, &page)?;
-        self.version_of_base(VersionReason::BeforeRepair);
+        self.version_of_base(VersionReason::BeforeRepair)?;
         let mut st = self.state();
         let mut next = repaired;
         next.revision = st.page.revision.clone();

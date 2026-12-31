@@ -316,3 +316,56 @@ fn a_hostile_header_cost_is_refused_before_any_work() {
     header["keys"][0]["m"] = json!(4 * 1024 * 1024);
     assert!(crypto::open_slot("S1", &header, Secret::Password(pw())).is_err());
 }
+
+#[test]
+fn a_manifest_that_sync_brought_is_built_on_not_written_over() {
+    let mem = MemFs::new();
+    let (one, two) = (page_id(), page_id());
+    let dir = plain_section(&mem, &one);
+    mem.mkdir_all(&dir.join(&two));
+    mem.put(&dir.join(&two).join("page.json"), b"two");
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    // Another device, on the same folder, as after a sync tool copied its files here.
+    let other = sealed_on(&mem);
+    other.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    let json = |revision: &crate::id::RevisionId, text: &str| {
+        format!(r#"{{"revision":{{"id":"{revision}"}},"text":"{text}"}}"#).into_bytes()
+    };
+    let clock = crate::time::SystemClock::new();
+    let (theirs, mine) = (
+        crate::id::RevisionId::generate(&clock),
+        crate::id::RevisionId::generate(&clock),
+    );
+    let first = dir.join(&one).join("page.json");
+    other.replace_durable(&first, &json(&theirs, "theirs")).unwrap();
+
+    fs.replace_durable(&dir.join(&two).join("page.json"), b"two, edited")
+        .unwrap();
+    assert_eq!(fs.read(&first, 1 << 20).unwrap(), json(&theirs, "theirs"));
+
+    // Both change the same page before this device reads the other's version.
+    other.replace_durable(&first, &json(&theirs, "theirs again")).unwrap();
+    fs.replace_durable(&first, &json(&mine, "mine")).unwrap();
+    let kept = dir.join(&one).join(".conflicts").join(format!("{theirs}.json"));
+    fs.lock(&dir);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(fs.read(&first, 1 << 20).unwrap(), json(&mine, "mine"));
+    assert_eq!(fs.read(&kept, 1 << 20).unwrap(), json(&theirs, "theirs again"));
+}
+
+#[test]
+fn a_manifest_on_disk_that_cannot_be_read_stops_the_write() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    let manifest = dir.join(SEALED_DIR).join(MANIFEST);
+    mem.put(&manifest, b"half a file from a sync tool, long enough to look sealed");
+    assert!(fs.replace_durable(&dir.join(&page).join("page.json"), b"x").is_err());
+    assert_eq!(
+        mem.get(&manifest).unwrap(),
+        b"half a file from a sync tool, long enough to look sealed"
+    );
+}

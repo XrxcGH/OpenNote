@@ -1,5 +1,6 @@
 //! One unlocked protected section: its key, header, and manifest, and how its files are read and sealed.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -10,9 +11,9 @@ use super::crypto::{self, Key};
 use super::manifest::{parent_rel, Entry, Manifest};
 use super::{fs_error, MANIFEST, SEALED_DIR, UNLOCKED};
 use crate::error::{FsError, FsErrorKind};
-use crate::id::PageId;
+use crate::id::{PageId, RevisionId};
 use crate::store::fs::{Committed, DirEntry, Durability, FileStamp, Fs};
-use crate::store::layout::SECTION_JSON;
+use crate::store::layout::{CONFLICTS_DIR, PAGE_JSON, SECTION_JSON};
 
 /// One unlocked section.
 pub(super) struct Unlocked {
@@ -25,6 +26,8 @@ pub(super) struct Unlocked {
 pub(super) struct OpenState {
     pub(super) header: Value,
     pub(super) manifest: Manifest,
+    /// The files a manifest from disk changed that haven't been read since. Writing over one keeps it too.
+    pub(super) unseen: BTreeSet<String>,
 }
 
 impl Unlocked {
@@ -60,6 +63,65 @@ impl Unlocked {
             .map_err(|_| fs_error(FsErrorKind::Io, &self.path_of(rel)))
     }
 
+    /// Takes the manifest on disk, which a sync tool may have replaced with another device's since this section
+    /// last read or wrote it. Writing over it unread would drop that device's files, so every change starts here.
+    pub(super) fn refresh(&self, inner: &dyn Fs, st: &mut OpenState) -> Result<(), FsError> {
+        let path = self.sealed_dir().join(MANIFEST);
+        let sealed = match inner.read(&path, 256 * 1024 * 1024) {
+            Ok(sealed) => sealed,
+            // No file was written yet: the section is being protected.
+            Err(e) if e.kind == FsErrorKind::NotFound && st.manifest.tick == 0 => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        let damaged = || fs_error(FsErrorKind::Io, &path);
+        let plain = crypto::open(&self.key, &crypto::aad(&self.id, MANIFEST), &sealed).map_err(|_| damaged())?;
+        let disk = Manifest::from_json(&plain).ok_or_else(damaged)?;
+        if disk == st.manifest {
+            return Ok(());
+        }
+        for (rel, entry) in &disk.files {
+            if st.manifest.files.get(rel) == Some(entry) {
+                continue;
+            }
+            st.unseen.insert(rel.clone());
+            // Another device's password change or Hello slot: the next section.json write must not undo it.
+            if rel == SECTION_JSON {
+                let bytes = self.read_blob(inner, rel, entry).ok();
+                if let Some(header) = bytes.and_then(|b| header_of(&b)) {
+                    st.header = header;
+                }
+            }
+        }
+        st.unseen.retain(|rel| disk.files.contains_key(rel));
+        st.manifest = disk;
+        Ok(())
+    }
+
+    /// Keeps `theirs`, the version of `rel` that a write replaces without having read it, as another file: a
+    /// page's in its `.conflicts/`, as other versions of pages are, and any other file beside itself.
+    fn keep_other(&self, inner: &dyn Fs, next: &mut Manifest, rel: &str, theirs: &Entry, ours: &[u8]) {
+        let bytes = self.read_blob(inner, rel, theirs).ok();
+        if bytes.as_ref().is_some_and(|b| b.as_slice() == ours) {
+            return;
+        }
+        let dir = parent_rel(rel);
+        let name = rel.rsplit_once('/').map_or(rel, |(_, name)| name);
+        let revision = bytes.filter(|_| name == PAGE_JSON).and_then(|b| revision_of(&b));
+        let other = if let Some(revision) = revision {
+            let conflicts = format!("{dir}/{CONFLICTS_DIR}");
+            next.dirs.insert(conflicts.clone());
+            format!("{conflicts}/{revision}.json")
+        } else {
+            let (stem, ext) = rel
+                .rsplit_once('.')
+                .filter(|(stem, ext)| !stem.is_empty() && !stem.ends_with('/') && !ext.contains('/'))
+                .map_or((rel, String::new()), |(stem, ext)| (stem, format!(".{ext}")));
+            let short = theirs.blob.get(..8).unwrap_or(&theirs.blob);
+            format!("{stem} (conflicted copy {short}){ext}")
+        };
+        next.files.entry(other).or_insert_with(|| theirs.clone());
+    }
+
     pub(super) fn read(&self, inner: &dyn Fs, rel: &str) -> Result<Zeroizing<Vec<u8>>, FsError> {
         let entry = self
             .state()
@@ -69,6 +131,7 @@ impl Unlocked {
             .cloned()
             .ok_or_else(|| fs_error(FsErrorKind::NotFound, &self.path_of(rel)))?;
         let bytes = self.read_blob(inner, rel, &entry)?;
+        self.state().unseen.remove(rel);
         if rel == SECTION_JSON {
             let header = self.state().header.clone();
             return Ok(Zeroizing::new(with_encryption(&bytes, Some(unlocked_header(&header)))));
@@ -77,7 +140,8 @@ impl Unlocked {
     }
 
     /// Seals `bytes` as the file `rel`, then records it in the manifest. The old blob goes last, so a crash at
-    /// any step leaves either file whole.
+    /// any step leaves either file whole. A version of `rel` from another device that was never read stays, in the
+    /// same manifest write.
     pub(super) fn write(
         &self,
         inner: &dyn Fs,
@@ -87,6 +151,7 @@ impl Unlocked {
     ) -> Result<Committed, FsError> {
         let path = self.path_of(rel);
         let mut st = self.state();
+        self.refresh(inner, &mut st)?;
         if !st.manifest.dir_exists(parent_rel(rel)) {
             return Err(fs_error(FsErrorKind::NotFound, &path));
         }
@@ -125,11 +190,15 @@ impl Unlocked {
             modified: next.tick,
         };
         let old = next.files.insert(rel.to_owned(), entry.clone());
-        if let Err(error) = self.write_manifest(inner, &next) {
-            let _ = inner.remove_file(&self.blob_path(&entry.blob));
-            return Err(error);
+        if let Some(theirs) = old.as_ref().filter(|_| st.unseen.contains(rel)) {
+            self.keep_other(inner, &mut next, rel, theirs, &stored);
         }
+        // A kept version still names the old blob.
+        let old = old.filter(|o| !next.files.values().any(|e| e.blob == o.blob));
+        // A failed write may still have replaced the manifest, so the new blob stays; unlocking removes it if unnamed.
+        self.write_manifest(inner, &next)?;
         st.manifest = next;
+        st.unseen.remove(rel);
         if rel == SECTION_JSON {
             inner.replace_durable(&self.dir.join(SECTION_JSON), &public_section(&stored, &st.header))?;
         }
@@ -151,6 +220,7 @@ impl Unlocked {
         edit: impl FnOnce(&mut Manifest) -> Result<Vec<String>, FsErrorKind>,
     ) -> Result<Durability, FsError> {
         let mut st = self.state();
+        self.refresh(inner, &mut st)?;
         let mut next = st.manifest.clone();
         let gone = edit(&mut next).map_err(|kind| fs_error(kind, path))?;
         let done = self.write_manifest(inner, &next)?;
@@ -208,6 +278,18 @@ impl Unlocked {
             .filter_map(|d| PageId::parse(d).ok())
             .collect()
     }
+}
+
+/// The `encryption` header a sealed `section.json` holds.
+fn header_of(section_json: &[u8]) -> Option<Value> {
+    let value: Value = serde_json::from_slice(section_json).ok()?;
+    value.get("encryption").filter(|e| e.is_object()).cloned()
+}
+
+/// The revision a `page.json` names.
+fn revision_of(page_json: &[u8]) -> Option<RevisionId> {
+    let value: Value = serde_json::from_slice(page_json).ok()?;
+    RevisionId::parse(value.get("revision")?.get("id")?.as_str()?).ok()
 }
 
 pub(super) fn stamp(entry: &Entry) -> FileStamp {
