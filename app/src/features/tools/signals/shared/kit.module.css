@@ -82,7 +82,7 @@
   @supports (field-sizing: content) {
     .textarea {
       field-sizing: content;
-      min-block-size: calc(var(--rows) * 1lh + 2 * var(--space-1) + 2px);
+      min-block-size: max(var(--target-size), calc(var(--rows) * 1lh + 2 * var(--space-1) + 2px));
       max-block-size: 20rem;
     }
   }

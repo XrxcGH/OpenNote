@@ -72,6 +72,7 @@
   "tool.code | dead-space | div.body > div.main > div.editor (empty box)",
   "command | dead-space | div[role=tabpanel].panelBody > div.console > div[role=log].output (empty box)",
   "command | offscreen | span > span.wrapper > button[data-tool].iconButton",
+  "command | offscreen | span.group > span.wrapper > button[data-tool].iconButton",
   "command | target-gap | div.console > div.actions > button.button x div.actions > button.button",
   "command | target-gap | div.console > div.actions > button.button x div[role=tablist] > button[role=tab].panelTab",
   "command | target-gap | div.panelTabs > div[role=tablist] > button[role=tab].panelTab x div.actions > button.button",

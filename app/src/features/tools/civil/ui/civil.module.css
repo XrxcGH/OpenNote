@@ -76,7 +76,8 @@
     color: var(--color-text-primary);
     overflow-x: auto;
     overflow-y: hidden;
-    padding-block: var(--space-1);
+    /* A fraction's box reaches up to 3 px below its line. */
+    padding-block: var(--space-1) var(--space-3);
   }
 
   .notes {
