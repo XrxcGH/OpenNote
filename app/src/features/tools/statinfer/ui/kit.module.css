@@ -194,8 +194,6 @@
 
   .math {
     overflow-x: auto;
-    /* Some equations reach a few pixels below their line: room for them, so the box doesn't scroll up and down. */
-    padding-block-end: var(--space-2);
     color: var(--color-text-primary);
   }
 
