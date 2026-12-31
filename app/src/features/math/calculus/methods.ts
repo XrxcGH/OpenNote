@@ -161,7 +161,7 @@ export const byParts: Method = (g, I) => {
   if (I.options.parts <= 0) return null;
   const [term] = norm(g);
   const ranked = term.factors.map((f) => ({ f, r: rank(f, I) }));
-  if (ranked.some((item) => item.r === 0)) return null;
+  if (ranked.length === 0 || ranked.some((item) => item.r === 0)) return null;
   if (ranked.length === 2 && ranked.some((i) => i.r === 1) && ranked.some((i) => i.r === 2)) {
     return cyclic(g, term.factors, I);
   }

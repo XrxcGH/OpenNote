@@ -4,6 +4,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::fs;
 use std::sync::Arc;
 
 use common::*;
@@ -209,6 +210,7 @@ fn ordinary_files_changed_on_both_devices_keep_a_conflicted_copy() {
 fn an_edit_beats_a_delete_made_without_seeing_it() {
     let (_, d) = pair();
     d[0].write("Bio/todo.txt", b"base");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/todo.txt");
     d[1].write("Bio/todo.txt", b"still needed");
@@ -398,6 +400,7 @@ fn unused_chunks_go_only_after_the_grace_period_and_every_device_moved_on() {
 fn deleted_files_keep_their_chunks_for_a_concurrent_edit() {
     let (store, d) = pair();
     d[0].write("Bio/a.txt", b"keep me");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/a.txt");
     settle(&d, 2);
@@ -447,6 +450,8 @@ fn names(list: &[&str]) -> std::collections::BTreeSet<String> {
 #[test]
 fn sealed_blobs_deleted_by_a_second_reseal_do_not_come_back() {
     let (_, d) = pair();
+    // As in every notebook: a file the re-seals don't touch shows that the folder was not emptied.
+    d[0].write("Bio/notebook.json", b"{}");
     d[0].write(&format!("{SEALED}/manifest"), b"sealed manifest one");
     d[0].write(&format!("{SEALED}/aaaa"), b"blob a");
     settle(&d, 2);
@@ -477,6 +482,7 @@ fn sealed_blobs_deleted_by_a_second_reseal_do_not_come_back() {
 #[test]
 fn a_protected_section_changed_on_two_devices_keeps_both_whole() {
     let (_, d) = pair();
+    d[0].write("Bio/notebook.json", b"{}");
     d[0].write(&format!("{SEALED}/manifest"), b"base manifest");
     d[0].write(&format!("{SEALED}/aaaa"), b"blob a");
     settle(&d, 2);
@@ -931,6 +937,7 @@ fn a_moved_file_is_copied_from_its_old_place_without_storage() {
     let (store, mut d) = pair();
     let big = vec![9u8; 3 * 1024 * 1024 + 11];
     d[0].write("Bio/assets/recording.webm", &big);
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].write("Bio/moved/recording.webm", &big);
     d[0].remove("Bio/assets/recording.webm");
@@ -970,6 +977,7 @@ fn paths_that_differ_only_in_case_end_up_the_same_on_every_device() {
 fn a_tombstone_every_device_took_in_leaves_the_heads_after_the_grace_period() {
     let (store, d) = pair();
     d[0].write("Bio/a.txt", b"gone soon");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/a.txt");
     settle(&d, 2);
@@ -993,13 +1001,14 @@ fn a_tombstone_every_device_took_in_leaves_the_heads_after_the_grace_period() {
     let late = join(Arc::new(store.clone()), "d2");
     late.engine.sync().expect("syncs");
     assert!(!has(&late));
-    assert_eq!(late.files().len(), 4);
+    assert_eq!(late.files().len(), 5);
 }
 
 #[test]
 fn a_tombstone_stays_while_a_device_has_not_taken_it_in() {
     let (_, d) = pair();
     d[0].write("Bio/a.txt", b"x");
+    d[0].write("Bio/keep.txt", b"stays");
     settle(&d, 2);
     d[0].remove("Bio/a.txt");
     d[0].engine.sync().expect("syncs");
@@ -1015,4 +1024,184 @@ fn a_tombstone_stays_while_a_device_has_not_taken_it_in() {
     settle(&d, 3);
     assert_eq!(d[1].read("Bio/a.txt"), None, "the delete still reaches it");
     assert_eq!(d[0].read("Bio/a.txt"), None, "and the file doesn't come back");
+}
+
+const NOTES: [&str; 3] = ["Bio/a.txt", "Bio/b.txt", "Bio/c.txt"];
+
+/// Two devices that both hold [`NOTES`].
+fn synced_pair() -> (MemoryBackend, Vec<Device>) {
+    let (store, d) = pair();
+    for path in NOTES {
+        d[0].write(path, path.as_bytes());
+    }
+    settle(&d, 2);
+    (store, d)
+}
+
+#[test]
+fn switching_to_an_empty_notes_folder_deletes_nothing_and_fills_it() {
+    let (store, mut d) = synced_pair();
+    let before = d[1].files();
+    d[0].folder = "other".into();
+    fs::create_dir_all(d[0].root()).expect("folder");
+    d[0].restart(Arc::new(store.clone()));
+    let preview = d[0].engine.plan().expect("plans");
+    assert!(preview.summary.delete.is_empty(), "{:?}", preview.summary);
+    assert_eq!(preview.summary.download, NOTES);
+    d[0].engine.sync().expect("syncs");
+    d[1].engine.sync().expect("syncs");
+    assert_eq!(d[0].files(), before);
+    assert_eq!(d[1].files(), before);
+}
+
+#[test]
+fn a_missing_notes_folder_stops_the_round_and_deletes_nothing() {
+    let (_, d) = synced_pair();
+    let before = d[1].files();
+    fs::remove_dir_all(d[0].root()).expect("removes");
+    assert!(matches!(d[0].engine.sync(), Err(SyncError::Local(_))));
+    assert!(!d[0].root().exists(), "the folder isn't made again");
+    d[1].engine.sync().expect("syncs");
+    assert_eq!(d[1].files(), before);
+}
+
+#[test]
+fn a_moved_notes_folder_keeps_syncing_edits_and_deletes() {
+    let (store, mut d) = synced_pair();
+    let old = d[0].root();
+    d[0].folder = "moved".into();
+    fs::rename(old, d[0].root()).expect("moves");
+    d[0].restart(Arc::new(store.clone()));
+    // The first round after the move records the new folder; a delete before it would come back.
+    settle(&d, 1);
+    d[0].write("Bio/a.txt", b"edited after the move");
+    d[0].remove("Bio/b.txt");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"edited after the move"[..]));
+    assert_eq!(d[1].read("Bio/b.txt"), None);
+    assert_eq!(d[1].files(), d[0].files());
+}
+
+#[test]
+fn deleting_some_files_deletes_them_but_an_emptied_folder_fills_again() {
+    let (_, d) = synced_pair();
+    d[0].remove("Bio/a.txt");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt"), None);
+    let before = d[1].files();
+    d[0].remove("Bio/b.txt");
+    d[0].remove("Bio/c.txt");
+    settle(&d, 3);
+    assert_eq!(d[0].files(), before);
+    assert_eq!(d[1].files(), before);
+}
+
+#[test]
+fn a_crash_while_an_emptied_folder_fills_again_deletes_nothing() {
+    for points in 0.. {
+        assert!(points < 100, "the round ends");
+        let (store, mut d) = synced_pair();
+        let before = d[1].files();
+        for path in NOTES {
+            d[0].remove(path);
+        }
+        d[0].engine.fail_after(Some(points));
+        let crashed = d[0].engine.sync();
+        d[0].restart(Arc::new(store.clone()));
+        settle(&d, 4);
+        assert_eq!(d[0].files(), before, "after {points} points");
+        assert_eq!(d[1].files(), before, "after {points} points");
+        if crashed.is_ok() {
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_state_from_before_the_folder_was_recorded_still_loads() {
+    let (_, d) = synced_pair();
+    let path = d[0].dir.path().join("state.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&path).expect("state")).expect("json");
+    json.as_object_mut().expect("object").remove("folder");
+    fs::write(&path, serde_json::to_vec(&json).expect("json")).expect("writes");
+    assert!(d[0].engine.state().expect("loads").folder.is_empty());
+    // The folder may be another one, so the first round deletes nothing. After it, deletes work again.
+    d[0].remove("Bio/a.txt");
+    settle(&d, 3);
+    assert!(d[1].read("Bio/a.txt").is_some());
+    assert_eq!(d[0].files(), d[1].files());
+    assert!(!d[0].engine.state().expect("state").folder.is_empty(), "recorded now");
+    d[0].remove("Bio/a.txt");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt"), None);
+}
+
+#[test]
+fn another_folder_chosen_before_the_folder_was_recorded_deletes_nothing() {
+    let (store, mut d) = synced_pair();
+    let before = d[1].files();
+    let path = d[0].dir.path().join("state.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&path).expect("state")).expect("json");
+    json.as_object_mut().expect("object").remove("folder");
+    fs::write(&path, serde_json::to_vec(&json).expect("json")).expect("writes");
+    // The new folder holds one of the known paths, unchanged.
+    let old = d[0].root().join("Bio/a.txt");
+    d[0].folder = "other".into();
+    fs::create_dir_all(d[0].root().join("Bio")).expect("makes");
+    fs::rename(old, d[0].root().join("Bio/a.txt")).expect("moves");
+    d[0].restart(Arc::new(store.clone()));
+    settle(&d, 3);
+    assert_eq!(d[1].files(), before);
+    assert_eq!(d[0].files(), before);
+}
+
+#[test]
+fn a_new_notebook_with_an_old_name_in_an_emptied_folder_deletes_nothing() {
+    let (_, d) = synced_pair();
+    for path in NOTES {
+        d[0].remove(path);
+    }
+    d[0].write("Bio/a.txt", b"a new notebook");
+    settle(&d, 3);
+    for path in ["Bio/b.txt", "Bio/c.txt"] {
+        assert_eq!(d[1].read(path).as_deref(), Some(path.as_bytes()));
+    }
+    assert_eq!(d[0].files(), d[1].files());
+}
+
+#[test]
+fn a_round_says_how_many_pages_came_back() {
+    let (_, d) = pair();
+    let p = page_dir(1);
+    d[0].write(&format!("{p}/page.json"), &page(1, "One", 1, &[], 1_000, &[]));
+    settle(&d, 2);
+    // The page's history too: any known file left would mean the folder was not emptied.
+    for path in d[0].files().keys() {
+        d[0].remove(path);
+    }
+    assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 1);
+    assert_eq!(d[0].engine.sync().expect("syncs").summary.restored, 0);
+}
+
+#[test]
+fn renaming_the_only_notebook_moves_it_on_the_other_device() {
+    let (_, d) = synced_pair();
+    fs::rename(d[0].root().join("Bio"), d[0].root().join("Biology")).expect("renames");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt"), None);
+    assert_eq!(d[1].read("Biology/a.txt").as_deref(), Some(&b"Bio/a.txt"[..]));
+    assert_eq!(d[1].files(), d[0].files());
+}
+
+#[test]
+fn another_folders_file_at_the_same_path_replaces_nothing() {
+    let (store, mut d) = synced_pair();
+    d[0].folder = "other".into();
+    d[0].write("Bio/a.txt", b"another note");
+    d[0].restart(Arc::new(store.clone()));
+    settle(&d, 3);
+    assert_eq!(d[1].files(), d[0].files());
+    let files = d[1].files();
+    assert!(files.values().any(|t| t == b"Bio/a.txt"), "the old note is kept");
+    assert!(files.values().any(|t| t == b"another note"), "and so is the new one");
 }

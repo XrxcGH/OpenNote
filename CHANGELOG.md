@@ -20,6 +20,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Typing after some calculus lines, such as `d/dx(x!) =`, is no longer lost while OpenNote says Saved.
+- Closing OpenNote or switching pages now waits for every edit to be saved.
+- Adding or deleting rows and columns no longer overwrites what you just typed in another table that reads this one.
+- In suggesting mode, text you cut or paste is now saved with its suggestion marks.
+- A table with formulas now saves cell formats, and Ctrl+B no longer removes bold saved earlier.
+- Tags and paragraph formatting no longer move to another line after a blank line.
+- Adding a line above a tagged line and leaving the page right away no longer moves the tag.
+- What you type in a code cell, a page's title and properties, or Code studio is saved even if you leave the page or close OpenNote right away.
+- In Quick capture, a first line longer than 200 characters is no longer cut off: the note's body keeps the whole line.
+- Opening a Markdown or text file no longer rewrites it when you type. A file that OpenNote can't write back exactly, such as one with front matter or tables, opens as a copy, and is never changed.
+- A text file opened as a page keeps its lines and characters, and a saved file keeps its line endings and last newline.
+- A change made to an opened file while OpenNote was closed is no longer overwritten. When the page and the file both changed, neither is written over.
+- Typing on a page linked to a file is saved even if you leave the page or close OpenNote right away.
+- Sorting a table with formulas now gives the right numbers. A formula that moves with its row has its references moved as far, as in Excel, in Sort and in saved views.
+- A circle drawn around content is no longer lost when you leave the page, close OpenNote, or press Undo within a second.
+- One Undo brings back one pass of the eraser, not every erasure made in a row.
+- Sync no longer deletes notes on your other devices when this device's notes folder is missing, emptied, or changed. A missing folder stops sync with an error. An empty or different one is filled from sync again, and OpenNote says how many pages came back. After this update, notes you deleted since the last sync come back once.
+- Syncing with a WebDAV server over HTTPS no longer closes OpenNote.
+- A scheduled backup goes on to the other notebooks when one fails, and a failed run is tried again within an hour instead of after a whole interval.
+- A list of notebooks, a settings file for backups and other app choices, or a page's version list that can't be read for a moment is no longer replaced with an empty or rebuilt one.
+- Settings and window state that can't be saved are tried again instead of being dropped.
+- Opening a file whose path has non-ASCII letters no longer closes the app.
+- A webhook no longer sends a page whose section was protected while the delivery waited.
+- Copies of attachments opened from a protected section are removed from the temporary folder when the section locks, unless they hold changes that were not saved back. A copy another program still has open is removed when OpenNote next closes or starts.
 - Leaving the Beta update channel takes back a beta that was already offered or downloaded. Before, a downloaded beta was still installed when OpenNote closed.
 - In the design kit's Orthographic Views tool, the buttons of the cube grid no longer overlap at touch density.
 - The controls in a table's formula bar have more space between them, so they are easier to hit by touch.

@@ -3,6 +3,7 @@
 // Cell typing reaches the core as a patch of the rows, and Tab and Enter behave as in a table.
 // Every table command keeps each row's cells in the first row's column order. New rows and columns get fresh IDs,
 // and a moved row keeps its own.
+// checks-disable-file modifiability: one describe block per feature
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -18,6 +19,7 @@ import { currentTable } from '../tables/current';
 import { tableExtras } from '../tables/extras';
 import type { TableExtraHost } from '../tables/extras';
 import { whenViewReady } from '../tables/lazyView';
+import { tableHandleOf } from './tableBlock';
 import '../register';
 
 // React schedules its last renders on the next turn of the event loop. Let them run while jsdom is still there, so
@@ -32,6 +34,7 @@ Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 const TABLE = '01k6f0000000000000000t0002';
+const SECOND = '01k6f0000000000000000t0003';
 
 function tableData(): TableData {
   const data = newTableData(3, 3, true);
@@ -49,6 +52,7 @@ function tableData(): TableData {
 async function tablePage(
   data: TableData = tableData(),
   flags: Record<string, boolean> = {},
+  second?: TableData,
 ): Promise<{ page: PageHarness; editor: Editor }> {
   const fixture = textPageFixture('Before the table');
   const at = fixture.page.blocks[0].created;
@@ -61,8 +65,16 @@ async function tablePage(
     data: data as unknown as Record<string, unknown>,
   };
   fixture.page.blocks.push(block);
+  if (second)
+    fixture.page.blocks.push({
+      ...block,
+      id: SECOND,
+      order: 'a2',
+      data: second as unknown as Record<string, unknown>,
+    });
   const page = await renderPage({ fixture, flags: { 'page.tables': true, ...flags } });
   await whenViewReady(page.wrapper(TABLE));
+  if (second) await whenViewReady(page.wrapper(SECOND));
   const editor = page.mounted.pool.mount(TABLE, { kind: 'start' }, 'target');
   if (!editor) throw new Error('The table has no editor.');
   editor.commands.focus('start');
@@ -226,7 +238,44 @@ describe('table commands', () => {
   });
 });
 
+describe('a table that reads another', () => {
+  it('keeps what was just typed in it when a row is added to the other', async () => {
+    const reader = tableData();
+    reader.rows[1].cells[reader.columns[0].id] = { markdown: '=Table1!A1' };
+    const { page, editor } = await tablePage(tableData(), {}, reader);
+    page.mounted.pool.mount(SECOND, { kind: 'end' }, 'target')!.commands.insertContent('!');
+    expect(await tableHandleOf(editor)!.run({ op: 'rowBelow' })).toBe(true);
+    await page.mounted.sync.flushAll('timer');
+    const stored = page.service.held(page.page.id)!.blocks.find((block) => block.id === SECOND)!;
+    const rows = (stored.data as unknown as TableData).rows;
+    expect(rows[1].cells[reader.columns[0].id].markdown).toBe(String.raw`\=Table1!A2`);
+    expect(rows[2].cells[reader.columns[2].id].markdown).toBe('b!');
+  });
+});
+
 describe('table extras', () => {
+  it("keeps one edit's formats beside another extra's formula results", async () => {
+    let writer: TableExtraHost | undefined;
+    const stop = tableExtras.register({
+      id: 'test.values',
+      attach: (host) => {
+        writer = host;
+        const withEdit = () => ({ sheet: { values: { r: { c: 1 } } } });
+        return { update: () => {}, destroy: () => {}, withEdit };
+      },
+    });
+    try {
+      const { page } = await tablePage();
+      await vi.waitFor(() => expect(writer).toBeDefined());
+      await writer!.patch({ sheet: { styles: { s1: { fmt: 'first' } } } });
+      expect(page.sent().at(-1)!.edits[0]).toMatchObject({
+        data: { sheet: { styles: { s1: { fmt: 'first' } }, values: { r: { c: 1 } } } },
+      });
+    } finally {
+      stop();
+    }
+  });
+
   it('tells every extra about the data an extra wrote, so a second extra plans from it', async () => {
     let writer: TableExtraHost | undefined;
     const seen: unknown[] = [];

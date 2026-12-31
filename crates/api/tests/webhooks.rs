@@ -3,7 +3,10 @@
 
 use std::{
     net::TcpListener,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -73,6 +76,8 @@ struct Setup {
     dispatcher: Dispatcher,
     log: Arc<AccessLog>,
     receiver: Receiver,
+    /// Set to protect every page.
+    locked: Arc<AtomicBool>,
 }
 
 fn hook(id: &str, notebooks: Scope) -> Webhook {
@@ -88,6 +93,10 @@ fn hook(id: &str, notebooks: Scope) -> Webhook {
 }
 
 fn setup(statuses: Vec<u16>, hooks: Vec<Webhook>, secret: &str) -> Setup {
+    setup_with(statuses, hooks, secret, Duration::from_millis(50))
+}
+
+fn setup_with(statuses: Vec<u16>, hooks: Vec<Webhook>, secret: &str, wait: Duration) -> Setup {
     let receiver = Receiver::start(statuses);
     let secrets = Arc::new(MemorySecrets::default());
     for one in &hooks {
@@ -96,19 +105,23 @@ fn setup(statuses: Vec<u16>, hooks: Vec<Webhook>, secret: &str) -> Setup {
     let grants = Arc::new(Grants::new(ConfigFile::memory(), secrets.clone()));
     grants.change(|config| config.webhooks = hooks).expect("saved");
     let log = Arc::new(AccessLog::memory());
-    let backoff = vec![Duration::from_millis(50), Duration::from_millis(50)];
+    let backoff = vec![wait, wait];
+    let locked = Arc::new(AtomicBool::new(false));
+    let asked = locked.clone();
     let dispatcher = Dispatcher::start(
         grants,
         secrets,
         log.clone(),
         Arc::new(ToReceiver(receiver.port)),
         backoff,
+        move |_| asked.load(Ordering::SeqCst),
         || {},
     );
     Setup {
         dispatcher,
         log,
         receiver,
+        locked,
     }
 }
 
@@ -234,6 +247,18 @@ fn only_hooks_for_the_notebook_and_the_event_hear_and_locked_pages_send_nothing(
     wait_for(|| test.receiver.requests().len() == 1);
     thread::sleep(Duration::from_millis(200));
     assert_eq!(header(&test.receiver.requests()[0], "x-opennote-hook"), "h1");
+}
+
+#[test]
+fn a_page_protected_while_its_delivery_waits_is_not_sent() {
+    let test = setup_with(vec![500], vec![hook("h1", Scope::All)], "k", Duration::from_secs(1));
+    test.dispatcher.publish(&event(HookEvent::PageCreated, "nb1", false));
+    wait_for(|| test.log.recent(10).len() == 1);
+    test.locked.store(true, Ordering::SeqCst);
+    wait_for(|| test.log.recent(10).len() == 2);
+    assert_eq!(test.log.recent(10)[0].outcome, Outcome::Refused);
+    assert_eq!(test.receiver.requests().len(), 1);
+    assert_eq!(test.dispatcher.waiting(), 0);
 }
 
 #[test]

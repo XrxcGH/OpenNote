@@ -12,6 +12,7 @@ use std::time::Duration;
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use ureq::http::{Method, Request};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
 use zeroize::Zeroizing;
 
@@ -176,7 +177,13 @@ impl WebDavBackend {
             let joined = Zeroizing::new(format!("{}:{}", config.username, config.password.as_str()));
             Zeroizing::new(format!("Basic {}", base64(joined.as_bytes())))
         });
+        // The default provider isn't built in: without this, ureq panics on every https address.
+        let tls = TlsConfig::builder()
+            .provider(TlsProvider::NativeTls)
+            .root_certs(RootCerts::PlatformVerifier)
+            .build();
         let agent: Agent = Agent::config_builder()
+            .tls_config(tls)
             .http_status_as_error(false)
             .allow_non_standard_methods(true)
             .timeout_global(Some(Duration::from_secs(120)))

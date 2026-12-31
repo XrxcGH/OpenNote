@@ -13,6 +13,9 @@ use serde_json::Value;
 
 use super::file;
 
+/// The least a writer waits before it tries a failed write again, so a locked file isn't hammered.
+const RETRY: Duration = Duration::from_secs(5);
+
 struct Shared {
     path: PathBuf,
     delay: Duration,
@@ -78,6 +81,7 @@ impl Drop for Writer {
 }
 
 fn run(shared: &Shared) {
+    let mut delay = shared.delay;
     loop {
         {
             let mut pending = lock(&shared.pending);
@@ -90,14 +94,16 @@ fn run(shared: &Shared) {
             // Fold in every change that arrives during the delay. Only stopping ends it early.
             let (after, _) = shared
                 .wake
-                .wait_timeout_while(pending, shared.delay, |pending| !pending.stopping)
+                .wait_timeout_while(pending, delay, |pending| !pending.stopping)
                 .unwrap_or_else(PoisonError::into_inner);
             if after.stopping {
                 return;
             }
         }
+        delay = shared.delay;
         if let Err(error) = write_pending(shared) {
             log::error!("Couldn't save {}: {error}", shared.path.display());
+            delay = shared.delay.max(RETRY);
         }
     }
 }
@@ -107,7 +113,12 @@ fn write_pending(shared: &Shared) -> std::io::Result<()> {
     let Some(document) = lock(&shared.pending).document.take() else {
         return Ok(());
     };
-    file::write_json(&shared.path, &document)
+    let written = file::write_json(&shared.path, &document);
+    if written.is_err() {
+        // It waits for the next try, or for the flush at exit, unless a newer document already does.
+        lock(&shared.pending).document.get_or_insert(document);
+    }
+    written
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -142,6 +153,20 @@ mod tests {
             thread::sleep(Duration::from_millis(100));
         }
         assert_eq!(read(&path), Some(json!({ "n": 2 })));
+    }
+
+    #[test]
+    fn a_document_that_could_not_be_written_is_written_later() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("settings.json");
+        // A folder where the file goes makes the write fail.
+        std::fs::create_dir(&path).expect("a folder");
+        let writer = Writer::spawn(path.clone(), Duration::from_secs(60), "test");
+        writer.schedule(json!({ "theme": "dark" }));
+        assert!(writer.flush().is_err());
+        std::fs::remove_dir(&path).expect("removes");
+        writer.flush().expect("flushes");
+        assert_eq!(read(&path), Some(json!({ "theme": "dark" })));
     }
 
     #[test]

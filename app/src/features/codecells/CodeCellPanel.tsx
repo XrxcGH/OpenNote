@@ -37,6 +37,8 @@ interface Props {
   readOnly: boolean;
   onChange(next: CellChange): void;
   announce(text: string): void;
+  /** See PanelProps.hold: typing not yet patched. */
+  hold?(save: (() => void) | null): void;
   /**
    * Converts the cell to a code project and opens the studio (the page provides it when the studio is on). It gets
    * the cell as it is now, because the page's copy lags the typing by a moment.
@@ -96,6 +98,7 @@ export function CodeCellPanel({
   onChange,
   announce,
   onOpenStudio,
+  hold,
   // checks-disable-next-line modifiability: one component whose parts share the run's state
 }: Props) {
   const [text, setText] = useState(source);
@@ -112,9 +115,17 @@ export function CodeCellPanel({
   const editor = useRef<CodeEditor | null>(null);
   const checker = useRef<Checker | null>(null);
   // The latest values for the editor's callbacks, which are made once.
-  const latest = useRef({ running, language, readOnly, text });
+  const latest = useRef({ running, language, readOnly, text, hold });
+  const saveTyped = useRef<() => void>(() => undefined);
   useEffect(() => {
-    latest.current = { running, language, readOnly, text };
+    latest.current = { running, language, readOnly, text, hold };
+    saveTyped.current = () => {
+      hold?.(null);
+      const now = editor.current?.getText() ?? text;
+      if (now === sent.current) return;
+      sent.current = now;
+      onChange(changeOf(language, engine, now));
+    };
   });
 
   // The editor and its helpers load after the cell is drawn.
@@ -131,7 +142,11 @@ export function CodeCellPanel({
         readOnly: latest.current.readOnly,
         label: t('codeCells.code'),
         file: FILE_NAMES[latest.current.language],
-        onChange: (next) => setText(next),
+        onChange: (next) => {
+          setText(next);
+          // The page saves this before a page switch or exit that comes sooner than the pause below.
+          latest.current.hold?.(() => saveTyped.current());
+        },
         onEscape: () => {
           const handle = latest.current.running;
           if (!handle) return false;
@@ -189,12 +204,7 @@ export function CodeCellPanel({
 
   // Save the text a moment after typing stops.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (text !== sent.current) {
-        sent.current = text;
-        onChange(changeOf(language, engine, text));
-      }
-    }, 400);
+    const timer = setTimeout(() => saveTyped.current(), 400);
     return () => clearTimeout(timer);
   }, [text, language, engine, onChange]);
 

@@ -46,6 +46,9 @@ export interface ProjectSource {
  */
 export const PAGE_LEAVING_EVENT = 'opennote:codestudio-page-leaving';
 
+/** The event the page's code sends as OpenNote starts to close: the text still waiting goes to the page now. */
+export const EXITING_EVENT = 'opennote:codestudio-exiting';
+
 export const SCRATCH = 'scratch';
 const SCRATCH_KEY = 'opennote.codestudio.scratch';
 
@@ -94,11 +97,18 @@ function watchBlock(block: string, page: MountedPage, state: BlockState, leave: 
   const stopShown = shownMounted.subscribe(() => {
     if (shownMounted.get() !== page) leave();
   });
-  if (typeof window !== 'undefined') window.addEventListener(PAGE_LEAVING_EVENT, onLeaving);
+  // The close can still be refused, so the source keeps its page.
+  const onExiting = () => state.leaving.forEach((listener) => listener());
+  if (typeof window !== 'undefined') {
+    window.addEventListener(PAGE_LEAVING_EVENT, onLeaving);
+    window.addEventListener(EXITING_EVENT, onExiting);
+  }
   return () => {
     stopLayer();
     stopShown();
-    if (typeof window !== 'undefined') window.removeEventListener(PAGE_LEAVING_EVENT, onLeaving);
+    if (typeof window === 'undefined') return;
+    window.removeEventListener(PAGE_LEAVING_EVENT, onLeaving);
+    window.removeEventListener(EXITING_EVENT, onExiting);
   };
 }
 

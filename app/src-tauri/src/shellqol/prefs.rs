@@ -30,10 +30,25 @@ pub fn read_from(dir: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
+/// The choices a change builds on. Only a missing file counts as empty: one that can't be read is an error, and a
+/// damaged one is copied aside, so writing over it loses nothing.
+fn read_to_change(dir: &Path) -> std::io::Result<Map<String, Value>> {
+    let bytes = match fs::read(dir.join(FILE)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
+        Err(error) => return Err(error),
+    };
+    if let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&bytes) {
+        return Ok(map);
+    }
+    fs::write(dir.join(format!("{FILE}.damaged")), &bytes)?;
+    Ok(Map::new())
+}
+
 /// Merges keys into the file. A key set to null is removed.
 pub fn merge_into(dir: &Path, patch: &Map<String, Value>) -> std::io::Result<Map<String, Value>> {
     let _guard = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut current = read_from(dir);
+    let mut current = read_to_change(dir)?;
     for (key, value) in patch {
         if value.is_null() {
             current.remove(key);
@@ -94,5 +109,28 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         fs::write(dir.path().join(FILE), b"{not json").expect("writes");
         assert!(read_from(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_damaged_file_is_copied_aside_before_it_is_replaced() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        fs::write(dir.path().join(FILE), b"{not json").expect("writes");
+        merge_into(dir.path(), json!({ "a": 1 }).as_object().expect("an object")).expect("writes");
+        let kept = fs::read(dir.path().join(format!("{FILE}.damaged"))).expect("kept");
+        assert_eq!(kept, b"{not json");
+    }
+
+    // A file nobody may read, in a folder that can be written: the case where a write would replace it unseen.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_replaced() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let path = dir.path().join(FILE);
+        fs::write(&path, br#"{"keep":true}"#).expect("writes");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).expect("locks");
+        assert!(merge_into(dir.path(), json!({ "a": 1 }).as_object().expect("an object")).is_err());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("unlocks");
+        assert_eq!(fs::read(&path).expect("reads"), br#"{"keep":true}"#);
     }
 }

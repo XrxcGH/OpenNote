@@ -99,7 +99,7 @@ describe('the words of a preview', () => {
 });
 
 describe('the title bar notice', () => {
-  const status: SyncStatus = { state: 'synced', lastSync: 1, errorCode: null, error: null, conflicts: 0 };
+  const status: SyncStatus = { state: 'synced', lastSync: 1, errorCode: null, error: null, conflicts: 0, restored: 0 };
   const view = { backend: null, deviceName: null, fingerprint: null };
 
   it('shows only once sync is set up', () => {

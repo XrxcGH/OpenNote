@@ -76,3 +76,19 @@ describe('text elements', () => {
     expect(lineDataOf({ tags: { a: ['x', 3] } }).tags).toEqual({ a: ['x'] });
   });
 });
+
+describe('blank lines', () => {
+  it('have no place among the ids, since the saved text drops them', () => {
+    const tr = stateFor('One\n\nTwo').tr;
+    tr.insert(tr.doc.firstChild!.nodeSize, tr.doc.type.schema.nodes.paragraph.create());
+    ensureIds(tr, newId);
+    const read = readLineData(tr.doc);
+    expect(read.ids).toHaveLength(2);
+    const data = { ...read, tags: { [read.ids[1]]: ['todo'] } };
+    applyLineData(tr, data);
+    expect(tr.doc.lastChild!.attrs.tags).toEqual(['todo']);
+    const reopened = stateFor('One\n\nTwo').tr;
+    applyLineData(reopened, data);
+    expect(reopened.doc.lastChild!.attrs.tags).toEqual(['todo']);
+  });
+});

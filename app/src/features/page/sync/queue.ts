@@ -210,7 +210,8 @@ class Queue implements SyncQueue, QueueInternals {
     // The title bar says "Saving" from now, while the flushes before it run, until the core has the batch.
     const sent = sendingPage();
     try {
-      await this.flushAll('command');
+      // Not flushAll: the batch keeps its place in the chain, without waiting for what is already in it.
+      await this.flushDirty('command');
       const ack = await this.enqueue(() => batch, null);
       if (!ack) throw new PageServiceError('invalid', 'The batch was empty.', false);
       return ack;
@@ -235,6 +236,12 @@ class Queue implements SyncQueue, QueueInternals {
   }
 
   async flushAll(reason: FlushReason): Promise<void> {
+    await this.flushDirty(reason);
+    // A batch queued earlier has nothing pending, but has not reached the core yet.
+    await this.drain();
+  }
+
+  private async flushDirty(reason: FlushReason): Promise<void> {
     if (this.gate) await this.gate();
     if (this.followerTimer) clearTimeout(this.followerTimer);
     this.followerTimer = null;
@@ -379,7 +386,6 @@ class Queue implements SyncQueue, QueueInternals {
 
   private async step(direction: 'undo' | 'redo'): Promise<void> {
     await this.flushAll('undo');
-    await this.drain();
     // The step itself runs in the chain, so another window's frame or an edit typed meanwhile waits for it.
     const apply = () => this.applyStep(direction);
     const next = this.chain.then(apply, apply);

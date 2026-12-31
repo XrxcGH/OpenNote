@@ -70,6 +70,23 @@ describe('property edits', () => {
     expect(sent).toEqual([{ edits: [{ edit: 'setPage', view: { properties: null } }] }]);
   });
 
+  it('hands typing that still waits to the page before it closes, once', async () => {
+    const sent: unknown[] = [];
+    const page = {
+      initial: { view: { properties: { fields: [{ id: 'a', name: 'Topic', type: 'text', value: '' }] } } },
+      onFrame: () => () => undefined,
+      send: (batch: unknown) => (sent.push(batch), Promise.resolve()),
+    } as unknown as OpenPage;
+    let take: () => unknown = () => null;
+    const bar = renderUi(<PropertiesBar page={page} track={(_waiting, next) => ((take = next), () => undefined)} />);
+    await userEvent.click(fold());
+    const value = [...document.querySelectorAll<HTMLInputElement>('input')].find((input) => input.value === '')!;
+    await userEvent.fill(value, 'Cells');
+    expect(JSON.stringify(take())).toContain('Cells');
+    bar.unmount();
+    expect(sent).toEqual([]);
+  });
+
   it('lines every row up the same: Remove ends the first line, and a page link has no label of its own (B2-B13-1)', async () => {
     const fields = [
       { id: 'a', name: 'Stage', type: 'choice', value: 'Open', options: ['Open', 'Done'] },

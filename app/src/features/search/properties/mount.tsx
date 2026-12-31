@@ -3,6 +3,7 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { MountedPage } from '../../page';
+import { trackPageTyping } from '../../page';
 import { PropertiesBar } from './PropertiesBar';
 import { CHIP_INSET, NARROW_AREA, chipLimit } from './placement';
 import styles from './properties.module.css';
@@ -78,7 +79,12 @@ export function mountProperties(mounted: MountedPage): () => void {
   };
   // Draw the chip now, so the first placing measures it and keeps the band the page mount reserved (N-SAMPLER).
   const root = createRoot(host);
-  flushSync(() => root.render(<PropertiesBar page={mounted.page} sync={mounted.sync} />));
+  const { page, sync } = mounted;
+  flushSync(() =>
+    root.render(
+      <PropertiesBar page={page} sync={sync} track={(waiting, take) => trackPageTyping(sync, waiting, take)} />,
+    ),
+  );
   place();
   // Placing the chip resizes the host and the title room, which the observer watches: placing from inside its callback
   // makes the browser report a "ResizeObserver loop" error. The next animation frame is still before paint.

@@ -42,6 +42,17 @@ export function listElements(doc: PMNode): ElementRef[] {
 }
 
 /**
+ * The elements the saved Markdown keeps, so their places match `data.ids`. It drops a paragraph with nothing in it
+ * but line breaks.
+ */
+function savedElements(doc: PMNode): ElementRef[] {
+  return listElements(doc).filter(
+    ({ node }) =>
+      node.type.name !== 'paragraph' || !node.content.content.every((child) => child.type.name === 'hardBreak'),
+  );
+}
+
+/**
  * The elements a selection touches. A caret is in one element: the innermost. A range takes every element it
  * touches, but not an element that only surrounds the whole range.
  */
@@ -120,7 +131,7 @@ export function ensureIds(tr: Transaction, newId: () => string): boolean {
 /** The line data of a document whose elements all have IDs (see ensureIds). */
 export function readLineData(doc: PMNode): LineData {
   const out = emptyLineData();
-  for (const ref of listElements(doc)) {
+  for (const ref of savedElements(doc)) {
     const id = (ref.node.attrs.id as string | null) ?? null;
     if (id === null) continue;
     out.ids.push(id);
@@ -138,8 +149,8 @@ export function readLineData(doc: PMNode): LineData {
 export function applyLineData(tr: Transaction, data: LineData): boolean {
   const checked = new Set(data.checked);
   let changed = false;
-  for (const ref of listElements(tr.doc)) {
-    const id = data.ids[ref.index] ?? null;
+  for (const [place, ref] of savedElements(tr.doc).entries()) {
+    const id = data.ids[place] ?? null;
     const tags = id === null ? [] : (data.tags[id] ?? []);
     const tagChecked = id !== null && checked.has(id);
     const old = ref.node.attrs;
