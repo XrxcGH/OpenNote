@@ -119,10 +119,9 @@ fn a_conflict_copy_whose_ink_has_not_arrived_is_not_resolved() {
         .fs
         .replace_durable(&copy, &s.kit.codec.write_page(&theirs))
         .unwrap();
-    for file in s.kit.fs.inner.files() {
-        if file.starts_with(dir.join(crate::store::layout::INK_DIR)) {
-            s.kit.fs.remove_file(&file).unwrap();
-        }
+    for segment in theirs.ink.segments() {
+        let file = NotebookLayout::segment_path(&dir, segment.id);
+        s.kit.fs.remove_file(&file).unwrap();
     }
 
     for choice in [

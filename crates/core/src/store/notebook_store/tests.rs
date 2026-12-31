@@ -622,7 +622,7 @@ fn a_page_move_that_fails_part_way_is_undone() {
 
 #[test]
 fn a_move_left_unfinished_keeps_an_original_saved_since() {
-    let (kit, mut store, section, [a, _b, _c]) = with_pages();
+    let (kit, store, section, [a, _b, _c]) = with_pages();
     let (_, root, t_section) = another_notebook(&kit);
     let source = store.page_dir(a).unwrap();
     // As after a move that failed and couldn't be undone: the copy has arrived, and the intent is open.
