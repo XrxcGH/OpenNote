@@ -131,7 +131,8 @@ describe('Replace on the open page', () => {
     const page = await tablePage(data);
     await page.type(OTHER, '!');
     const field = { kind: 'cell' as const, row: data.rows[1].id, column: data.columns[0].id };
-    const match = { page: page.page.id, block: OTHER, field, start: 0, end: 4, found: 'Here' };
+    const place = { id: 'm1', page: page.page.id, pageTitle: 'Notes', block: OTHER, blockType: 'table', field };
+    const match = { ...place, start: 0, end: 4, before: '', found: 'Here', after: '' };
     const done = await applyReplace({} as PagesClient, [match], 'Gone', shownReplaceTarget());
     expect(done.matches).toBe(1);
     expect(lastCell(page, data)).toBe('b!');
