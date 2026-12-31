@@ -63,6 +63,12 @@ async function open(page: Page, state: State, theme: Theme): Promise<void> {
       await page.keyboard.press('Control+Alt+Equal');
     await expect.poll(percent).toBe(state.zoom);
     await expect(page.locator('main')).toHaveAttribute('data-desk-gutter', '19');
+    // The last row of the table's tools loads on its own. When it comes before the last zoom step, it stays below the
+    // view, because zooming never scrolls. Bringing the tools into view makes the same picture either way.
+    const bar = page.locator('[data-formula-bar]');
+    await bar.waitFor();
+    await settle(page);
+    await bar.evaluate((row) => row.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
   await settle(page);
 }
