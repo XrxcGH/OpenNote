@@ -189,6 +189,8 @@ pub(super) struct Reader<'a> {
     /// List numbers so far by list ID and level, and the lists that restarted.
     counters: HashMap<String, [Option<u64>; 9]>,
     restarted: BTreeSet<(u32, u32)>,
+    /// The restarts that counting has done. Table cells count too, but give no list the `restart` mark.
+    counted: BTreeSet<(u32, u32)>,
 }
 
 impl<'a> Reader<'a> {
@@ -218,6 +220,7 @@ impl<'a> Reader<'a> {
             table_run: RunProps::default(),
             counters: HashMap::new(),
             restarted: BTreeSet::new(),
+            counted: BTreeSet::new(),
         }
     }
 
@@ -316,16 +319,21 @@ impl<'a> Reader<'a> {
             comments: self.comment_marks(),
             ..Marks::none()
         };
+        let reject = self.changes == TrackedChanges::Reject;
         let several: Vec<&Element> = children(e, "m:omath").collect();
         let all = if several.is_empty() { vec![e] } else { several };
         for (n, math) in all.into_iter().enumerate() {
-            match super::equation::to_tex(math) {
+            // A change inside an equation cannot be a suggestion, so it is accepted unless the import rejects.
+            self.stats.settled += usize::from(super::equation::has_tracked_changes(math));
+            match super::equation::to_tex(math, reject) {
+                Some(tex) if tex.is_empty() => {}
                 Some(tex) => {
                     if n > 0 {
                         out.push(Inline::HardBreak);
                     }
                     self.stats.equations_kept += 1;
-                    push_text(out, &tex, &marks);
+                    self.stats.hidden_runs += super::equation::hidden_runs(math);
+                    super::equation::push_math(out, &tex, &marks);
                 }
                 None => self.stats.equations += 1,
             }
@@ -517,12 +525,19 @@ impl<'a> Reader<'a> {
         if !matches!(style, StyleKind::Heading(_) | StyleKind::Title) {
             if num_id.is_none() && own.is_none() {
                 if let Some(ordered) = style_id.and_then(|id| self.styles.list_by_name(id)) {
+                    // Lists known only by their style's name share one ID per kind.
+                    let num_id = if ordered { u32::MAX - 1 } else { u32::MAX - 2 };
+                    // A table cell holds its numbers as text, so they are counted here.
+                    let start = if ordered && self.in_table > 0 {
+                        self.count(num_id, level, 1)
+                    } else {
+                        1
+                    };
                     return Kind::ListItem {
                         level,
-                        // Lists known only by their style's name share one ID per kind.
-                        num_id: if ordered { u32::MAX - 1 } else { u32::MAX - 2 },
+                        num_id,
                         ordered,
-                        start: 1,
+                        start,
                     };
                 }
             }
@@ -547,7 +562,7 @@ impl<'a> Reader<'a> {
     /// again at its first item.
     fn count(&mut self, num_id: u32, level: u32, start: u64) -> u64 {
         let key = self.numbering.list_id(num_id).unwrap_or_else(|| format!("x{num_id}"));
-        let fresh = self.numbering.restarts(num_id, level) && !self.restarted.contains(&(num_id, level));
+        let fresh = self.numbering.restarts(num_id, level) && self.counted.insert((num_id, level));
         let counters = self.counters.entry(key).or_insert([None; 9]);
         let level = level as usize;
         let shown = match counters[level] {

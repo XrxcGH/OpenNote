@@ -240,3 +240,51 @@ fn a_file_with_a_password_is_refused_instead_of_coming_in_empty() {
     let error = refused(&[("content.xml", noise)]);
     assert!(error.contains("no text"), "{error}");
 }
+
+#[test]
+fn wrappers_in_cells_and_text_boxes_keep_their_text() {
+    let wrapped = "<text:section><text:p>In a section</text:p></text:section><text:table-of-content>\
+                   <text:index-body><text:p>Contents</text:p></text:index-body></text:table-of-content>\
+                   <text:list><text:list-header><text:p>Head</text:p></text:list-header></text:list>";
+    let want = "In a section\\\nContents\\\nHead";
+    let (blocks, _) = shown(&format!(
+        "<table:table><table:table-row><table:table-cell>{wrapped}</table:table-cell></table:table-row></table:table>"
+    ));
+    assert_eq!(blocks, [want]);
+    let (blocks, _) = shown(&format!(
+        "<text:p><draw:frame><draw:text-box>{wrapped}</draw:text-box></draw:frame></text:p>"
+    ));
+    assert_eq!(blocks, [want]);
+}
+
+#[test]
+fn a_nested_list_in_a_cell_is_numbered_as_the_list_around_it() {
+    let root = super::super::xmltree::parse(
+        r#"<table:table><table:table-row><table:table-cell><text:list text:style-name="L1"><text:list-item>
+        <text:p>One</text:p><text:list><text:list-item><text:p>Inner</text:p></text:list-item></text:list>
+        </text:list-item></text:list></table:table-cell></table:table-row></table:table>"#,
+    );
+    let mut styles = Styles::default();
+    styles.ordered.insert("L1".to_owned(), true);
+    let mut walker = Walker {
+        styles: &styles,
+        stats: Stats::default(),
+        first_title: None,
+    };
+    let Block::Table { rows, .. } = walker.table(&root, false) else {
+        panic!("a table");
+    };
+    assert_eq!(plain_text(&rows[0][0]).matches("1. ").count(), 2, "{rows:?}");
+}
+
+#[test]
+fn comments_in_code_and_in_a_table_inside_a_table_stay_out() {
+    let comment = "<office:annotation><text:p>Private</text:p></office:annotation>";
+    let (blocks, report) = shown(&format!(
+        "<text:p text:style-name=\"Preformatted_20_Text\">x = 1{comment}</text:p><table:table><table:table-row>\
+         <table:table-cell><table:table><table:table-row><table:table-cell><text:p>in{comment}</text:p>\
+         </table:table-cell></table:table-row></table:table></table:table-cell></table:table-row></table:table>"
+    ));
+    assert!(!blocks.join(" ").contains("Private"), "{blocks:?}");
+    assert!(report.contains(&"2 comments".to_owned()), "{report:?}");
+}

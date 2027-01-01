@@ -584,3 +584,76 @@ fn a_document_inside_the_document_is_reported() {
     let body = format!(r#"<w:p>{}</w:p><w:altChunk r:id="rId5"/>"#, plain("Before"));
     assert_eq!(skipped_of(&body).1, ["1 inserted file"]);
 }
+
+#[test]
+fn numbered_lists_in_table_cells_count_on() {
+    let numbering = format!(
+        r#"<w:numbering {W}><w:abstractNum w:abstractNumId="0">
+        <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>
+        <w:num w:numId="3"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>
+        </w:lvlOverride></w:num></w:numbering>"#
+    );
+    let styles = format!(
+        r#"<w:styles {W}><w:style w:type="paragraph" w:styleId="ListNumber"><w:name w:val="List Number"/></w:style></w:styles>"#
+    );
+    let item = |props: &str, text: &str| format!("<w:p><w:pPr>{props}</w:pPr>{}</w:p>", plain(text));
+    let restarted = r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>"#;
+    let named = r#"<w:pStyle w:val="ListNumber"/>"#;
+    let body = format!(
+        "<w:tbl><w:tr><w:tc>{}{}</w:tc><w:tc>{}{}</w:tc></w:tr></w:tbl>",
+        item(restarted, "a"),
+        item(restarted, "b"),
+        item(named, "c"),
+        item(named, "d"),
+    );
+    let sink = import_bytes(&docx(&body, &[("numbering.xml", &numbering), ("styles.xml", &styles)]));
+    assert_eq!(table_of(&sink)[0], ["1\\. a\\\n2\\. b", "1\\. c\\\n2\\. d"]);
+}
+
+#[test]
+fn an_equation_in_the_title_line_stays_on_the_page() {
+    let body = format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{}<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath></w:p><w:p>{}</w:p>"#,
+        plain("Area "),
+        plain("Text")
+    );
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(first_page(&sink).title, "Area");
+    assert!(markdown_of(&sink).contains("$x$"), "{}", markdown_of(&sink));
+}
+
+#[test]
+fn neighboring_equations_stay_apart() {
+    let math = |text: &str| format!("<m:oMath><m:r><m:t>{text}</m:t></m:r></m:oMath>");
+    let body = format!("<w:p>{}{}</w:p>", math("\u{3b1}"), math("x"));
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(markdown_of(&sink), "$\\alpha$ $x$");
+}
+
+#[test]
+fn hidden_runs_of_an_equation_are_counted_as_hidden_text() {
+    let body = format!(
+        "<w:p>{}<m:oMath><m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r></m:oMath></w:p>",
+        plain("Shown ")
+    );
+    let (_, report) = import_with_report(&docx(&body, &[]));
+    assert!(report.contains("1 piece of hidden text"), "{report}");
+}
+
+#[test]
+fn a_link_in_a_code_line_of_a_cell_keeps_its_address() {
+    let styles = format!(
+        r#"<w:styles {W}><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/></w:style></w:styles>"#
+    );
+    let body = format!(
+        r#"<w:tbl><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>
+        <w:fldSimple w:instr='HYPERLINK "https://example.org/"'>{}</w:fldSimple></w:p></w:tc></w:tr></w:tbl>"#,
+        plain("docs")
+    );
+    let sink = import_bytes(&docx(&body, &[("styles.xml", &styles)]));
+    let cell = &table_of(&sink)[0][0];
+    assert!(
+        cell.contains("`docs`") && cell.contains("](https://example.org/)"),
+        "{cell}"
+    );
+}

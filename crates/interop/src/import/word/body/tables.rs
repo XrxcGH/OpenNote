@@ -33,6 +33,10 @@ impl Reader<'_> {
             .and_then(|p| val(p, "w:tblstyle"))
             .map(|id| self.styles.run_chain(id))
             .unwrap_or_default();
+        // A list known only by its style's name starts again in each table.
+        if self.in_table == 0 {
+            self.counters.remove(&format!("x{}", u32::MAX - 1));
+        }
         self.in_table += 1;
         // A span comes from the file and can say anything, up to billions of columns. It is held to the table's
         // grid, and the empty cells it adds to the table's cell budget, so a span never sizes an allocation.
@@ -160,6 +164,7 @@ fn as_code(inline: Inline) -> Inline {
             text,
             Marks {
                 code: true,
+                link: marks.link,
                 ..Marks::none()
             },
         ),
