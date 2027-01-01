@@ -9,10 +9,11 @@
 use std::path::Path;
 
 use super::database::one_date;
-use super::folder::{import_folder, NoteContent, NoteReader};
+use super::folder::{import_folder, NoteContent, NoteReader, MAX_NOTE_BYTES};
 use super::markdown::{describe_parse, drop_leading_title};
 use super::scan::{has_notion_id, NoteFile};
 use super::sheet::{cell, typed_table_content};
+use crate::csv;
 use crate::doc::parse::{parse, SoftBreaks};
 use crate::doc::{Block, Inline};
 use crate::error::Result;
@@ -99,7 +100,24 @@ fn read_database(text: &str, note: &NoteFile) -> NoteContent {
         "database",
         "A Notion database became a smart table with its column types. Its views, filters, formulas, and          relations were not kept.",
     );
-    typed_table_content(text, strip_id(&note.stem), Some(simplified), true)
+    let all = every_row(text, note);
+    typed_table_content(
+        all.as_deref().unwrap_or(text),
+        strip_id(&note.stem),
+        Some(simplified),
+        true,
+    )
+}
+
+/// The text of the `_all` file beside a database's own file, when it has more rows: the own file holds only the rows
+/// that the filters of one view let through.
+fn every_row(text: &str, note: &NoteFile) -> Option<String> {
+    let path = note.path.with_file_name(format!("{}_all.csv", note.stem));
+    let size = std::fs::symlink_metadata(&path).ok().filter(|m| m.is_file())?.len();
+    let bytes = (size <= MAX_NOTE_BYTES).then(|| std::fs::read(&path).ok())??;
+    let all = crate::text::decode(&bytes).text;
+    let count = |text: &str| csv::rows(text, 1).count();
+    (count(&all) > count(text)).then_some(all)
 }
 
 /// Whether the database's own CSV sits beside an `_all` file.

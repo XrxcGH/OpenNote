@@ -25,7 +25,7 @@ use crate::text::{self, Decoded};
 use crate::tree::{section_orders, SectionBuilder};
 
 /// The biggest note that is read. A text file bigger than this is not a note.
-const MAX_NOTE_BYTES: u64 = 64 << 20;
+pub(super) const MAX_NOTE_BYTES: u64 = 64 << 20;
 
 /// What a reader found in one note.
 #[derive(Debug, Default)]
