@@ -58,6 +58,13 @@ it('saves the title at exit once the core takes it', async () => {
   expect(held()).toHaveLength(0);
 });
 
+it('lets go of a title whose page was deleted meanwhile', async () => {
+  const { rig } = await leftWithTitle();
+  vi.spyOn(rig.page, 'send').mockRejectedValue(new PageServiceError('notFound', 'Gone'));
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(held()).toHaveLength(0);
+});
+
 it('hands the title to the page when it opens again', async () => {
   const { rig } = await leftWithTitle();
   const again = await reopen(rig);

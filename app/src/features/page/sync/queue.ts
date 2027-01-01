@@ -268,7 +268,11 @@ class Queue implements SyncQueue, QueueInternals {
     // After the flushes: one that carries a newer title or properties replaces the refused one.
     if (this.refused.size === 0) return;
     const again = () => (this.refused.size > 0 ? { edits: [...this.refused.values()] } : null);
-    await this.enqueue(again, null).catch((error: unknown) => reportSendError(this, error));
+    await this.enqueue(again, null).catch((error: unknown) => {
+      // The page is gone, so no later try can save them.
+      if ((error as Partial<PageServiceError>).code === 'notFound') this.refused.clear();
+      reportSendError(this, error);
+    });
   }
 
   undo(): Promise<void> {
