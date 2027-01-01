@@ -23,9 +23,17 @@ pub struct Part {
     pub id: Option<String>,
     /// A file name from `Content-Disposition` or the type's `name` parameter.
     pub file_name: Option<String>,
+    /// Whether the message marks the part as an attachment, and not as something to show in its text.
+    pub attached: bool,
+    /// The `multipart/alternative` containers around the part, outermost first: which one, and which of its versions
+    /// of the same content the part belongs to.
+    pub versions: Vec<(Container, usize)>,
     /// The decoded body.
     pub body: Vec<u8>,
 }
+
+/// Which container of a message: how deep it is, and how many parts come before it.
+pub type Container = (usize, usize);
 
 /// A parsed message.
 #[derive(Clone, Debug, Default)]
@@ -61,7 +69,7 @@ pub fn parse(bytes: &[u8]) -> Message {
     if let Some(start) = header(&headers, "content-type").and_then(|ct| param(&ct, "start")) {
         message.start = Some(start.trim_matches(['<', '>']).to_owned());
     }
-    read_entity(&headers, body, &mut message.parts, 0);
+    read_entity(&headers, body, &mut message.parts, &mut Vec::new(), 0);
     message
 }
 
@@ -166,14 +174,24 @@ fn split_charset(value: &str) -> (&str, &str) {
     }
 }
 
-fn read_entity(headers: &Headers, body: &[u8], parts: &mut Vec<Part>, depth: usize) {
+fn read_entity(
+    headers: &Headers,
+    body: &[u8],
+    parts: &mut Vec<Part>,
+    versions: &mut Vec<(Container, usize)>,
+    depth: usize,
+) {
     let content_type = header(headers, "content-type").unwrap_or_else(|| "text/plain".to_owned());
     let base = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     if base.starts_with("multipart/") && depth < MAX_DEPTH {
         if let Some(boundary) = param(&content_type, "boundary") {
-            for piece in split_multipart(body, &boundary) {
+            let container = (depth, parts.len());
+            let outside = versions.len();
+            for (n, piece) in split_multipart(body, &boundary).into_iter().enumerate() {
                 let (inner_headers, inner_body) = split_headers(piece);
-                read_entity(&inner_headers, inner_body, parts, depth + 1);
+                versions.extend((base == "multipart/alternative").then_some((container, n)));
+                read_entity(&inner_headers, inner_body, parts, versions, depth + 1);
+                versions.truncate(outside);
             }
             return;
         }
@@ -196,6 +214,8 @@ fn read_entity(headers: &Headers, body: &[u8], parts: &mut Vec<Part>, depth: usi
         location: header(headers, "content-location").map(|l| l.trim().to_owned()),
         id: header(headers, "content-id").map(|i| i.trim().trim_matches(['<', '>']).to_owned()),
         file_name: name_param(&disposition, "filename").or_else(|| name_param(&content_type, "name")),
+        attached: disposition.trim_start().to_ascii_lowercase().starts_with("attachment"),
+        versions: versions.clone(),
         body: decoded,
     });
 }
@@ -364,7 +384,10 @@ mod tests {
 
     #[test]
     fn an_encoded_word_may_start_with_an_encoded_letter() {
-        assert_eq!(decode_words("=?UTF-8?Q?=C3=89t=C3=A9_2026?= plans"), "\u{c9}t\u{e9} 2026 plans");
+        assert_eq!(
+            decode_words("=?UTF-8?Q?=C3=89t=C3=A9_2026?= plans"),
+            "\u{c9}t\u{e9} 2026 plans"
+        );
         assert_eq!(decode_words("=?utf-8?q?=E2=82=AC?="), "\u{20ac}");
     }
 }
