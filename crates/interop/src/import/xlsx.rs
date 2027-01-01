@@ -102,7 +102,10 @@ fn convert_parts<R: std::io::Read + std::io::Seek>(
     for sheet in sheets {
         env.control.checkpoint()?;
         let title = sheet.attr("name").unwrap_or("Sheet").to_owned();
-        if sheet.attr("state").is_some_and(|s| s == "hidden" || s == "veryhidden") {
+        if sheet
+            .attr("state")
+            .is_some_and(|s| s.eq_ignore_ascii_case("hidden") || s.eq_ignore_ascii_case("veryHidden"))
+        {
             general.skipped(
                 format!("hidden sheet \"{title}\""),
                 "Hidden sheets stay hidden by staying out.",
@@ -603,6 +606,52 @@ mod tests {
                 .any(|e| e.what.contains("rows beyond the first 10,000")),
             "{:?}",
             page.report.entries
+        );
+    }
+
+    /// Converts a workbook of one or more sheets, each given as its attributes and its XML, with other parts.
+    fn convert(sheets: &[(&str, &str)], parts: &[(&str, &str)]) -> Converted {
+        let (mut list, mut rels) = (String::new(), String::new());
+        let mut files: Vec<(String, String)> = parts.iter().map(|(n, x)| ((*n).to_owned(), (*x).to_owned())).collect();
+        for (n, (attrs, xml)) in sheets.iter().enumerate() {
+            list.push_str(&format!(r#"<sheet {attrs} sheetId="{n}" r:id="rId{n}"/>"#));
+            rels.push_str(&format!(
+                r#"<Relationship Id="rId{n}" Target="worksheets/sheet{n}.xml"/>"#
+            ));
+            files.push((format!("xl/worksheets/sheet{n}.xml"), (*xml).to_owned()));
+        }
+        files.push((
+            "xl/workbook.xml".to_owned(),
+            format!("<workbook><sheets>{list}</sheets></workbook>"),
+        ));
+        files.push((
+            "xl/_rels/workbook.xml.rels".to_owned(),
+            format!("<Relationships>{rels}</Relationships>"),
+        ));
+        let files: Vec<(&str, &[u8])> = files.iter().map(|(n, x)| (n.as_str(), x.as_bytes())).collect();
+        let mut parts = Parts::from_reader(Cursor::new(zip_bytes(&files))).expect("opens");
+        let world = TestEnv::new();
+        let done = convert_parts(&mut parts, "book", &world.env());
+        done.expect("converts")
+    }
+
+    const ONE_CELL: &str = r#"<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>"#;
+
+    #[test]
+    fn a_very_hidden_sheet_stays_out_and_is_reported() {
+        let done = convert(
+            &[
+                (r#"name="Shown""#, ONE_CELL),
+                (r#"name="Salaries" state="veryHidden""#, ONE_CELL),
+            ],
+            &[],
+        );
+        let titles: Vec<&str> = done.pages.iter().map(|p| p.page.page.title.as_str()).collect();
+        assert_eq!(titles, ["Shown"]);
+        assert!(
+            done.general.iter().any(|e| e.what == "hidden sheet \"Salaries\""),
+            "{:?}",
+            done.general
         );
     }
 }
