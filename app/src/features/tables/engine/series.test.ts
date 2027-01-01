@@ -144,5 +144,10 @@ describe('dates written in numbers', () => {
     expect(continueSeries(['31.12.2026'], 1, { order: 'dmy' })).toEqual(['1.1.2027']);
     expect(continueSeries(['2/1/2026'], 1, { order: 'dmy' })).toEqual(['3/1/2026']);
     expect(continueSeries(['1/15/2026', '2/15/2026'], 1)).toEqual(['3/15/2026']);
+    expect(continueSeries(['31.12.26'], 1, { order: 'dmy' })).toEqual(['1.1.27']);
+  });
+
+  it('counts up a version number, which is no date', () => {
+    expect(continueSeries(['1.2.10'], 2)).toEqual(['1.2.11', '1.2.12']);
   });
 });

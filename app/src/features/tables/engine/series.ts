@@ -195,6 +195,8 @@ function numericDateSeries(texts: readonly string[], count: number, options: Ser
   if (parts.some((m) => !m || m[2] !== parts[0]?.[2])) return null;
   // The person's own order first; cells that only read the other way, such as 31/12/2026 here, are read that way.
   const first: DateOrder = options.order === 'dmy' ? 'dmy' : 'mdy';
+  // A version or part number, such as 1.2.10, counts up its last number. Only day-first dates are written like it.
+  if (first === 'mdy' && parts.some((m) => m && m[2] !== '/' && m[4].length === 2)) return null;
   for (const order of [first, first === 'mdy' ? 'dmy' : 'mdy'] as const) {
     const days = texts.map((text) => parseDate(text, order));
     if (!days.every((d): d is number => d !== null)) continue;
