@@ -16,7 +16,7 @@ use super::{
     loopback::{Callback, Ended, Listener},
     oauth::{Exchange, Tokens},
     pkce,
-    registry::{Auth, ConnectorDef, Method, OAuthDef, Redirect, SecretUse, TokenDef},
+    registry::{Auth, ConnectorDef, Method, OAuthDef, Placement, Redirect, SecretUse, TokenDef},
     secret::Secret,
     service::{Cached, Connectors},
     session::{with_token, DEFAULT_LIFETIME},
@@ -159,7 +159,12 @@ impl Connectors {
 
     fn connect_token(&self, def: &'static ConnectorDef, token_def: &TokenDef, input: ConnectInput) -> Result<()> {
         let fail = |failure| ConnectorError::new(failure, def.id);
-        let token = clean_token(input.token.as_deref().unwrap_or_default()).ok_or_else(|| fail(Failure::BadInput))?;
+        let text = input.token.as_deref().unwrap_or_default();
+        let token = match token_def.placement {
+            Placement::Basic => clean_sign_in(text),
+            _ => clean_token(text),
+        };
+        let token = token.ok_or_else(|| fail(Failure::BadInput))?;
         let base = if token_def.needs_base_url {
             Some(
                 normalize_base_url(input.base_url.as_deref().unwrap_or_default())
@@ -307,6 +312,15 @@ fn clean_token(text: &str) -> Option<Secret> {
     let text = text.trim();
     let plausible = (8..=4096).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_graphic());
     plausible.then(|| Secret::new(text))
+}
+
+/// A user name and a password as `name:password`. People choose both, so they may hold spaces and any letters, and be
+/// short.
+fn clean_sign_in(text: &str) -> Option<Secret> {
+    let text = text.trim();
+    let named = text.split_once(':').is_some_and(|(name, _)| !name.is_empty());
+    let plain = named && text.len() <= 4096 && !text.chars().any(char::is_control);
+    plain.then(|| Secret::new(text))
 }
 
 /// A school's address as `https://host` or `https://host/path`: HTTPS only, a real domain name (never an IP

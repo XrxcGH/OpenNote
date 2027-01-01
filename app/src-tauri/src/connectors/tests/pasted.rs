@@ -275,3 +275,41 @@ fn a_401_on_one_endpoint_expires_a_pasted_token_only_when_the_token_check_fails_
     assert_eq!(ask(), Err(Failure::Expired), "the token check is refused too");
     assert_ne!(rig.state("tokened"), connected("Sam"));
 }
+
+/// Connects the real WebDAV connector to a server that answers every listing.
+fn connect_webdav(token: &str, address: &str) -> (Arc<ScriptedHttp>, Rig, Result<(), Failure>) {
+    let http = scripted(vec![(207, json!({}))]);
+    let rig = Rig::new(crate::connectors::registry::CONNECTORS, http.clone(), None);
+    let input = ConnectInput {
+        token: Some(token.into()),
+        base_url: Some(address.into()),
+    };
+    let outcome = rig.connectors.connect("webdav", input);
+    (http, rig, outcome.map(|_| ()).map_err(|error| error.failure))
+}
+
+#[test]
+fn a_webdav_sign_in_takes_any_user_name_and_password() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    for token in [
+        "sam:correct horse battery",
+        "Sam Smith:p\u{e4}ss",
+        "sam:pw",
+        "sam:a:b",
+        "sam:",
+    ] {
+        let (http, _rig, outcome) = connect_webdav(token, "files.example.org/dav");
+        assert_eq!(outcome, Ok(()), "{token}");
+        let sent = format!("Basic {}", STANDARD.encode(token));
+        assert!(http.seen.lock().expect("lock")[0]
+            .headers
+            .contains(&("Authorization".to_owned(), sent)));
+    }
+    for bad in ["", "sam", ":secret", "sam:line\nbreak"] {
+        assert_eq!(
+            connect_webdav(bad, "files.example.org/dav").2,
+            Err(Failure::BadInput),
+            "{bad:?}"
+        );
+    }
+}
