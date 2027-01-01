@@ -10,7 +10,7 @@ use super::shared::{NotebookShared, TreeState};
 use super::undo::TreeUndo;
 use super::NotebookHandle;
 use crate::error::{CoreError, FsError};
-use crate::id::{ClientId, NotebookId, PageId, SectionId};
+use crate::id::{ClientId, DeviceId, NotebookId, PageId, SectionId};
 use crate::model::{ReadOnlyReason, Warning};
 use crate::session::backend::RecoverInput;
 use crate::session::core::CoreCtx;
@@ -33,10 +33,11 @@ pub(crate) struct OpenAs {
     pub(crate) copy_of_open: bool,
 }
 
-/// Undoes a switch of versions that stopped halfway in a protected section, so that it opens with its password again.
-fn undo_stopped_switches(store: &NotebookStore, fs: &dyn Fs) {
+/// Undoes a switch of versions that this device stopped halfway in a protected section, so that it opens with its
+/// password again.
+fn undo_stopped_switches(store: &NotebookStore, fs: &dyn Fs, device: DeviceId) {
     for section in store.sections.values().filter(|s| s.locked()) {
-        let _ = undo_stopped_switch(at_rest(fs), &section.dir);
+        let _ = undo_stopped_switch(at_rest(fs), &section.dir, device);
     }
 }
 
@@ -102,7 +103,7 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
     }
     let writable = store.check_writable().is_ok();
     if writable {
-        undo_stopped_switches(&store, fs);
+        undo_stopped_switches(&store, fs, ctx.device().id);
         let _ = store.roll_forward();
     }
     let shared = Arc::new_cyclic(|me| NotebookShared {
