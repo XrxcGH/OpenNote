@@ -105,7 +105,8 @@ impl FrontMatter {
     }
 }
 
-/// Splits a note into its front matter and its body. Text with no front matter comes back whole.
+/// Splits a note into its front matter and its body. Text with no front matter comes back whole, and so does a note
+/// that only starts with a rule (`---`) and has another one further down.
 pub fn split(text: &str) -> (Option<FrontMatter>, &str) {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let Some(rest) = text.strip_prefix("---") else {
@@ -118,6 +119,9 @@ pub fn split(text: &str) -> (Option<FrontMatter>, &str) {
     for line in rest.split_inclusive('\n') {
         let trimmed = line.trim_end();
         if trimmed == "---" || trimmed == "..." {
+            if !is_yaml(&rest[..offset]) {
+                return (None, text);
+            }
             let body = &rest[offset + line.len()..];
             return (
                 Some(parse_block(&rest[..offset])),
@@ -127,6 +131,32 @@ pub fn split(text: &str) -> (Option<FrontMatter>, &str) {
         offset += line.len();
     }
     (None, text)
+}
+
+/// Whether every line is one that front matter can hold, so text between two rules is not taken for it and lost.
+fn is_yaml(block: &str) -> bool {
+    let mut has_key = false;
+    let mut has_text = false;
+    for line in block.lines().filter(|l| !l.trim().is_empty()) {
+        has_text = true;
+        let inside = line.starts_with([' ', '\t', '-', ']', '}']);
+        if is_key_line(line) {
+            has_key = true;
+        } else if !line.starts_with('#') && !(inside && has_key) {
+            return false;
+        }
+    }
+    has_key || !has_text
+}
+
+/// Whether a line starts with a key: `title: Name`, `tags:`, or `title:Name`, but not a web address or a sentence.
+fn is_key_line(line: &str) -> bool {
+    line.split_once(':').is_some_and(|(key, value)| {
+        !key.is_empty()
+            && !key.starts_with([' ', '\t', '-', '#'])
+            && !key.contains([',', ';', '!', '?'])
+            && !value.starts_with("//")
+    })
 }
 
 fn parse_block(block: &str) -> FrontMatter {
@@ -288,6 +318,20 @@ mod tests {
         let (front, body) = split("# Title\n\n---\nnot front matter\n---");
         assert!(front.is_none());
         assert!(body.starts_with("# Title"));
+    }
+
+    #[test]
+    fn text_between_two_rules_is_not_front_matter() {
+        for note in [
+            "---\nAn opening line.\n\n---\n\nBody",
+            "---\n\n# Heading\n\nTime: nine.\nThen we met\n\n---\nBody",
+            "---\n- a list\n- of things\n---\nBody",
+            "---\nNote to self, and a rule: be kind\n---\nBody",
+        ] {
+            assert_eq!(split(note), (None, note));
+        }
+        let empty = split("---\n---\nBody");
+        assert_eq!(empty, (Some(FrontMatter::default()), "Body"));
     }
 
     #[test]
