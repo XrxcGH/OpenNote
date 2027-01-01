@@ -1239,6 +1239,31 @@ fn a_file_restored_after_its_delete_was_forgotten_reaches_the_other_device() {
     assert_eq!(d[0].files(), d[1].files());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_notebook_that_became_a_link_is_not_deleted_on_the_other_devices() {
+    let (_, d) = pair();
+    d[0].write("Bio/a.txt", b"one");
+    d[0].write("Bio/Cells/b.txt", b"two");
+    d[0].write("Art/keep.txt", b"stays");
+    settle(&d, 2);
+    // The person moves the notebook to a bigger drive and leaves a link in its place.
+    let moved = d[0].root().with_file_name("moved");
+    fs::rename(d[0].root().join("Bio"), &moved).expect("moves");
+    std::os::unix::fs::symlink(&moved, d[0].root().join("Bio")).expect("links");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"one"[..]));
+    assert_eq!(d[1].read("Bio/Cells/b.txt").as_deref(), Some(&b"two"[..]));
+    // A change from the other device waits, and the rest still syncs.
+    d[1].write("Bio/a.txt", b"edited");
+    d[1].write("Art/new.txt", b"new");
+    d[1].remove("Bio/Cells/b.txt");
+    settle(&d, 3);
+    assert_eq!(fs::read(moved.join("Cells/b.txt")).expect("untouched"), b"two");
+    assert_eq!(d[0].read("Art/new.txt").as_deref(), Some(&b"new"[..]));
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"edited"[..]));
+}
+
 #[test]
 fn trusting_storage_still_takes_in_what_other_devices_changed_meanwhile() {
     let store = MemoryBackend::new();

@@ -415,7 +415,11 @@ impl Engine {
             (None, None) => true,
             (None, Some(_)) | (Some(_), None) => false,
             (Some(id), Some(print)) => {
-                if plan.prints.get(path) == Some(&print) {
+                // A file the scan couldn't see is behind a link, and nothing is changed through one.
+                let Some(seen) = plan.prints.get(path) else {
+                    return false;
+                };
+                if *seen == print {
                     return true;
                 }
                 local::hash_file(target, &self.keys.chunk, &self.keys.content)
