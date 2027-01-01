@@ -243,6 +243,10 @@ impl Connectors {
     fn finish(&self, def: &ConnectorDef, new: NewConnection) -> Result<()> {
         let storage = || ConnectorError::new(Failure::Storage, def.id);
         let target = target_name(def.id, &new.account);
+        // With the file unread the save would fail, and that removes a credential the file may still point at.
+        if !self.lock().loaded {
+            return Err(storage());
+        }
         self.0.store.put(&target, &new.secret).map_err(|_| storage())?;
         let mut state = self.lock();
         let account = new.account.clone();
