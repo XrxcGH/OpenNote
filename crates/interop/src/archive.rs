@@ -9,7 +9,7 @@ mod names;
 
 pub(crate) use self::names::safe_target;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -232,7 +232,7 @@ impl<R: Read + Seek> ZipArchive<R> {
         control: &Control,
     ) -> Result<Vec<PathBuf>> {
         let root = if strip_root { self.common_root() } else { None };
-        let (mut taken, mut total) = (HashSet::new(), 0);
+        let (mut taken, mut total) = (HashMap::new(), 0);
         self.extract_into(dir, root.as_deref(), skipped, control, &mut taken, &mut total)
     }
 
@@ -244,7 +244,7 @@ impl<R: Read + Seek> ZipArchive<R> {
         root: Option<&str>,
         skipped: &mut Vec<(String, String)>,
         control: &Control,
-        taken: &mut HashSet<String>,
+        taken: &mut HashMap<String, usize>,
         total: &mut u64,
     ) -> Result<Vec<PathBuf>> {
         let mut written = Vec::new();
@@ -345,19 +345,28 @@ impl<R: Read + Seek> ZipArchive<R> {
 
 /// `target`, or the same name with a number when an earlier entry has it. Names that differ on a Mac, such as `What?` and
 /// `What*`, or only in their case, can be one file on Windows, and the later entry would replace the earlier one.
-fn free_target(target: PathBuf, taken: &mut HashSet<String>) -> PathBuf {
-    let mut free = target.clone();
-    let mut number = 2;
-    while !taken.insert(free.to_string_lossy().to_lowercase()) {
+fn free_target(target: PathBuf, taken: &mut HashMap<String, usize>) -> PathBuf {
+    let lower = |path: &Path| path.to_string_lossy().to_lowercase();
+    let key = lower(&target);
+    // Each taken path remembers the next number to try, so many entries of one name do not count from 2 every time.
+    let Some(mut number) = taken.get(&key).copied() else {
+        taken.insert(key, 2);
+        return target;
+    };
+    loop {
         let stem = target.file_stem().unwrap_or_default().to_string_lossy();
         let name = match target.extension() {
             Some(ext) => format!("{stem} ({number}).{}", ext.to_string_lossy()),
             None => format!("{stem} ({number})"),
         };
-        free = target.with_file_name(name);
+        let free = target.with_file_name(name);
         number += 1;
+        if !taken.contains_key(&lower(&free)) {
+            taken.insert(lower(&free), 2);
+            taken.insert(key, number);
+            return free;
+        }
     }
-    free
 }
 
 /// The bytes an extraction has unpacked, and how many of them it last reported.
