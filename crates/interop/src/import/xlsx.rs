@@ -265,8 +265,8 @@ pub(super) fn column_of(reference: &str) -> Option<usize> {
     Some(n - 1)
 }
 
-/// A number with its fraction held to the 15 digits a spreadsheet keeps, and a whole number as it is. One too small or too large to write out gets an exponent, such as
-/// `1E-7`, so it never turns into 0.
+/// A number with its fraction held to the 15 digits a spreadsheet keeps, and a whole number as it is. One
+/// too small or too large to write out gets an exponent, such as `1E-7`, so it never turns into 0.
 fn plain_number(number: f64) -> String {
     let number = if number.fract() == 0.0 {
         number

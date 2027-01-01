@@ -418,7 +418,8 @@ fn rows_and_cells_inside_content_controls_come_over() {
     );
 }
 
-const PICTURE: &str = r#"<w:r><w:drawing><wp:inline><wp:docPr id="1" name="P" descr="A logo"/><a:blip r:embed="rId9"/></wp:inline></w:drawing></w:r>"#;
+const PICTURE: &str = r#"<w:r><w:drawing><wp:inline><wp:docPr id="1" name="P" descr="A logo"/>
+    <a:blip r:embed="rId9"/></wp:inline></w:drawing></w:r>"#;
 
 /// Imports a body whose [`PICTURE`] is in the file. Returns each page's title, and its blocks as Markdown or `picture`.
 fn pages_with_picture(body: &str) -> Vec<(String, Vec<String>)> {
@@ -538,7 +539,8 @@ fn lists_code_and_tables_inside_a_cell_keep_their_lines() {
         code("if x:") + &code("    go()"),
     );
     let numbering = format!(
-        r#"<w:numbering {W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+        r#"<w:numbering {W}><w:abstractNum w:abstractNumId="0">
+        <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
         <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum>
         <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl></w:abstractNum>
         <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#

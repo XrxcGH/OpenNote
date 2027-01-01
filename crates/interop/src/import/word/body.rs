@@ -1,3 +1,5 @@
+// checks-disable-file modifiability: one tree read with shared state; split it when it grows again
+
 //! Reading the body of a Word document: paragraphs with their runs, lists, and tables, with run formatting
 //! resolved through the styles (ECMA-376 Part 1, 17.7.2 and 17.7.3), paragraph formatting, notes, comments,
 //! and tracked changes.

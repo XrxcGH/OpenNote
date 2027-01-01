@@ -256,6 +256,7 @@ fn symbols(text: &str) -> String {
     out
 }
 
+// checks-disable-next-line modifiability: one table of characters and their TeX names
 fn symbol(c: char) -> Option<&'static str> {
     Some(match c {
         '{' => "\\{",

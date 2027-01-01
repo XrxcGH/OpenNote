@@ -1,3 +1,4 @@
+// checks-disable-file modifiability: convert_page reads the items in order; split it when it grows again
 //! One OneNote page as an OpenNote page (A3-17): paragraphs, headings, lists, to-do tags, tables, pictures, and
 //! attached files, with a report of what did not come over.
 

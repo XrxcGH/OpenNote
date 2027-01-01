@@ -34,6 +34,7 @@ function rig(books: MockBook[]) {
 const textOf = (page: ReturnType<typeof createMemoryPageService>, id: string) =>
   (page.held(id)?.blocks ?? []).map((block) => String(block.data.markdown));
 
+// checks-disable-next-line modifiability: one test group that shares its fixtures; split it when it grows again
 describe('syncReadwise', () => {
   it('writes a notebook with a section for each category and a page for each book', async () => {
     const { deps, notes, pages } = rig([

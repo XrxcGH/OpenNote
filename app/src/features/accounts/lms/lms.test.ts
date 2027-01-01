@@ -179,6 +179,7 @@ describe('Google Classroom', () => {
   });
 });
 
+// checks-disable-next-line modifiability: one test group that shares its fixtures; split it when it grows again
 describe('bringing a course in', () => {
   it('makes a section with a page for each assignment, and gives the dated ones to Upcoming', async () => {
     const server = new MockServer();
@@ -263,7 +264,7 @@ describe('bringing a course in', () => {
     expect(blocks).toContain('My plan.');
     expect(blocks?.filter((one) => one.startsWith('Due '))).toHaveLength(1);
 
-    // An answer written in the block with the instructions stays, whether or not the school changes them.
+    // An answer written in the block with the instructions stays, also when the school changes them.
     const again = await pages.open(lab?.id ?? '', { viewport: null });
     const given = again.initial.blocks.find((block) => block.data.markdown === 'Write up the results.');
     const answer = 'Write up the results.\n\nThe cells divided.';

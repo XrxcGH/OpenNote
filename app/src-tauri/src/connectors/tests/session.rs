@@ -359,7 +359,7 @@ fn a_renewal_that_ends_after_the_person_changed_accounts_leaves_nothing_behind()
     };
     server.route("/revoke", vec![Reply::empty(200)]);
     server.route("/me", vec![Reply::json(200, json!({ "email": "bo@example.com" }))]);
-    // While Sam's token is renewed, the person disconnects Sam and signs in as Bo.
+    // While Sam's token is renewed, the person ends Sam's connection, then signs in as Bo.
     server.route("/token", vec![tokens("bo"), tokens("sam")]);
     let connectors = rig.connectors.clone();
     *http.act.lock().expect("lock") = Some(Box::new(move || {
