@@ -127,15 +127,18 @@ async function write(browser: Browser, device: string, text: string, has = ''): 
   await browser.waitUntil(async () => onDisk(notes(device), text), { ...WAIT, timeoutMsg: `"${text}" never saved` });
 }
 
+let session: AppSession | undefined;
+
 /** Closes the window as its close button does, so the app saves and exits before its files are touched. */
-async function quit(session: AppSession): Promise<void> {
+async function quit(): Promise<void> {
   const name = basename(tools().exe ?? 'opennote.exe').replace(/\.exe$/i, '');
   const script =
     `$app = Get-Process -Name '${name}' -ErrorAction SilentlyContinue | Sort-Object StartTime -Descending | ` +
     'Select-Object -First 1; if (-not $app) { exit 2 }; [void]$app.CloseMainWindow(); ' +
     '[void]$app.WaitForExit(20000); exit [int](-not $app.HasExited)';
   execFileSync('powershell.exe', ['-NoProfile', '-Command', script]);
-  await session.close();
+  await session?.close();
+  session = undefined;
 }
 
 const press = async (browser: Browser, button: string) => {
@@ -167,7 +170,6 @@ async function startWizard(browser: Browser, button: string): Promise<void> {
 const linked = join(notes('a'), NOTEBOOK);
 const moved = join(root, 'elsewhere', NOTEBOOK);
 
-let session: AppSession | undefined;
 // B starts with no notebooks and so no tree, which launchApp would wait for. 'fresh' skips that wait and the
 // sample library. The profile already says that setup is done.
 const open = async (device: string) => {
@@ -209,7 +211,7 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     await sync(browser);
     // The app starts again where it was left, so leave Settings first.
     await press(browser, 'Back to notes');
-    await quit(session!);
+    await quit();
 
     browser = await open('b');
     await startWizard(browser, 'Join a sync from another device');
@@ -219,7 +221,7 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     await browser.$(namedButton('', 'Sync now')).waitForExist(WAIT);
     await sync(browser);
     await press(browser, 'Back to notes');
-    await quit(session!);
+    await quit();
   });
 
   it('carries a note to the other device and an edit back', async () => {
@@ -228,14 +230,17 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     assert.ok(onDisk(notes('b'), FROM_A), 'B has the note from A on disk');
     await write(browser, 'b', FROM_B, FROM_A);
     await sync(browser);
-    await quit(session!);
+    await quit();
 
     browser = await open('a');
     await sync(browser);
     assert.ok(onDisk(notes('a'), FROM_B), 'A has the edit from B on disk');
+    // An open page that sync changed on disk only offers a reload, so A starts again before the screen is read.
+    await quit();
+    browser = await open('a');
     await openMitosis(browser, FROM_B);
     await sync(browser);
-    await quit(session!);
+    await quit();
   });
 
   it('keeps a notebook on the other device when its folder becomes a link', async () => {
@@ -243,19 +248,20 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     mkdirSync(join(root, 'elsewhere'));
     renameSync(linked, moved);
     symlinkSync(moved, linked, 'junction');
-    const before = files(moved);
+    const behind = files(moved);
+    const before = files(join(notes('b'), NOTEBOOK));
 
     await sync(await open('a'));
-    await quit(session!);
+    await quit();
     const browser = await open('b');
     await sync(browser);
 
-    assert.deepEqual(files(moved), before, 'the files behind the junction are as they were');
-    const kept = files(notes('b'));
-    const lost = Object.keys(before).filter((path) => !(`${NOTEBOOK}/${path}` in kept));
+    assert.deepEqual(files(moved), behind, 'the files behind the junction are as they were');
+    const kept = files(join(notes('b'), NOTEBOOK));
+    const lost = Object.keys(before).filter((path) => !(path in kept));
     assert.deepEqual(lost, [], `B lost ${lost.length} of the ${Object.keys(before).length} files of ${NOTEBOOK}`);
     await openMitosis(browser, FROM_B);
-    await quit(session!);
+    await quit();
   });
 
   it('has the same files on both once the folder is back', async () => {
@@ -263,9 +269,9 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     rmdirSync(linked);
     renameSync(moved, linked);
     await sync(await open('a'));
-    await quit(session!);
+    await quit();
     await sync(await open('b'));
-    await quit(session!);
+    await quit();
     assert.deepEqual(files(notes('b')), files(notes('a')));
     assert.ok(onDisk(join(notes('b'), NOTEBOOK), FROM_B), 'the notebook and its note are still there');
   });
