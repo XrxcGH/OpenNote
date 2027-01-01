@@ -11,8 +11,8 @@
 //! buffers before anything else runs, used once, and never kept. A new vault's recovery key is not in the setup
 //! reply: the interface asks for it once, with `recoveryKey`, and the reply's buffer is cleared after it is
 //! serialized. If setup stops after making the vault, the key stays in memory and is given when setting up or joining
-//! that vault succeeds in the same run of the app. Work offline and Pause stop every round. The interface calls one command, `sync_call`, with an
-//! operation name.
+//! that vault succeeds in the same run of the app. Work offline and Pause stop every round. The interface calls one
+//! command, `sync_call`, with an operation name.
 
 use std::collections::HashMap;
 use std::fs;
