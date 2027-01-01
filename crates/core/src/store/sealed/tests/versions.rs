@@ -149,3 +149,29 @@ fn a_section_with_a_damaged_section_json_stays_protected_and_says_so() {
     mem.put(&dir.join("section.json"), &good);
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
 }
+
+#[test]
+fn a_kept_version_with_its_own_key_does_not_make_a_plain_section_protected() {
+    let mem = MemFs::new();
+    let dir = plain_section(&mem, &page_id());
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    // A switch that is half done leaves only kept versions, without a key of their own.
+    let away = dir.join(format!("{SEALED_CONFLICT}1a2b3c4d"));
+    mem.rename_dir(&dir.join(SEALED_DIR), &away).unwrap();
+    assert!(has_sealed_files(&mem, &dir));
+    mem.rename_dir(&away, &dir.join(SEALED_DIR)).unwrap();
+
+    let kept = dir.join(format!("{SEALED_CONFLICT}99aa99aa"));
+    mem.mkdir_all(&kept);
+    mem.put(
+        &kept.join(MANIFEST),
+        b"sealed with the key of another device, and long enough",
+    );
+    mem.put(&kept.join(format!("{SEALED_HEADER}99aa")), b"{}");
+    assert!(has_sealed_files(&mem, &dir), "the files in use are sealed");
+    fs.unprotect(&dir).unwrap();
+    assert!(!has_sealed_files(&mem, &dir));
+    mem.put(&dir.join("section.json"), b"{");
+    assert_eq!(fs.protection(&dir), Protection::None);
+}

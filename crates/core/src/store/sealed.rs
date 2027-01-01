@@ -65,12 +65,20 @@ pub fn at_rest(fs: &dyn Fs) -> &dyn Fs {
     fs.sealed().map_or(fs, SealedFs::inner)
 }
 
-/// Whether a section's folder holds sealed files, also under a name that sync or a stopped switch gave them. A folder
-/// that can't be listed counts as one that does.
+/// Whether a section's folder holds sealed files, also under a name that sync or a stopped switch gave them. A kept
+/// version with a key of its own doesn't count: removing protection leaves it beside the plain files. A folder that
+/// can't be listed counts as one that does.
 pub fn has_sealed_files(fs: &dyn Fs, dir: &Path) -> bool {
-    let entries = at_rest(fs).read_dir(dir);
-    entries.map_or(true, |all| {
-        all.iter().any(|e| e.is_dir && e.name.starts_with(SEALED_DIR))
+    let disk = at_rest(fs);
+    let own_key = |name: &str| {
+        name.starts_with(SEALED_CONFLICT)
+            && disk
+                .read_dir(&dir.join(name))
+                .is_ok_and(|files| files.iter().any(|f| f.name.starts_with(SEALED_HEADER)))
+    };
+    disk.read_dir(dir).map_or(true, |all| {
+        all.iter()
+            .any(|e| e.is_dir && e.name.starts_with(SEALED_DIR) && !own_key(&e.name))
     })
 }
 
