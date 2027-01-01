@@ -227,3 +227,17 @@ fn logseq_backups_stay_behind_and_whiteboards_are_reported() {
         "{report}"
     );
 }
+
+/// Takeout names a picture `.jpeg` in the note, and writes the file as `.jpg`.
+#[test]
+fn keep_pictures_are_found_under_the_ending_takeout_gives_them() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let note = br#"{"isTrashed":false,"title":"Photo","textContent":"",
+        "attachments":[{"filePath":"18a.b2.jpeg","mimetype":"image/jpeg"}]}"#;
+    write(dir.path(), "Keep/Photo.json", note);
+    write(dir.path(), "Keep/18a.b2.jpg", &opennote_interop::testing::png_bytes());
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_keep_folder(dir.path(), &world.env(), &mut sink).expect("imports");
+    assert_eq!(page(&sink, "Photo").assets.len(), 1, "{}", report.to_markdown());
+}

@@ -274,18 +274,31 @@ impl Scan {
     /// anywhere in the folder, or Joplin's `:/id`.
     pub fn file(&self, dest: &str, from_dir: &[String]) -> Option<&Path> {
         let dest = percent_decode(dest.split(['#', '?']).next().unwrap_or(""));
+        self.file_named(&dest, from_dir).or_else(|| {
+            // Google Takeout writes `.jpeg` in a note for a picture that it saves as `.jpg`.
+            let (stem, ext) = dest.rsplit_once('.')?;
+            let other = match ext.to_ascii_lowercase().as_str() {
+                "jpeg" => "jpg",
+                "jpg" => "jpeg",
+                _ => return None,
+            };
+            self.file_named(&format!("{stem}.{other}"), from_dir)
+        })
+    }
+
+    fn file_named(&self, dest: &str, from_dir: &[String]) -> Option<&Path> {
         if let Some(id) = dest.strip_prefix(":/") {
             return self.by_stem.get(&id.to_lowercase())?.first().map(PathBuf::as_path);
         }
-        let relative = normalize(from_dir, &dest);
-        let from_root = normalize(&[], &dest);
+        let relative = normalize(from_dir, dest);
+        let from_root = normalize(&[], dest);
         let found = relative
             .and_then(|p| self.files.get(&p))
             .or_else(|| from_root.and_then(|p| self.files.get(&p)));
         if let Some(path) = found {
             return Some(path);
         }
-        let name = dest.rsplit('/').next().unwrap_or(&dest).to_lowercase();
+        let name = dest.rsplit('/').next().unwrap_or(dest).to_lowercase();
         self.by_name.get(&name)?.first().map(PathBuf::as_path)
     }
 
