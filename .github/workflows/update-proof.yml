@@ -1,0 +1,86 @@
+name: update-proof
+
+# Proves that a published beta updates itself to the next published beta with nobody clicking in the app. It uses
+# the public release files and the real channel manifest (tests/e2e/update/proveUpdate.ts).
+#
+# The release workflow publishes with GITHUB_TOKEN. GitHub starts no workflow for the "release: published" event
+# of such a release. So this also runs when the release workflow finishes. "release: published" covers a release
+# that a person publishes. The beta channel offers only the newest beta, so "to" must be that one.
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 'Release tag to update from. Empty: the newest release before "to" that has the files.'
+        type: string
+      to:
+        description: 'Release tag to update to: the newest beta.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' && contains(github.event.release.tag_name, '-beta.')) ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      contains(github.event.workflow_run.head_branch, '-beta.'))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    # About 6 minutes: 1 to check that the test can fail, 3 for the update, and the downloads.
+    timeout-minutes: 30
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to || github.event.release.tag_name || github.event.workflow_run.head_branch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: A window manager and what an AppImage needs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox wmctrl libfuse2 imagemagick
+          cat > "$RUNNER_TEMP/desktop" <<'SH'
+          #!/bin/sh
+          exec xvfb-run -a sh -c 'openbox >/dev/null 2>&1 & sleep 2; exec "$@"' desktop "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/desktop"
+          echo "DESKTOP=$RUNNER_TEMP/desktop" >> "$GITHUB_ENV"
+      - name: The test can fail (on the stable channel no beta may be installed)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          code=0
+          $DESKTOP node tests/e2e/update/proveUpdate.ts --from "$FROM" --to "$TO" --channel stable --wait 2 || code=$?
+          if [ "$code" != 3 ]; then
+            echo "::error::Expected exit code 3 (no update staged), got $code."
+            exit 1
+          fi
+      - name: The update installs itself
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: $DESKTOP node tests/e2e/update/proveUpdate.ts --from "$FROM" --to "$TO"
+      - name: Keep the logs and screenshots
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: update-proof-${{ runner.os }}
+          path: tests/e2e/logs
+          retention-days: 7
