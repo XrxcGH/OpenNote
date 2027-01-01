@@ -14,7 +14,7 @@ use opennote_core::store::fs::Fs;
 use opennote_core::store::sealed::{SealedFs, Secret};
 use opennote_core::store::std_fs::StdFs;
 use opennote_core::{Limits, Timestamp, Timings};
-use opennote_sync::{Backend, MemoryBackend, SyncError};
+use opennote_sync::{Backend, Engine, FolderBackend, MemoryBackend, SyncError};
 
 fn pair() -> (MemoryBackend, Vec<Device>) {
     let store = MemoryBackend::new();
@@ -1293,4 +1293,26 @@ fn trusting_storage_still_takes_in_what_other_devices_changed_meanwhile() {
     d[1].engine.trust_storage().expect("trusts");
     d[1].engine.sync().expect("syncs");
     assert_eq!(d[1].read("Bio/third.txt").as_deref(), Some(&b"from the third"[..]));
+}
+
+#[test]
+fn sync_storage_inside_the_notes_folder_is_not_synced_as_notes() {
+    for place in ["Sync", ""] {
+        let dir = tempfile::tempdir().expect("temp");
+        let notes = dir.path().join("notes");
+        let store: Arc<dyn Backend> = Arc::new(FolderBackend::new(notes.join(place)).expect("folder"));
+        let d = devices(store.clone(), 1);
+        let (_, secret) = opennote_sync::vault::new_device().expect("device");
+        let keys = keys_for(store.as_ref());
+        opennote_sync::vault::add_device(store.as_ref(), &keys, "here", &secret, "here", 0).expect("adds");
+        let here = Engine::new(&notes, store, keys, "here", dir.path().join("state.json"));
+        fs::create_dir_all(notes.join("Bio")).expect("dirs");
+        fs::write(notes.join("Bio/todo.txt"), b"buy a microscope").expect("write");
+        for _ in 0..3 {
+            here.sync().expect("syncs");
+            d[0].engine.sync().expect("syncs");
+        }
+        let files: Vec<String> = d[0].files().into_keys().collect();
+        assert_eq!(files, ["Bio/todo.txt"], "{place:?}");
+    }
 }

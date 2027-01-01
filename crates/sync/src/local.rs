@@ -114,12 +114,17 @@ pub fn join(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').fold(root.to_path_buf(), |path, part| path.join(part))
 }
 
+/// What sync keeps at the top of its storage. Someone may put that storage in the notes folder; syncing it too would
+/// turn every round's files into more notes to sync.
+const STORAGE_NAMES: [&str; 8] = ["vault", "c", "h", "j", "k", "m", "tmp", "x"];
+
 /// What a scan of the notes folder found.
 #[derive(Debug, Default)]
 pub struct Scan {
     /// Every file that syncs, with its fingerprint, by path.
     pub files: Vec<(String, Fingerprint)>,
-    /// Paths where there is something this scan can't look into: a link, or what the system wouldn't describe.
+    /// Paths where there is something that isn't synced from here: a link, what the system wouldn't describe, or the
+    /// storage of a sync.
     pub hidden: Vec<String>,
 }
 
@@ -148,6 +153,7 @@ fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Scan) -> Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound && depth == 0 => return Ok(()),
         Err(error) => return Err(SyncError::local(error)),
     };
+    let storage = crate::vault::is_storage(dir);
     for entry in entries {
         let entry = entry.map_err(SyncError::local)?;
         let Ok(name) = entry.file_name().into_string() else {
@@ -162,7 +168,7 @@ fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Scan) -> Result<()> {
             out.hidden.push(child);
             continue;
         };
-        if kind.is_symlink() {
+        if kind.is_symlink() || (storage && STORAGE_NAMES.contains(&name.as_str())) {
             out.hidden.push(child);
             continue;
         }
