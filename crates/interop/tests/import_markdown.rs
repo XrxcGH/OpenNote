@@ -247,3 +247,21 @@ fn table_alignment_colons_become_column_alignment() {
     assert_eq!(align(2).as_deref(), Some("right"));
     assert_eq!(align(3), None, "no colon means the default alignment");
 }
+
+/// In a table, Obsidian writes `\|` between a link and its label, or a picture and its size.
+#[test]
+fn links_and_pictures_with_a_label_inside_a_table_find_their_note_or_file() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let root = dir.path();
+    let table = b"| A | B |\n|---|---|\n| [[Cells\\|the cells]] | ![[pic.png\\|200]] |\n";
+    write(root, "Index.md", table);
+    write(root, "Cells.md", b"Text.");
+    write(root, "pic.png", &png_bytes());
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_markdown_folder(root, &world.env(), &mut sink).expect("imports");
+    let index = page_named(&sink, "Index");
+    let text = report.to_markdown();
+    assert_eq!(index.assets.len(), 1, "{text}");
+    assert!(text.contains("1 link to another note"), "{text}");
+}
