@@ -83,27 +83,35 @@ impl FrontMatter {
         }
     }
 
-    /// Keys that a note does not use, for the report.
+    /// The date the note was created, from the first of its usual keys that holds one.
+    pub fn created(&self) -> Option<Timestamp> {
+        self.date(&CREATED)
+    }
+
+    /// The date the note last changed, from the first of its usual keys that holds one.
+    pub fn modified(&self) -> Option<Timestamp> {
+        self.date(&MODIFIED)
+    }
+
+    /// Keys that a note does not use, for the report. A date that cannot be read is one of them, and so is a second
+    /// date of the same kind.
     pub fn unused_keys(&self) -> Vec<&str> {
-        const USED: [&str; 10] = [
-            "title",
-            "created",
-            "updated",
-            "modified",
-            "date",
-            "tags",
-            "tag",
-            "created_time",
-            "aliases",
-            "alias",
-        ];
+        let read = |keys: &[&'static str]| keys.iter().copied().find(|key| self.date(&[key]).is_some());
+        let mut used = vec!["title", "tags", "tag", "aliases", "alias"];
+        used.extend(read(&CREATED));
+        used.extend(read(&MODIFIED));
         self.fields
             .iter()
             .map(|(key, _)| key.as_str())
-            .filter(|key| !USED.iter().any(|used| used.eq_ignore_ascii_case(key)))
+            .filter(|key| !used.iter().any(|used| used.eq_ignore_ascii_case(key)))
             .collect()
     }
 }
+
+/// The keys that hold when a note was created, in the order they are tried.
+const CREATED: [&str; 4] = ["created", "created_time", "created_at", "date"];
+/// The keys that hold when a note last changed.
+const MODIFIED: [&str; 5] = ["updated", "updated_time", "updated_at", "modified", "last_modified"];
 
 /// Splits a note into its front matter and its body. Text with no front matter comes back whole, and so does a note
 /// that only starts with a rule (`---`) and has another one further down.

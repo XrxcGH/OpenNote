@@ -265,3 +265,18 @@ fn links_and_pictures_with_a_label_inside_a_table_find_their_note_or_file() {
     assert_eq!(index.assets.len(), 1, "{text}");
     assert!(text.contains("1 link to another note"), "{text}");
 }
+
+#[test]
+fn a_date_in_front_matter_that_cannot_be_read_is_reported() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    write(
+        dir.path(),
+        "Plan.md",
+        b"---\ncreated: 2024-01-05\nupdated: \"[[2024-01-06]]\"\ndate: next Tuesday\n---\nText.\n",
+    );
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_markdown_folder(dir.path(), &world.env(), &mut sink).expect("imports");
+    let text = report.to_markdown();
+    assert!(text.contains("Skipped: front matter keys: updated, date"), "{text}");
+}
