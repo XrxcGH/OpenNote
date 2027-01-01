@@ -38,8 +38,11 @@ const notes = (device: string) => join(root, device, 'Documents', 'OpenNote');
 function profile(device: string): void {
   mkdirSync(notes(device), { recursive: true });
   mkdirSync(join(root, device, 'roaming'), { recursive: true });
+  mkdirSync(join(root, device, 'local'), { recursive: true });
   const settings = { schemaVersion: 1, minWriterSchema: 1, storage: { notesFolder: notes(device) } };
   writeFileSync(join(root, device, 'roaming', 'settings.json'), JSON.stringify(settings));
+  const state = { stateVersion: 1, setup: { status: 'done' } };
+  writeFileSync(join(root, device, 'local', 'state.json'), JSON.stringify(state));
 }
 
 /** Every file under `folder` that sync would take, by relative path, with a hash of what it holds. */
@@ -161,14 +164,21 @@ async function startWizard(browser: Browser, button: string): Promise<void> {
   await press(browser, 'Next');
 }
 
-describe('two devices that sync', { skip: skipReason() }, () => {
-  let session: AppSession | undefined;
-  const open = async (device: string) => {
-    const env = { OPENNOTE_NOTES_SEED: device === 'a' ? 'sample' : '' };
-    session = await launchApp({ profileDir: join(root, device), env });
-    return session.browser;
-  };
+const linked = join(notes('a'), NOTEBOOK);
+const moved = join(root, 'elsewhere', NOTEBOOK);
 
+let session: AppSession | undefined;
+// B starts with no notebooks and so no tree, which launchApp would wait for. 'fresh' skips that wait and the
+// sample library. The profile already says that setup is done.
+const open = async (device: string) => {
+  // A step that failed leaves its app running, which would keep the next one from starting.
+  await session?.close();
+  session = await launchApp({ profileDir: join(root, device), profile: device === 'a' ? 'ready' : 'fresh' });
+  await session.browser.$('[role="switch"][aria-label="Dark mode"]').waitForExist(WAIT);
+  return session.browser;
+};
+
+describe('two devices that sync', { skip: skipReason() }, () => {
   mkdirSync(shared);
   profile('a');
   profile('b');
@@ -197,6 +207,8 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     await press(browser, 'Finish');
     await browser.$(namedButton('', 'Sync now')).waitForExist(WAIT);
     await sync(browser);
+    // The app starts again where it was left, so leave Settings first.
+    await press(browser, 'Back to notes');
     await quit(session!);
 
     browser = await open('b');
@@ -206,6 +218,7 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     await press(browser, 'Finish');
     await browser.$(namedButton('', 'Sync now')).waitForExist(WAIT);
     await sync(browser);
+    await press(browser, 'Back to notes');
     await quit(session!);
   });
 
@@ -225,9 +238,6 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     await quit(session!);
   });
 
-  const linked = join(notes('a'), NOTEBOOK);
-  const moved = join(root, 'elsewhere', NOTEBOOK);
-
   it('keeps a notebook on the other device when its folder becomes a link', async () => {
     assert.ok(existsSync(linked), 'the notebook has its folder');
     mkdirSync(join(root, 'elsewhere'));
@@ -240,11 +250,11 @@ describe('two devices that sync', { skip: skipReason() }, () => {
     const browser = await open('b');
     await sync(browser);
 
+    assert.deepEqual(files(moved), before, 'the files behind the junction are as they were');
     const kept = files(notes('b'));
     const lost = Object.keys(before).filter((path) => !(`${NOTEBOOK}/${path}` in kept));
     assert.deepEqual(lost, [], `B lost ${lost.length} of the ${Object.keys(before).length} files of ${NOTEBOOK}`);
     await openMitosis(browser, FROM_B);
-    assert.deepEqual(files(moved), before, 'the files behind the junction are as they were');
     await quit(session!);
   });
 
