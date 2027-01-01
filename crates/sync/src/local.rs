@@ -114,15 +114,37 @@ pub fn join(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').fold(root.to_path_buf(), |path, part| path.join(part))
 }
 
+/// What sync keeps at the top of its storage. Someone may put that storage in the notes folder; syncing it too would
+/// turn every round's files into more notes to sync.
+const STORAGE_NAMES: [&str; 8] = ["vault", "c", "h", "j", "k", "m", "tmp", "x"];
+
+/// What a scan of the notes folder found.
+#[derive(Debug, Default)]
+pub struct Scan {
+    /// Every file that syncs, with its fingerprint, by path.
+    pub files: Vec<(String, Fingerprint)>,
+    /// Paths where there is something that isn't synced from here: a link, what the system wouldn't describe, or the
+    /// storage of a sync.
+    pub hidden: Vec<String>,
+}
+
+/// Whether `path` is, or is inside, one of the `hidden` paths of a [`Scan`]. A file there was not deleted.
+pub fn hides(hidden: &[String], path: &str) -> bool {
+    hidden.iter().any(|one| {
+        path.strip_prefix(one.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
+
 /// Every file that syncs under `root`, with its fingerprint. Leftover temporary files of this engine are removed.
-pub fn scan(root: &Path) -> Result<Vec<(String, Fingerprint)>> {
-    let mut out = Vec::new();
+pub fn scan(root: &Path) -> Result<Scan> {
+    let mut out = Scan::default();
     walk(root, "", 0, &mut out)?;
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.files.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(out)
 }
 
-fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, Fingerprint)>) -> Result<()> {
+fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Scan) -> Result<()> {
     if depth >= MAX_DEPTH {
         return Ok(());
     }
@@ -131,6 +153,7 @@ fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, Fingerprint)
         Err(error) if error.kind() == std::io::ErrorKind::NotFound && depth == 0 => return Ok(()),
         Err(error) => return Err(SyncError::local(error)),
     };
+    let storage = crate::vault::is_storage(dir);
     for entry in entries {
         let entry = entry.map_err(SyncError::local)?;
         let Ok(name) = entry.file_name().into_string() else {
@@ -141,8 +164,12 @@ fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, Fingerprint)
         } else {
             format!("{rel}/{name}")
         };
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_symlink() {
+        let Ok(kind) = entry.file_type() else {
+            out.hidden.push(child);
+            continue;
+        };
+        if kind.is_symlink() || (storage && STORAGE_NAMES.contains(&name.as_str())) {
+            out.hidden.push(child);
             continue;
         }
         if name.starts_with(".osync-") && kind.is_file() {
@@ -155,10 +182,13 @@ fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, Fingerprint)
         if kind.is_dir() {
             walk(&entry.path(), &child, depth + 1, out)?;
         } else if kind.is_file() {
-            if let Some(print) = fingerprint(&entry.path()) {
-                out.push((child, print));
+            match fingerprint(&entry.path()) {
+                Some(print) => out.files.push((child, print)),
+                None if fs::symlink_metadata(entry.path()).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {
+                }
+                None => out.hidden.push(child),
             }
-            if out.len() > MAX_FILES {
+            if out.files.len() > MAX_FILES {
                 return Err(SyncError::Local(
                     "the notes folder has more files than sync handles".into(),
                 ));
@@ -388,7 +418,7 @@ mod tests {
         fs::write(root.join("Bio/Thumbs.db"), b"x").expect("write");
         fs::create_dir_all(root.join("Bio/.opennote")).expect("dirs");
         fs::write(root.join("Bio/.opennote/lock"), b"x").expect("write");
-        let files: Vec<String> = scan(root).expect("scans").into_iter().map(|(p, _)| p).collect();
+        let files: Vec<String> = scan(root).expect("scans").files.into_iter().map(|(p, _)| p).collect();
         assert_eq!(files, ["Bio/s/p/page.json"]);
         assert!(
             !root.join("Bio/s/p/.osync-ab.tmp").exists(),
@@ -398,7 +428,7 @@ mod tests {
             root.join("Bio/s/p/~page.json.0000000a.tmp").exists(),
             "the core's own temporary files are left alone"
         );
-        assert!(scan(&root.join("missing")).expect("an empty folder").is_empty());
+        assert!(scan(&root.join("missing")).expect("an empty folder").files.is_empty());
     }
 
     #[test]

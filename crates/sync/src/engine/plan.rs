@@ -10,7 +10,7 @@ use opennote_core::Limits;
 
 use super::{digest, Action, Engine, LocalState, Plan, Store, Summary};
 use crate::error::{Result, SyncError};
-use crate::local::{self, Fingerprint};
+use crate::local::{self, Fingerprint, Scan};
 use crate::manifest::{self, Entry, Manifest, Vv};
 use crate::merge::{self, Contents, Merged};
 use crate::vault;
@@ -100,23 +100,24 @@ impl Engine {
     /// and none that is there is unchanged, even under a new name, or the person chose another folder. A state from a
     /// version that didn't record the folder may describe another one, so it counts as moved. The worst a wrong answer
     /// here does is bring deleted files back; a wrong "no" would delete notes on every device.
-    fn must_start_over(&self, state: &LocalState, scanned: &[(String, Fingerprint)]) -> bool {
+    fn must_start_over(&self, state: &LocalState, scanned: &Scan) -> bool {
         let known: Vec<&String> = state
             .files
             .iter()
-            .filter(|(_, k)| k.entry.live())
+            .filter(|(path, k)| k.entry.live() && !local::hides(&scanned.hidden, path))
             .map(|(path, _)| path)
             .collect();
+        let found = &scanned.files;
         if known
             .iter()
-            .all(|path| scanned.binary_search_by(|(p, _)| p.cmp(path)).is_ok())
+            .all(|path| found.binary_search_by(|(p, _)| p.cmp(path)).is_ok())
         {
             return false;
         }
         // Paths alone don't tell: a new notebook in an emptied folder can have an old one's name, and renaming the
         // only notebook moves every path. The files the person didn't touch keep their size and time.
         let untouched = || {
-            let prints: HashSet<(u64, i128)> = scanned.iter().map(|(_, p)| (p.size, p.mtime)).collect();
+            let prints: HashSet<(u64, i128)> = found.iter().map(|(_, p)| (p.size, p.mtime)).collect();
             let mut live = state.files.values().filter(|k| k.entry.live());
             live.any(|k| k.print.is_some_and(|p| prints.contains(&(p.size, p.mtime))))
         };
@@ -155,13 +156,14 @@ impl Engine {
         &self,
         state: &LocalState,
         floor: &HashMap<String, u64>,
-        scanned: Vec<(String, Fingerprint)>,
+        scanned: Scan,
         restart: Option<u64>,
         // checks-disable-next-line modifiability: one pass over the folder's files; split it when it grows again
     ) -> Result<(Manifest, BTreeMap<String, Fingerprint>)> {
         let mut manifest = Manifest::new();
         let mut prints = BTreeMap::new();
-        for (path, print) in scanned {
+        let Scan { files, hidden } = scanned;
+        for (path, print) in files {
             let known = state.files.get(&path);
             let entry = match known {
                 Some(k) if k.entry.live() && k.print == Some(print) => k.entry.clone(),
@@ -183,7 +185,9 @@ impl Engine {
                                 Some(round) if floor.contains_key(&path) => {
                                     Vv::from([(format!("{}~{round}", self.device), 1)])
                                 }
-                                _ => self.fresh(&Vv::new(), &path, floor),
+                                // A file put back after its delete was forgotten here counts on from that delete:
+                                // another device may still keep the delete, and it would win over a count from zero.
+                                _ => self.fresh(state.pruned.get(&path).unwrap_or(&Vv::new()), &path, floor),
                             },
                             content,
                             deleted: false,
@@ -198,7 +202,8 @@ impl Engine {
             if manifest.contains_key(path) {
                 continue;
             }
-            let entry = if known.entry.live() {
+            // What can't be seen from here was not deleted, so it keeps its version.
+            let entry = if known.entry.live() && !local::hides(&hidden, path) {
                 let vv = self.fresh(&known.entry.vv, path, floor);
                 Entry {
                     vv,

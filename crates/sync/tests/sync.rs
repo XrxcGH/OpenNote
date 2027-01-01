@@ -14,7 +14,7 @@ use opennote_core::store::fs::Fs;
 use opennote_core::store::sealed::{SealedFs, Secret};
 use opennote_core::store::std_fs::StdFs;
 use opennote_core::{Limits, Timestamp, Timings};
-use opennote_sync::{Backend, MemoryBackend, SyncError};
+use opennote_sync::{Backend, Engine, FolderBackend, MemoryBackend, SyncError};
 
 fn pair() -> (MemoryBackend, Vec<Device>) {
     let store = MemoryBackend::new();
@@ -1212,4 +1212,107 @@ fn another_folders_file_at_the_same_path_replaces_nothing() {
     let files = d[1].files();
     assert!(files.values().any(|t| t == b"Bio/a.txt"), "the old note is kept");
     assert!(files.values().any(|t| t == b"another note"), "and so is the new one");
+}
+
+#[test]
+fn a_file_restored_after_its_delete_was_forgotten_reaches_the_other_device() {
+    let (_, d) = pair();
+    d[0].write("Bio/a.txt", b"one");
+    d[0].write("Bio/keep.txt", b"stays");
+    settle(&d, 2);
+    d[0].remove("Bio/a.txt");
+    settle(&d, 2);
+    let day = 24 * 60 * 60 * 1000;
+    d[0].engine.collect_garbage(0).expect("marks");
+    for n in 0..2 {
+        d[0].write(&format!("Bio/x{n}.txt"), b"x");
+        d[1].write(&format!("Bio/y{n}.txt"), b"y");
+        settle(&d, 2);
+    }
+    // Only this device forgets the delete; the other one still keeps it.
+    d[0].engine.collect_garbage(8 * day).expect("collects");
+    assert!(!d[0].engine.state().expect("state").files.contains_key("Bio/a.txt"));
+    assert!(d[1].engine.state().expect("state").files.contains_key("Bio/a.txt"));
+    d[0].write("Bio/a.txt", b"back from the trash");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"back from the trash"[..]));
+    assert_eq!(d[0].files(), d[1].files());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_notebook_that_became_a_link_is_not_deleted_on_the_other_devices() {
+    let (_, d) = pair();
+    d[0].write("Bio/a.txt", b"one");
+    d[0].write("Bio/Cells/b.txt", b"two");
+    d[0].write("Art/keep.txt", b"stays");
+    settle(&d, 2);
+    // The person moves the notebook to a bigger drive and leaves a link in its place.
+    let moved = d[0].root().with_file_name("moved");
+    fs::rename(d[0].root().join("Bio"), &moved).expect("moves");
+    std::os::unix::fs::symlink(&moved, d[0].root().join("Bio")).expect("links");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"one"[..]));
+    assert_eq!(d[1].read("Bio/Cells/b.txt").as_deref(), Some(&b"two"[..]));
+    // A change from the other device waits, and the rest still syncs.
+    d[1].write("Bio/a.txt", b"edited");
+    d[1].write("Art/new.txt", b"new");
+    d[1].remove("Bio/Cells/b.txt");
+    settle(&d, 3);
+    assert_eq!(fs::read(moved.join("Cells/b.txt")).expect("untouched"), b"two");
+    assert_eq!(d[0].read("Art/new.txt").as_deref(), Some(&b"new"[..]));
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"edited"[..]));
+    // With the folder back in place, the edit arrives.
+    fs::remove_file(d[0].root().join("Bio")).expect("unlinks");
+    fs::rename(&moved, d[0].root().join("Bio")).expect("moves back");
+    settle(&d, 3);
+    assert_eq!(d[0].read("Bio/a.txt").as_deref(), Some(&b"edited"[..]));
+    assert_eq!(d[0].files(), d[1].files());
+}
+
+#[test]
+fn trusting_storage_still_takes_in_what_other_devices_changed_meanwhile() {
+    let store = MemoryBackend::new();
+    let d = devices(Arc::new(store.clone()), 3);
+    d[0].write("Bio/a.txt", b"one");
+    settle(&d, 2);
+    let old = store.snapshot();
+    d[0].write("Bio/a.txt", b"two");
+    d[0].engine.sync().expect("syncs");
+    d[1].engine.sync().expect("syncs");
+    for name in store.snapshot().keys() {
+        store.remove_raw(name);
+    }
+    for (name, bytes) in old {
+        store.set_raw(&name, bytes);
+    }
+    // The third device writes a note that the second has not read when it accepts the storage.
+    d[2].write("Bio/third.txt", b"from the third");
+    d[2].engine.sync().expect("syncs");
+    assert_eq!(d[1].engine.sync().unwrap_err(), SyncError::Rollback);
+    d[1].engine.trust_storage().expect("trusts");
+    d[1].engine.sync().expect("syncs");
+    assert_eq!(d[1].read("Bio/third.txt").as_deref(), Some(&b"from the third"[..]));
+}
+
+#[test]
+fn sync_storage_inside_the_notes_folder_is_not_synced_as_notes() {
+    for place in ["Sync", ""] {
+        let dir = tempfile::tempdir().expect("temp");
+        let notes = dir.path().join("notes");
+        let store: Arc<dyn Backend> = Arc::new(FolderBackend::new(notes.join(place)).expect("folder"));
+        let d = devices(store.clone(), 1);
+        let (_, secret) = opennote_sync::vault::new_device().expect("device");
+        let keys = keys_for(store.as_ref());
+        opennote_sync::vault::add_device(store.as_ref(), &keys, "here", &secret, "here", 0).expect("adds");
+        let here = Engine::new(&notes, store, keys, "here", dir.path().join("state.json"));
+        fs::create_dir_all(notes.join("Bio")).expect("dirs");
+        fs::write(notes.join("Bio/todo.txt"), b"buy a microscope").expect("write");
+        for _ in 0..3 {
+            here.sync().expect("syncs");
+            d[0].engine.sync().expect("syncs");
+        }
+        let files: Vec<String> = d[0].files().into_keys().collect();
+        assert_eq!(files, ["Bio/todo.txt"], "{place:?}");
+    }
 }

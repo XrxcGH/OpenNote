@@ -180,7 +180,7 @@ impl Engine {
         } = moved;
         let acted: BTreeSet<&str> = plan.actions.iter().map(Action::path).collect();
         for (path, entry) in &plan.merged {
-            if files.contains_key(path) || deferred.contains_key(path) {
+            if files.contains_key(path) {
                 continue;
             }
             let agrees = !acted.contains(path.as_str()) && (entry.deleted || plan.prints.contains_key(path));
@@ -415,7 +415,11 @@ impl Engine {
             (None, None) => true,
             (None, Some(_)) | (Some(_), None) => false,
             (Some(id), Some(print)) => {
-                if plan.prints.get(path) == Some(&print) {
+                // A file the scan couldn't see is behind a link, and nothing is changed through one.
+                let Some(seen) = plan.prints.get(path) else {
+                    return false;
+                };
+                if *seen == print {
                     return true;
                 }
                 local::hash_file(target, &self.keys.chunk, &self.keys.content)
