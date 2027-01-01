@@ -144,9 +144,23 @@ impl Unlocked {
         bytes: &[u8],
         create_new: bool,
     ) -> Result<Committed, FsError> {
+        self.write_with(inner, rel, bytes, create_new, None)
+    }
+
+    /// [`Unlocked::write`], and for `section.json` with `header` in place of the section's own. The section takes it
+    /// only once both the sealed file and the public one hold it, so a write that fails changes no key in memory.
+    pub(super) fn write_with(
+        &self,
+        inner: &dyn Fs,
+        rel: &str,
+        bytes: &[u8],
+        create_new: bool,
+        header: Option<Value>,
+    ) -> Result<Committed, FsError> {
         let path = self.path_of(rel);
         let mut st = self.state();
         self.refresh(inner, &mut st)?;
+        let header = header.unwrap_or_else(|| st.header.clone());
         if !st.manifest.dir_exists(parent_rel(rel)) {
             return Err(fs_error(FsErrorKind::NotFound, &path));
         }
@@ -155,7 +169,7 @@ impl Unlocked {
         }
         let stored = if rel == SECTION_JSON {
             // The header in memory is the one that counts: the core's copy may predate a new key slot.
-            Zeroizing::new(with_encryption(bytes, Some(st.header.clone())))
+            Zeroizing::new(with_encryption(bytes, Some(header.clone())))
         } else {
             Zeroizing::new(bytes.to_vec())
         };
@@ -195,7 +209,8 @@ impl Unlocked {
         st.manifest = next;
         st.unseen.remove(rel);
         if rel == SECTION_JSON {
-            inner.replace_durable(&self.dir.join(SECTION_JSON), &public_section(&stored, &st.header))?;
+            inner.replace_durable(&self.dir.join(SECTION_JSON), &public_section(&stored, &header))?;
+            st.header = header;
         }
         drop(st);
         if let Some(old) = old {

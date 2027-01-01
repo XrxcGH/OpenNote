@@ -456,6 +456,36 @@ fn removing_protection_that_fails_leaves_no_readable_file_it_wrote() {
     assert_eq!(faults.get(&dir.join(&page).join("page.json")).unwrap(), SECRET_TEXT);
 }
 
+#[test]
+fn a_password_change_that_fails_keeps_the_old_password_after_a_later_save() {
+    for file in ["S1/section.json", "S1/.sealed/manifest"] {
+        let page = page_id();
+        let (faults, dir, fs) = faulty_section(&page);
+        fs.protect(&dir, "S1", pw()).unwrap();
+        faults.inject(FaultRule {
+            pattern: file.into(),
+            kind: FsErrorKind::DiskFull,
+            times: Some(1),
+        });
+        let other = format!("{}-other", pw());
+        assert!(fs.set_slot(&dir, Secret::Password(&other), None).is_err(), "{file}");
+
+        // Any later save of section.json, such as for a new page, writes the header in memory.
+        let section_json = dir.join("section.json");
+        let bytes = fs.read(&section_json, 1 << 20).unwrap();
+        fs.replace_durable(&section_json, &bytes).unwrap();
+        fs.lock(&dir);
+        assert!(
+            matches!(
+                fs.unlock(&dir, "S1", Secret::Password(&other)),
+                Err(ProtectError::Wrong)
+            ),
+            "{file}"
+        );
+        fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    }
+}
+
 fn revision() -> RevisionId {
     RevisionId::generate(&SystemClock::new())
 }

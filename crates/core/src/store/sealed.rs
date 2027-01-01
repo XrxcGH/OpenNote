@@ -496,15 +496,24 @@ impl SealedFs {
     }
 
     fn rewrite_header(&self, open: &Arc<Unlocked>, edit: impl FnOnce(&Value) -> Value) -> Result<(), ProtectError> {
-        // Before the edit, so that a header from disk doesn't replace the edited one at the write.
+        // Before the edit, so that it starts from a header another device may have brought.
         open.refresh(self.inner.as_ref(), &mut open.state())?;
-        let stored = open.read(self.inner.as_ref(), SECTION_JSON)?;
-        {
-            let mut st = open.state();
-            st.header = edit(&st.header);
+        let before = open.state().header.clone();
+        let done = self.put_header(open, edit(&before));
+        if done.is_err() {
+            // The write may have reached one of the two files, and the person is told that nothing changed.
+            let _ = self.put_header(open, before.clone());
+            open.state().header = before;
         }
-        open.write(self.inner.as_ref(), SECTION_JSON, &stored, false)?;
-        Ok(())
+        done.map_err(Into::into)
+    }
+
+    fn put_header(&self, open: &Unlocked, header: Value) -> Result<(), FsError> {
+        let inner = self.inner.as_ref();
+        open.refresh(inner, &mut open.state())?;
+        let stored = open.read(inner, SECTION_JSON)?;
+        open.write_with(inner, SECTION_JSON, &stored, false, Some(header))
+            .map(|_| ())
     }
 
     /// The challenge of the section's Hello slot, if it has one.
