@@ -13,9 +13,11 @@ use std::path::Path;
 
 use super::enml::EnmlStats;
 use super::files::{import_files, Converted, ConvertedPage, FileConverter};
+use super::folder::describe_encoding;
 use super::html::describe;
 use super::html_note;
-use super::mht::{place_images, Resources};
+use super::links::read_data_image;
+use super::mht::{part_text, place_images, Resources};
 use super::mime::{self, Container, Part};
 use crate::assets::{is_image, mime_from_extension};
 use crate::dates::parse_date;
@@ -24,7 +26,6 @@ use crate::error::{InteropError, Result};
 use crate::page_builder::PageBuilder;
 use crate::report::{PageReport, Report};
 use crate::sink::{ImportEnv, ImportSink};
-use crate::text::decode_labelled;
 
 /// The largest message that is read into memory.
 const MAX_BYTES: u64 = 256 << 20;
@@ -99,13 +100,18 @@ fn text_blocks<'m>(
     message: &'m mime::Message,
     part: &'m Part,
     used: &RefCell<Vec<(String, &'m Part)>>,
+    report: &mut PageReport,
 ) -> (Vec<Block>, Option<EnmlStats>) {
-    let text = decode_labelled(&part.body, part.charset.as_deref().unwrap_or("utf-8"));
+    let text = part_text(part);
+    describe_encoding(&text, report);
     if part.content_type != "text/html" {
         return (plain_blocks(&text.text), None);
     }
     let resources = Resources::new(&message.parts, part);
     let image_dest = |src: &str| -> Option<String> {
+        if read_data_image(src).is_some() {
+            return Some(src.to_owned());
+        }
         let part = resources.find(src)?;
         let key = format!("{:p}", part);
         let mut used = used.borrow_mut();
@@ -137,7 +143,7 @@ fn convert_message(bytes: &[u8], name: &str, env: &ImportEnv<'_>) -> Result<Conv
     let used: RefCell<Vec<(String, &Part)>> = RefCell::new(Vec::new());
     let mut stats = Vec::new();
     for part in &texts {
-        let (text, found) = text_blocks(&message, part, &used);
+        let (text, found) = text_blocks(&message, part, &used, &mut report);
         blocks.extend(text);
         stats.extend(found);
     }
@@ -188,8 +194,9 @@ fn convert_message(bytes: &[u8], name: &str, env: &ImportEnv<'_>) -> Result<Conv
     report.came_over_count(placed, "inline picture", "inline pictures");
     report.came_over_count(images, "attached picture", "attached pictures");
     report.came_over_count(files, "attached file", "attached files");
+    let missing = stats.iter().map(|s| s.missing_images).sum::<usize>();
     report.skipped_count(
-        lost,
+        lost + missing,
         (
             "inline picture that is not in the message",
             "inline pictures that are not in the message",
@@ -384,5 +391,31 @@ mod tests {
              --b2\nContent-Type: text/plain\n\nplain\n--b2\nContent-Type: text/html\n\n<p>Rich</p>\n--b2--\n\n--b--\n",
         );
         assert_eq!(text_of(&page), "Rich");
+    }
+
+    #[test]
+    fn pictures_that_stay_behind_and_guessed_text_are_reported() {
+        let html = "Content-Type: text/html\r\n\r\n<p>One<img src=\"cid:gone\"><img src=\"https://example.org/a.png\"></p>\r\n";
+        let (page, report) = page_of(html);
+        assert!(
+            report.contains("1 inline picture that is not in the message"),
+            "{report}"
+        );
+        assert!(report.contains("1 image on the web"), "{report}");
+        assert!(text_of(&page).contains("https://example.org/a.png"));
+        let world = TestEnv::new();
+        let env = world.env();
+        let done = convert_message(b"Subject: x\r\n\r\ncaf\xe9", "mail", &env).expect("converts");
+        assert_eq!(text_of(&done.pages[0].page.page), "caf\u{e9}");
+        assert!(done.pages[0].report.entries.iter().any(|e| e.what == "text encoding"));
+    }
+
+    #[test]
+    fn a_picture_written_into_the_html_becomes_a_picture() {
+        let data = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, crate::testing::png_bytes());
+        let (page, report) = page_of(&format!(
+            "Content-Type: text/html\r\n\r\n<p>Logo <img src=\"data:image/png;base64,{data}\"></p>\r\n"
+        ));
+        assert_eq!(page.assets.len(), 1, "{report}");
     }
 }

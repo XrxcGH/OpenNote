@@ -66,6 +66,12 @@ pub(super) fn describe(stats: &EnmlStats, report: &mut PageReport) {
         "OpenNote keeps bold, italic, underline, and color only.",
     );
     stats.describe_tables(report);
+    let remote = ("image on the web", "images on the web");
+    report.simplified_count(
+        stats.remote_images,
+        remote,
+        "Imports do not go online, so each became a link.",
+    );
     let anchors = ("link to a place in the same page", "links to places in the same page");
     report.simplified_count(stats.anchors, anchors, "Only the link text was kept.");
     let dropped = ("link that cannot be followed", "links that cannot be followed");

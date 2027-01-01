@@ -334,7 +334,7 @@ fn import_note(
     Ok(Imported::Page(Box::new((builder.finish()?, report))))
 }
 
-fn describe_encoding(decoded: &Decoded, report: &mut PageReport) {
+pub(super) fn describe_encoding(decoded: &Decoded, report: &mut PageReport) {
     if decoded.guessed {
         report.simplified(
             "text encoding",
