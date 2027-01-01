@@ -576,3 +576,9 @@ fn text_with_a_reading_aid_or_a_set_direction_comes_over() {
     assert_eq!(markdown_of(&sink), "In \u{6771} one two");
     assert!(report.contains("1 reading aid"), "{report}");
 }
+
+#[test]
+fn a_document_inside_the_document_is_reported() {
+    let body = format!(r#"<w:p>{}</w:p><w:altChunk r:id="rId5"/>"#, plain("Before"));
+    assert_eq!(skipped_of(&body).1, ["1 inserted file"]);
+}

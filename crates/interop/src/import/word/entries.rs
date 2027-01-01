@@ -146,6 +146,11 @@ pub(super) fn loss_entries<R: Read + Seek>(
         "The text came over without the small text above it.",
     );
     report.skipped_count(
+        stats.inserted_files,
+        ("inserted file", "inserted files"),
+        "Word shows another file here. Open the document in Word, save it, and import it again.",
+    );
+    report.skipped_count(
         stats.symbols,
         ("symbol", "symbols"),
         "A picture font draws them, and they have no known character.",

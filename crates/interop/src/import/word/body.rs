@@ -104,6 +104,8 @@ pub(super) struct Stats {
     pub objects: usize,
     /// Small text above other text, as in Japanese.
     pub reading_aids: usize,
+    /// Whole files that the document takes in, such as a web page.
+    pub inserted_files: usize,
     /// Equations that have no TeX here, so they are left out.
     pub equations: usize,
     /// Equations that came over as TeX.
@@ -281,6 +283,7 @@ impl<'a> Reader<'a> {
                     }
                 }
                 "w:customxml" | "w:smarttag" | "w:txbxcontent" => self.block_content(e, items),
+                "w:altchunk" => self.stats.inserted_files += 1,
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
                 "m:omath" | "m:omathpara" => {
