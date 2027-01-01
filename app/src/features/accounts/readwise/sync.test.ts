@@ -91,7 +91,7 @@ describe('syncReadwise', () => {
     expect((await notes.listNotebooks()).length).toBe(1);
   });
 
-  it('keeps what the person wrote in a block that the sync made', async () => {
+  it.each(['this version', 'an older version'])('keeps what the person wrote in a block made by %s', async (made) => {
     const { deps, mock, host, pages } = rig([
       book(1, 'One', 'books', [
         { id: 1, text: 'A', updated: '2026-10-01T00:00:00Z' },
@@ -101,6 +101,10 @@ describe('syncReadwise', () => {
     await syncReadwise(deps);
     const saved = (await host.stateGet<ReadwiseState>(STATE_NAME)) as ReadwiseState;
     const pageId = saved.books['1']?.page ?? '';
+    if (made === 'an older version') {
+      for (const one of Object.values(saved.books)) delete one.marks;
+      await host.stateSet(STATE_NAME, saved);
+    }
     const open = await pages.open(pageId, { viewport: null });
     const edits = open.initial.blocks.map((block) => ({
       edit: 'setText' as const,

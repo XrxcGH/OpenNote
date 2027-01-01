@@ -104,7 +104,9 @@ async function writeBook(pages: PagesClient, pageId: string, book: ExportBook, k
   const marks = { ...known.marks };
   const state: BookState = { page: pageId, header: known.header, highlights: { ...known.highlights }, marks };
   // A block that the person wrote in is theirs: it stays, and what changed at Readwise goes in a block of its own.
-  const isTheirs = (block: string, present: string): boolean => (marks[block] ?? markOf(present)) !== markOf(present);
+  // A block without a mark, from an older version, is the sync's own only while it says what Readwise says.
+  const isTheirs = (block: string, present: string, sent: string): boolean =>
+    (marks[block] ?? markOf(sent)) !== markOf(present);
   const change: BookChange = { state, added: 0, updated: 0, removed: 0 };
   try {
     let last = open.initial.blocks.at(-1)?.id;
@@ -115,8 +117,10 @@ async function writeBook(pages: PagesClient, pageId: string, book: ExportBook, k
         state.header = await insertAfter(open, header, undefined);
         marks[state.header] = markOf(header);
         last ??= state.header;
-      } else if (current !== header && !isTheirs(state.header, current)) {
-        await open.send({ edits: [{ edit: 'setText', block: state.header, markdown: header }] });
+      } else if (!isTheirs(state.header, current, header)) {
+        if (current !== header) {
+          await open.send({ edits: [{ edit: 'setText', block: state.header, markdown: header }] });
+        }
         marks[state.header] = markOf(header);
       }
     }
@@ -124,8 +128,10 @@ async function writeBook(pages: PagesClient, pageId: string, book: ExportBook, k
       const key = String(highlight.id);
       const block = state.highlights[key];
       const present = block ? markdownOf(open, block) : null;
+      const markdown = highlightMarkdown(highlight);
+      const theirs = block !== undefined && present !== null && isTheirs(block, present, markdown);
       if (highlight.is_deleted) {
-        if (block && present !== null && !isTheirs(block, present)) {
+        if (block && present !== null && !theirs) {
           await open.send({ edits: [{ edit: 'deleteBlocks', blocks: [block] }] });
         }
         if (block) {
@@ -135,15 +141,13 @@ async function writeBook(pages: PagesClient, pageId: string, book: ExportBook, k
         }
         continue;
       }
-      const markdown = highlightMarkdown(highlight);
-      const theirs = block !== undefined && present !== null && isTheirs(block, present);
       if (theirs && marks[block] === markOf(markdown)) continue;
       if (block && present !== null && !theirs) {
         if (present !== markdown) {
           await open.send({ edits: [{ edit: 'setText', block, markdown }] });
-          marks[block] = markOf(markdown);
           change.updated += 1;
         }
+        marks[block] = markOf(markdown);
         continue;
       }
       const id = await insertAfter(open, markdown, theirs ? block : last);

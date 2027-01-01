@@ -133,12 +133,13 @@ export async function updateHeader(
   const open = await pages.open(pageId, { viewport: null });
   try {
     const there = new Map(open.initial.blocks.map((block) => [block.id, markOf(String(block.data.markdown ?? ''))]));
+    const wanted = texts.map(markOf);
+    // Without a mark, only a text that is still wanted is known to be the sync's own. Any other may hold the person's.
     const earlier = header.blocks.flatMap((id, at) => {
       const now = there.get(id);
-      return now === undefined ? [] : [{ id, now, wrote: header.marks?.[at] ?? now }];
+      return now === undefined ? [] : [{ id, now, wrote: header.marks?.[at] ?? (wanted.includes(now) ? now : null) }];
     });
-    const wanted = texts.map(markOf);
-    const old = earlier.filter((one) => !wanted.includes(one.wrote) && one.now === one.wrote).map((one) => one.id);
+    const old = earlier.filter((one) => one.now === one.wrote && !wanted.includes(one.now)).map((one) => one.id);
     if (old.length > 0) await open.send({ edits: [{ edit: 'deleteBlocks', blocks: old }] });
     const first = open.initial.blocks.find((block) => !old.includes(block.id));
     const blocks: string[] = [];
