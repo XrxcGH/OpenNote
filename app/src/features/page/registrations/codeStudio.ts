@@ -147,7 +147,9 @@ beforeExit.register({
   id: 'code.studio.exiting',
   order: 9,
   run: async () => {
-    window.dispatchEvent(new CustomEvent('opennote:codestudio-exiting'));
+    const waits: Promise<void>[] = [];
+    window.dispatchEvent(new CustomEvent('opennote:codestudio-exiting', { detail: { waits } }));
+    await Promise.all(waits);
     return { ok: true };
   },
 });

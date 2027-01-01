@@ -9,6 +9,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, PluginView } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { editorExtensions } from '../extensions/kit';
+import { readBrowserSelection } from '../keySelection';
 import { paraFormat } from './attributes';
 import type { TabLeader, TabStop } from './attributes';
 import { getDefaultTab, onDefaultTab } from './defaultTab';
@@ -210,8 +211,7 @@ class TabLayoutView implements PluginView {
       this.resize.observe(view.dom);
     }
     this.stopTab = onDefaultTab(() => {
-      if (this.view.isDestroyed) return;
-      this.view.dispatch(this.view.state.tr.setMeta(REMEASURE, true).setMeta('addToHistory', false));
+      this.redraw(REMEASURE, true);
     });
     this.schedule();
   }
@@ -223,7 +223,14 @@ class TabLayoutView implements PluginView {
     if (width === this.width || this.view.isDestroyed) return;
     const first = Number.isNaN(this.width);
     this.width = width;
-    if (!first) this.view.dispatch(this.view.state.tr.setMeta(REMEASURE, true).setMeta('addToHistory', false));
+    if (!first) this.redraw(REMEASURE, true);
+  }
+
+  /** A redraw puts the editor's selection back, so it reads a click it has not read yet. */
+  private redraw(meta: string, value: unknown): void {
+    if (this.view.isDestroyed) return;
+    readBrowserSelection(this.view);
+    this.view.dispatch(this.view.state.tr.setMeta(meta, value).setMeta('addToHistory', false));
   }
 
   private schedule(): void {
@@ -235,6 +242,8 @@ class TabLayoutView implements PluginView {
 
   private run(): void {
     this.frame = 0;
+    // Read first, so a click the editor has not read yet is not drawn over and the tabs are measured as they are.
+    if (!this.view.isDestroyed) readBrowserSelection(this.view);
     const state = this.view.isDestroyed ? undefined : key.getState(this.view.state);
     const frame = state && state.dirty.size > 0 ? frameOf(this.view) : null;
     if (!state || !frame) return;

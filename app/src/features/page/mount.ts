@@ -304,7 +304,8 @@ function titleBand(world: HTMLElement, parts: TitleParts, options: MountOptions)
     band: options.title.band ?? null,
     readOnly: page.readOnly !== null,
     send(title) {
-      void sync.send(batch(title));
+      // The queue holds a refused title and reports it.
+      void sync.send(batch(title)).catch(() => undefined);
       options.title?.onSend?.(title);
     },
     enterPage() {

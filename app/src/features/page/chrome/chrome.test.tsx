@@ -1,5 +1,6 @@
 // The chrome's grip names its text box by the box's first line. Typing goes to the editor, not the block layer's copy.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { startUpSettled } from '../../../boot/startUp';
 import { cleanupPages, renderPage } from '../test/harness';
 import { textPageFixture } from '../test/fixtures';
 import { inkFrameShown } from '../seams/selectionStore';
@@ -26,6 +27,8 @@ describe('the grip of a text box in the selection frame', () => {
   it('is left off while the ink frame shows the selection, and comes back after', async () => {
     const fixture = textPageFixture('Framed');
     const harness = await renderPage({ fixture });
+    // The ink tools load with the first page shown. As they arrive they say no ink frame is up, over this test's own.
+    await startUpSettled();
     const id = fixture.page.blocks[0].id;
     harness.mounted.objects.select([id]);
     const handles = () => harness.mounted.chrome.element.querySelectorAll('[data-handle]').length;

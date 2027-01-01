@@ -155,6 +155,39 @@ describe('static highlighting', () => {
   });
 });
 
+/** A static code block on a clock where each of the first `slow` highlights takes 25 ms. */
+async function paintedAfter(slow: number): Promise<{ root: HTMLElement; highlights: number }> {
+  const doc: PMNode = parseTextBlock('```js\nlet a = 2;\n```');
+  const root = document.body.appendChild(document.createElement('div'));
+  renderStatic(doc, root);
+  let reads = 0;
+  // The clock is read twice for each highlight, so every second read ends one.
+  let now = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => (++reads % 2 === 0 && reads <= slow * 2 ? (now += 25) : now));
+  const spy = vi.spyOn(engine, 'highlight');
+  let finished = false;
+  void highlightStatic(root, doc).then(() => (finished = true));
+  await vi.waitFor(() => {
+    runIdle();
+    expect(finished).toBe(true);
+  });
+  return { root, highlights: spy.mock.calls.length };
+}
+
+describe('a slow static block', () => {
+  it('is tried once more, so one busy moment leaves no block without colors', async () => {
+    const { root, highlights } = await paintedAfter(1);
+    expect(highlights).toBe(2);
+    expect(root.querySelector(`.${tokenClass('keyword')}`)?.textContent).toBe('let');
+  });
+
+  it('stays plain when it is slow both times', async () => {
+    const { root, highlights } = await paintedAfter(5);
+    expect(highlights).toBe(2);
+    expect(root.querySelector(`.${tokenClass('keyword')}`)).toBeNull();
+  });
+});
+
 describe('the grammar map', () => {
   it('maps highlight.js scopes to the eight code colors', () => {
     expect(kindOf(['hljs-title', 'class_'])).toBe('type');
@@ -170,5 +203,17 @@ describe('the grammar map', () => {
     expect(grammarReady(python.grammar)).toBe(false);
     await loadGrammar(python.grammar);
     expect(grammarReady(python.grammar)).toBe(true);
+  });
+});
+
+describe('a click the editor has not read yet', () => {
+  it('is kept when colors arrive', () => {
+    const editor = highlighted('Text\n\n```js\nconst a = 1;\n```');
+    editor.view.focus();
+    // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
+    document.getSelection()!.collapse(editor.view.dom.querySelector('p')!.firstChild, 2);
+    runIdle();
+    expect(colored(editor, 'keyword')).toEqual(['const']);
+    expect(editor.state.selection.head).toBe(3);
   });
 });
