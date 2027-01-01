@@ -26,11 +26,19 @@ The core reads and writes every file through a file system seam, and `SealedFs` 
 
 Protecting, unlocking, locking, and removing protection close the notebook and open it again, so its pages save and close first. If a page can't be saved, the call fails, so nothing closes. A wrong password is found before anything closes. Closing a notebook locks its sections. The shell locks every section when Windows locks or the PC sleeps. The interface locks them after a chosen idle time, and when the person leaves the section.
 
+### Sync and damaged files
+
 A sync tool may replace the manifest while the section is unlocked, so every change reads it again first and builds on what is on disk. A file that changed there and wasn't read before a write is kept: a page's as a conflict copy, any other beside itself.
+
+When a protected section's public `section.json` is damaged, the section stays protected. The tree lists it as locked, unlocking says that it is damaged, and OpenNote never writes over the file, which may still hold the key slots. It isn't rebuilt from its folders like a plain section's file. It can't be renamed, moved, or sent to Trash until a good copy of the file comes back from a backup or from sync.
 
 Another device may add or edit plain files before it learns that the section was protected. Unlocking seals what the sealed set lacks before it removes anything plain: a new page is listed, and another revision of a page becomes its conflict copy. A page that can't be read whole stays as it is. Blobs the manifest doesn't name stay, because a newer manifest may still be on its way.
 
-Protecting seals every file of the section, loose files and `.damaged/` copies included. It drops `page.md`, `ink.svg`, and page history, and deletes the journals and recovery files of its pages on this PC. It is refused while a journal of one of them still waits to be recovered. Recovery never writes into a protected section that isn't unlocked. A readable file that can't be removed is reported, and the next unlock tries again for the section's folder and journals, not for the `recovery/` folder. Removing protection that fails part way removes the plain files it wrote.
+### Protecting and removing protection
+
+Protecting seals every file of the section, loose files and `.damaged/` copies included. It removes the plain files the way an unlock does, so one that a sync tool changed or added meanwhile is sealed first. It drops `page.md`, `ink.svg`, and page history, and deletes the journals and recovery files of its pages on this PC. It is refused while a journal of one of them still waits to be recovered. Recovery never writes into a protected section that isn't unlocked. A readable file that can't be removed is reported, and the next unlock tries again for the section's folder and journals, not for the `recovery/` folder.
+
+Removing protection that fails part way removes the plain files it wrote. Removing protection is refused while another version of the section that sync kept (ADR 0049) needs this section's key, because the header being removed is the only way to that key. The person switches to that version or removes it first.
 
 Protecting doesn't purge Trash, which may hold readable copies of the section's pages. The interface says how many items do and offers to delete them.
 
