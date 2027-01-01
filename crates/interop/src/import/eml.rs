@@ -269,4 +269,32 @@ mod tests {
             .iter()
             .any(|e| e.what.contains("attached file")));
     }
+
+    /// A page made from a message, and what its report says.
+    fn page_of(mail: &str) -> (opennote_core::model::Page, String) {
+        let world = TestEnv::new();
+        let env = world.env();
+        let done = convert_message(mail.as_bytes(), "mail", &env).expect("converts");
+        let made = done.pages.into_iter().next().expect("a page");
+        let report: Vec<String> = made.report.entries.iter().map(|e| format!("{:?}", e)).collect();
+        (made.page.page, report.join("\n"))
+    }
+
+    fn files(page: &opennote_core::model::Page) -> Vec<&str> {
+        let mut names: Vec<&str> = page.assets.values().map(|a| a.name.as_str()).collect();
+        names.sort_unstable();
+        names
+    }
+
+    #[test]
+    fn attachments_named_in_the_extended_form_come_over_with_their_names() {
+        let (page, report) = page_of(
+            "Content-Type: multipart/mixed; boundary=b1\r\n\r\n--b1\r\nContent-Type: text/plain\r\n\r\nHello\r\n\
+             --b1\r\nContent-Type: text/csv\r\n\
+             Content-Disposition: attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.csv\r\n\r\na,b\r\n\
+             --b1\r\nContent-Type: text/plain\r\n\
+             Content-Disposition: attachment; filename*0*=utf-8'en'long%20;\r\n filename*1=\"name.txt\"\r\n\r\nx\r\n--b1--\r\n",
+        );
+        assert_eq!(files(&page), ["long name.txt", "r\u{e9}sum\u{e9}.csv"], "{report}");
+    }
 }

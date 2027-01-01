@@ -8,6 +8,8 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 
+use super::scan::percent_bytes;
+
 /// A part of a message, decoded.
 #[derive(Clone, Debug, Default)]
 pub struct Part {
@@ -123,6 +125,47 @@ fn param(value: &str, name: &str) -> Option<String> {
     None
 }
 
+/// A file name parameter, in the plain form or in the forms of RFC 2231: `filename*=UTF-8''r%C3%A9sum%C3%A9.pdf`, and
+/// a long name cut into `filename*0`, `filename*1`, and so on.
+fn name_param(value: &str, name: &str) -> Option<String> {
+    if let Some(whole) = param(value, &format!("{name}*")) {
+        let (charset, text) = split_charset(&whole);
+        return Some(crate::text::decode_labelled(&percent_bytes(text), charset).text);
+    }
+    let mut charset = "utf-8".to_owned();
+    let mut bytes = Vec::new();
+    for n in 0.. {
+        if let Some(piece) = param(value, &format!("{name}*{n}*")) {
+            let (label, text) = if n == 0 {
+                split_charset(&piece)
+            } else {
+                ("", piece.as_str())
+            };
+            if n == 0 {
+                charset = label.to_owned();
+            }
+            bytes.extend(percent_bytes(text));
+        } else if let Some(piece) = param(value, &format!("{name}*{n}")) {
+            bytes.extend(piece.bytes());
+        } else {
+            break;
+        }
+    }
+    if bytes.is_empty() {
+        return param(value, name).map(|n| decode_words(&n));
+    }
+    Some(crate::text::decode_labelled(&bytes, &charset).text)
+}
+
+/// Splits `charset'language'text`. Text without the two marks is all text, in UTF-8.
+fn split_charset(value: &str) -> (&str, &str) {
+    let mut parts = value.splitn(3, '\'');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(charset), Some(_), Some(text)) => (charset, text),
+        _ => ("utf-8", value),
+    }
+}
+
 fn read_entity(headers: &Headers, body: &[u8], parts: &mut Vec<Part>, depth: usize) {
     let content_type = header(headers, "content-type").unwrap_or_else(|| "text/plain".to_owned());
     let base = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
@@ -152,9 +195,7 @@ fn read_entity(headers: &Headers, body: &[u8], parts: &mut Vec<Part>, depth: usi
         charset: param(&content_type, "charset"),
         location: header(headers, "content-location").map(|l| l.trim().to_owned()),
         id: header(headers, "content-id").map(|i| i.trim().trim_matches(['<', '>']).to_owned()),
-        file_name: param(&disposition, "filename")
-            .or_else(|| param(&content_type, "name"))
-            .map(|n| decode_words(&n)),
+        file_name: name_param(&disposition, "filename").or_else(|| name_param(&content_type, "name")),
         body: decoded,
     });
 }

@@ -296,6 +296,11 @@ fn normalize(from_dir: &[String], dest: &str) -> Option<String> {
 
 /// Decodes `%20` and the like. Invalid sequences stay as written.
 pub fn percent_decode(text: &str) -> String {
+    String::from_utf8_lossy(&percent_bytes(text)).into_owned()
+}
+
+/// The bytes that text with `%20` and the like stands for, in whatever encoding they are.
+pub fn percent_bytes(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -320,5 +325,5 @@ pub fn percent_decode(text: &str) -> String {
             }
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
