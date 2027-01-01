@@ -10,6 +10,7 @@ import { tableSchema } from '../../../editor/schema/schema';
 import type { TableData } from '../../../editor/schema/specs';
 import type { TableExtraHost } from '../../page';
 import { EN_US, formatValue, totalsRow } from '../engine';
+import { deriveChartData } from '../engine/chart';
 import type { Table } from '../engine';
 import type { WorkerLike } from '../engine/worker/client';
 import { respond } from '../engine/worker/run';
@@ -231,6 +232,17 @@ describe('the typed table', () => {
     expect(model.table.rows[4].cells.slice(2).map((cell) => cell.value)).toEqual([2, 1200]);
     expect(totalsRow(model.table, [0, 1, 2, 3])[1]).toBe(1205);
     expect(model.table.rows.slice(0, 4).map((row) => row.cells[1].value)).toEqual(['5', 'n/a', '$1,200', '007']);
+    // CELL and a scatter chart read the cell as SUM does.
+    const asked = [...texts, ['c', '=CELL("type", B1)', '=CELL("type", B2)', '=CELL("contents", B1)']];
+    const cells = buildModel(gridOf(dataOf(asked)), smart, EN_US);
+    expect(cells.table.rows[5].cells.slice(1).map((cell) => cell.value)).toEqual(['v', 'l', 5]);
+    const chart = deriveChartData(
+      model.table,
+      [0, 1, 2, 3],
+      { kind: 'scatter', x: 0, series: [1], maxBars: 10, maxPoints: 10, otherLabel: '' },
+      EN_US,
+    );
+    expect(chart.series[0]?.points.map((point) => point.y)).toEqual([5, 1200]);
     // A column the person set to Text counts no numbers.
     const asText = buildModel(gridOf(dataOf(texts)), withColumn(smart, 'qty', { type: 'text' }), EN_US);
     expect(totalsRow(asText.table, [0, 1, 2, 3])[1]).toBeNull();
