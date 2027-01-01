@@ -8,7 +8,7 @@ import type { MarkdownCache } from '../../../editor/markdown';
 import type { BeforeExitAnswer } from '../../../registries/types';
 import { sendingPage } from '../../../services/pages/saveHealth';
 import { PageServiceError } from '../../../services/pages/types';
-import type { AppliedFrame, BlockId, Edit, EditBatch, OpenPage, TxnAck } from '../../../services/pages/types';
+import type { AppliedFrame, BlockId, Edit, EditBatch, JsonPatch, OpenPage, TxnAck } from '../../../services/pages/types';
 import { t } from '../../../strings/t';
 import { showToast } from '../../../ui/toast';
 import { describeStep } from './describe';
@@ -169,12 +169,26 @@ export function joinEdits(edits: readonly Edit[]): Edit[] {
   return out;
 }
 
+type PageField = 'title' | 'properties';
+
+/** The parts of an edit that set the page's title or properties, each as an edit of its own. */
+function pageFields(edit: Edit): [PageField, Edit][] {
+  if (edit.edit !== 'setPage') return [];
+  const out: [PageField, Edit][] = [];
+  if (edit.title !== undefined) out.push(['title', { edit: 'setPage', title: edit.title }]);
+  const properties = (edit.view as { properties?: unknown } | undefined)?.properties;
+  if (properties !== undefined) out.push(['properties', { edit: 'setPage', view: { properties } as JsonPatch }]);
+  return out;
+}
+
 class Queue implements SyncQueue, QueueInternals {
   readonly mirror: Mirror;
   private readonly handles = new Set<Flushable>();
   private readonly listeners = new Set<(state: UndoState) => void>();
   private readonly stepListeners = new Set<(frame: AppliedFrame) => void>();
   private readonly waiting = new Map<BlockId, Edit[]>();
+  /** A title or properties the core refused, sent again by the next flush unless a newer one replaces it. */
+  private readonly refused = new Map<PageField, Edit>();
   private gate: (() => Promise<void>) | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private steps: Promise<void> = Promise.resolve();
@@ -228,6 +242,10 @@ class Queue implements SyncQueue, QueueInternals {
     const flushes = [...this.handles].map((handle) => handle.flush(reason));
     if (this.waiting.size > 0) flushes.push(this.enqueue(() => null, null).then(() => undefined));
     await Promise.all(flushes);
+    // After the flushes: one that carries a newer title or properties replaces the refused one.
+    if (this.refused.size === 0) return;
+    const again = () => (this.refused.size > 0 ? { edits: [...this.refused.values()] } : null);
+    await this.enqueue(again, null).catch((error: unknown) => reportSendError(this, error));
   }
 
   undo(): Promise<void> {
@@ -279,7 +297,7 @@ class Queue implements SyncQueue, QueueInternals {
   }
 
   hasUnsent(): boolean {
-    return this.waiting.size > 0 || [...this.handles].some((handle) => handle.pending());
+    return this.waiting.size > 0 || this.refused.size > 0 || [...this.handles].some((handle) => handle.pending());
   }
 
   track(handle: Flushable): () => void {
@@ -308,16 +326,23 @@ class Queue implements SyncQueue, QueueInternals {
     const batch: EditBatch = built
       ? { ...built, edits: joinEdits([...built.edits, ...extra]) }
       : { edits: joinEdits(extra) };
+    const fields = batch.edits.flatMap(pageFields);
     try {
       const ack = await this.host.page.send(batch);
       this.mirror.sent(batch, ack);
       // A new text box shows with a stand-in key until its first change reaches the core, and blocks inserted
       // after it must sort below it.
       for (const [id, order] of Object.entries(ack.orderKeys)) this.host.frames.reorder(id, order);
+      for (const [field] of fields) this.refused.delete(field);
       this.setState(ack);
       return ack;
     } catch (error) {
-      if (keepsRiders(error)) this.putBack(taken);
+      if (keepsRiders(error)) {
+        this.putBack(taken);
+        for (const [field, edit] of fields) this.refused.set(field, edit);
+        // Reported here, since the title and the properties don't all report their own.
+        if (fields.length > 0) reportSendError(this, error);
+      }
       failed?.(error);
       throw error;
     }
@@ -389,6 +414,7 @@ class Queue implements SyncQueue, QueueInternals {
     const said = describeStep(frame, this.mirror, direction);
     const { outsideFocus } = await applyFrame(frame, this.host.frames, this.host.cache, direction);
     this.mirror.applied(frame);
+    this.overtaken(frame);
     this.setState(frame);
     this.stepListeners.forEach((listener) => listener(frame));
     if (outsideFocus && said) this.host.announce(said);
@@ -406,9 +432,16 @@ class Queue implements SyncQueue, QueueInternals {
       await this.compositions(frame);
       await applyFrame(frame, this.host.frames, this.host.cache, 'remote');
       this.mirror.applied(frame);
+      this.overtaken(frame);
       this.setState(frame);
     };
     this.chain = this.chain.then(apply, apply).catch(() => undefined);
+  }
+
+  /** An undo or another window that changes the title or properties since wins over a refused one. */
+  private overtaken(frame: AppliedFrame): void {
+    if (frame.page?.title !== undefined) this.refused.delete('title');
+    if (frame.page?.view && 'properties' in frame.page.view) this.refused.delete('properties');
   }
 
   /** Frames for a block wait while an input method composes in it (section 10.4). */
