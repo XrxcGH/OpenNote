@@ -123,9 +123,10 @@ fn a_page_titled_index_does_not_share_a_file_with_the_index_page() {
     let mut sample = sample_notebook(&env);
     let mut titled = opennote_interop::page_builder::PageBuilder::new(&env, "Index", sample_time(), sample_time());
     titled.push_blocks(Vec::new());
-    let page = titled.finish().expect("builds").page;
+    let page = titled.finish().expect("builds");
     let mut section = opennote_interop::tree::SectionBuilder::new(&env, "Back matter", sample_time());
-    section.add_page(&page, None);
+    section.add_page(&page.page, None);
+    sample.source.add_page(page);
     let key = opennote_interop::tree::section_orders(1).expect("a key").remove(0);
     let section = section.finish(key).expect("the section builds");
     let id = section.id;
