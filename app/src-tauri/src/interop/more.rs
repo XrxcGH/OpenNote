@@ -139,6 +139,9 @@ mod send {
         node: String,
         format: String,
         path: String,
+        /// The path of the copy an update replaced, when the new file has another one. It leaves the list.
+        #[serde(default, skip_serializing)]
+        replaces: Option<String>,
     }
 
     fn file(data: &Path) -> PathBuf {
@@ -199,7 +202,9 @@ mod send {
     /// Remembers a copy that was sent, replacing an earlier record of the same file.
     pub fn record(data: &Path, copy: Copy) -> IpcResult<Value> {
         let mut store = load(data);
-        store.copies.retain(|c| c.path != copy.path);
+        store
+            .copies
+            .retain(|c| c.path != copy.path && Some(&c.path) != copy.replaces.as_ref());
         store.copies.insert(0, copy);
         store.copies.truncate(50);
         save(data, &store)?;
@@ -228,7 +233,16 @@ mod tests {
         assert_eq!(state["copies"].as_array().map(Vec::len), Some(1));
         let other = dispatch("send_state", json!({ "node": "n2" }), &data).expect("reads");
         assert_eq!(other["copies"].as_array().map(Vec::len), Some(0));
-        std::fs::remove_file(&file).expect("removes");
+        let moved = dir.path().join("Essay.zip");
+        std::fs::write(&moved, "x").expect("a file");
+        let copy = json!({
+            "node": "n1", "format": "docx",
+            "path": moved.to_string_lossy(), "replaces": file.to_string_lossy()
+        });
+        dispatch("send_record", copy, &data).expect("records");
+        let state = dispatch("send_state", json!({ "node": "n1" }), &data).expect("reads");
+        assert_eq!(state["copies"].as_array().map(Vec::len), Some(1));
+        std::fs::remove_file(&moved).expect("removes");
         let gone = dispatch("send_state", json!({ "node": "n1" }), &data).expect("reads");
         assert_eq!(gone["copies"].as_array().map(Vec::len), Some(0));
         dispatch("send_favorite", json!({ "path": path, "add": false }), &data).expect("removes");

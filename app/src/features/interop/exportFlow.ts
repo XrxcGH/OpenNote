@@ -230,7 +230,7 @@ async function exportNow(run: Run, options: Options & { folder: string }, replac
     });
     if (outcome.status === 'done') {
       run.state.set({ step: 'done', result: outcome.result });
-      await rememberCopy(run, scope, format, outcome.result.reveal);
+      await rememberCopy(run, scope, format, outcome.result.reveal, replace);
       return;
     }
     run.state.set({ step: 'options', scope, format, folder, error: null, ...(share ? { share } : {}), ...kept(latex) });
@@ -306,13 +306,23 @@ async function printPages(run: Run, name: string, request: PdfPagesRequest): Pro
   }
 }
 
-/** Keeps a one-file export in the list of copies, so it can be updated later. */
-async function rememberCopy(run: Run, scope: ExportScope, format: ExportFormat, path: string): Promise<void> {
+/**
+ * Keeps a one-file export in the list of copies, so it can be updated later. An update that was saved under another
+ * path takes the place of the copy it `replaced` in that list.
+ */
+async function rememberCopy(
+  run: Run,
+  scope: ExportScope,
+  format: ExportFormat,
+  path: string,
+  replaced?: string,
+): Promise<void> {
   const { interop, target } = run.deps;
   const node = target.choices.find((choice) => choice.scope === scope)?.node.id;
   if (!interop.more || !node || !ONE_FILE.includes(format) || !isEnabled('interop.sendToFolder')) return;
   try {
-    await interop.more('send_record', { node, format, path });
+    const moved = replaced && replaced !== path ? { replaces: replaced } : {};
+    await interop.more('send_record', { node, format, path, ...moved });
     await loadExtras(run);
   } catch {
     // The copy just cannot be updated later.
