@@ -142,10 +142,24 @@ const MAX_REDIRECTS: usize = 3;
 
 pub struct UreqHttp {
     agent: ureq::Agent,
+    patience: Duration,
 }
 
 impl Default for UreqHttp {
     fn default() -> Self {
+        Self::with_patience(PATIENCE)
+    }
+}
+
+/// How long the service may take over a step of a request that carries next to nothing.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// The slowest connection that still gets a file across, in bytes a second. A file gets the time it takes at this pace on
+/// top of the patience, because 30 seconds for everything cut off every large file on a slow connection.
+const SLOWEST: u64 = 128 * 1024;
+
+impl UreqHttp {
+    fn with_patience(patience: Duration) -> Self {
         use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
@@ -159,11 +173,16 @@ impl Default for UreqHttp {
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)
+            .timeout_resolve(Some(patience))
             .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(30)))
+            .timeout_send_request(Some(patience))
+            .timeout_recv_response(Some(patience))
             .user_agent(concat!("OpenNote/", env!("CARGO_PKG_VERSION")))
             .build();
-        Self { agent: config.into() }
+        Self {
+            agent: config.into(),
+            patience,
+        }
     }
 }
 
@@ -180,6 +199,7 @@ impl UreqHttp {
         request: &HttpRequest,
         url: &str,
         drop_body: bool,
+        max_bytes: usize,
     ) -> Result<ureq::http::Response<ureq::Body>, HttpError> {
         let mut builder = ureq::http::Request::builder().method(request.method.as_str()).uri(url);
         for (name, value) in &request.headers {
@@ -196,9 +216,26 @@ impl UreqHttp {
             }
             _ => None,
         };
+        let time_for = |bytes: usize| {
+            let seconds = u64::try_from(bytes).unwrap_or(u64::MAX) / SLOWEST;
+            Some(self.patience + Duration::from_secs(seconds))
+        };
+        let answer_time = time_for(max_bytes);
         let result = match body {
-            Some(data) => self.agent.run(builder.body(data).map_err(|_| HttpError::Network)?),
-            None => self.agent.run(builder.body(()).map_err(|_| HttpError::Network)?),
+            Some(data) => {
+                let send_time = time_for(data.len());
+                let call = builder.body(data).map_err(|_| HttpError::Network)?;
+                let call = self.agent.configure_request(call);
+                // The answer comes once the service has taken in what the system still holds of the file.
+                let call = call.timeout_send_body(send_time).timeout_recv_response(send_time);
+                let call = call.timeout_recv_body(answer_time);
+                self.agent.run(call.build())
+            }
+            None => {
+                let call = builder.body(()).map_err(|_| HttpError::Network)?;
+                let call = self.agent.configure_request(call).timeout_recv_body(answer_time);
+                self.agent.run(call.build())
+            }
         };
         result.map_err(|_| HttpError::Network)
     }
@@ -212,7 +249,7 @@ impl Http for UreqHttp {
             if !policy.allows(&current) {
                 return Err(HttpError::ForeignHost);
             }
-            let response = self.once(request, &current, drop_body)?;
+            let response = self.once(request, &current, drop_body, max_bytes)?;
             let status = response.status().as_u16();
             // A 308 with no Location is "Resume Incomplete" of a chunked upload (Google), an answer and not a redirect.
             let redirect = matches!(status, 301 | 302 | 303 | 307 | 308)
@@ -338,6 +375,42 @@ mod tests {
         ] {
             assert!(!policy.allows(url), "{url}");
         }
+    }
+
+    #[test]
+    fn a_large_file_gets_the_time_it_needs_and_a_silent_service_does_not() {
+        use std::{io::Write, net::TcpListener};
+        let listener = TcpListener::bind("127.0.0.1:0").expect("binds");
+        let address = format!(
+            "http://127.0.0.1:{}/upload",
+            listener.local_addr().expect("port").port()
+        );
+        std::thread::spawn(move || {
+            // The first caller's file is taken slowly, and the second caller never gets an answer.
+            let (mut slow, _) = listener.accept().expect("connects");
+            let mut buffer = vec![0u8; 64 * 1024];
+            let mut left = 2 * 1024 * 1024;
+            while left > 0 {
+                std::thread::sleep(Duration::from_millis(20));
+                left -= slow.read(&mut buffer).unwrap_or(0).min(left);
+            }
+            let _ = slow.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n");
+            let silent = listener.accept();
+            std::thread::sleep(Duration::from_secs(20));
+            drop((slow, silent));
+        });
+        let http = UreqHttp::with_patience(Duration::from_millis(300));
+        let policy = HostPolicy::new(["127.0.0.1"]);
+        let mut request = HttpRequest::new(Method::Put, address);
+        request.body = Some(Body::Bytes {
+            content_type: "application/pdf".into(),
+            data: vec![7; 2 * 1024 * 1024],
+        });
+        assert_eq!(http.send(&policy, &request, 1000).expect("arrives").status, 201);
+        request.body = None;
+        let begun = std::time::Instant::now();
+        assert!(http.send(&policy, &request, 1000).is_err());
+        assert!(begun.elapsed() < Duration::from_secs(10), "{:?}", begun.elapsed());
     }
 
     /// Answers one request on a local port with `answer`, and gives the address.
