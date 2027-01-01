@@ -46,6 +46,8 @@ pub struct EnmlStats {
     pub todos: usize,
     /// Lists, quotes, code blocks, and tables inside table cells, now lines of the cell.
     pub cell_parts: usize,
+    /// Table cells that were merged across rows or columns.
+    pub merged_cells: usize,
     /// HTML only: links to a place in the same page, which OpenNote cannot follow.
     pub anchors: usize,
     /// HTML only: links the converter dropped, such as `javascript:` and `onenote:` links.
@@ -95,6 +97,11 @@ impl EnmlStats {
             self.cell_parts,
             ("part of a table cell", "parts of table cells"),
             "A table cell holds lines of text, so its lists, quotes, code, and tables became lines.",
+        );
+        report.simplified_count(
+            self.merged_cells,
+            ("merged table cell", "merged table cells"),
+            "Its text is in its first cell, and the other cells it covered are empty.",
         );
     }
 }

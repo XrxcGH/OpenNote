@@ -10,6 +10,7 @@ impl Converter<'_> {
     pub(super) fn table(&mut self, e: &Element, marks: &Marks, pieces: &mut Vec<Piece>) {
         let mut rows = Vec::new();
         let mut header = false;
+        let mut spans = Spans::default();
         for row in descendants(e, "tr") {
             let cells: Vec<&Element> = row
                 .children
@@ -20,7 +21,13 @@ impl Converter<'_> {
                 })
                 .collect();
             header |= rows.is_empty() && cells.iter().any(|c| c.name == "th");
-            rows.push(cells.iter().map(|cell| self.cell(cell, marks)).collect());
+            let mut out = Vec::new();
+            spans.next_row();
+            for cell in cells {
+                let content = self.cell(cell, marks);
+                self.stats.merged_cells += usize::from(spans.place(cell, content, &mut out));
+            }
+            rows.push(out);
         }
         if !rows.is_empty() {
             pieces.push(Piece::Block(Block::table(header, rows)));
@@ -81,6 +88,42 @@ impl Converter<'_> {
         if let Some(line) = lines.get_mut(first) {
             line.insert(0, Inline::text(mark));
         }
+    }
+}
+
+/// The widest row that the cells before a cell can push it to. A page can claim spans of any size.
+const MAX_SPANNED: usize = 1_000;
+
+/// The columns that merged cells take, so the cells after them stay under their own heading.
+#[derive(Default)]
+struct Spans {
+    /// For each column, how many rows a cell above still covers, counting the row being read.
+    covered: Vec<usize>,
+    /// The first column of the row that no cell has taken.
+    next: usize,
+}
+
+impl Spans {
+    fn next_row(&mut self) {
+        self.next = 0;
+        self.covered.iter_mut().for_each(|rows| *rows = rows.saturating_sub(1));
+    }
+
+    /// Puts a cell in the next free column of `row`, after empty cells for the columns that merged cells take.
+    /// Returns whether the cell is a merged one itself.
+    fn place(&mut self, cell: &Element, content: Vec<Inline>, row: &mut Vec<Vec<Inline>>) -> bool {
+        while self.covered.get(self.next).is_some_and(|rows| *rows > 0) {
+            self.next += 1;
+        }
+        row.resize(self.next.max(row.len()), Vec::new());
+        row.push(content);
+        let span = |name: &str| cell.attr(name).and_then(|s| s.trim().parse().ok()).unwrap_or(1).max(1);
+        let (columns, rows): (usize, usize) = (span("colspan"), span("rowspan"));
+        let start = row.len() - 1;
+        self.next = start.saturating_add(columns).min(MAX_SPANNED).max(start + 1);
+        self.covered.resize(self.next.max(self.covered.len()), 0);
+        self.covered[start..self.next].fill(rows);
+        columns > 1 || rows > 1
     }
 }
 

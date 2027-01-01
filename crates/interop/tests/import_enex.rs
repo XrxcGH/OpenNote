@@ -207,3 +207,18 @@ fn lists_code_quotes_and_tables_inside_a_cell_keep_their_text() {
     let text = report.to_markdown();
     assert!(text.contains("Simplified: 5 parts of table cells"), "{text}");
 }
+
+#[test]
+fn cells_that_span_rows_and_columns_keep_the_others_in_their_columns() {
+    let (sink, report) = import(&note_of(
+        "<table><tr><td rowspan=\"2\">A</td><td colspan=\"2\">B</td><td>C</td></tr>\
+         <tr><td>D</td><td>E</td><td>F</td></tr><tr><td>G</td><td>H</td><td>I</td><td>J</td></tr></table>",
+    ));
+    let cells = cells(&sink.pages[0].1.page);
+    assert_eq!(cells, [["A", "B", "", "C"], ["", "D", "E", "F"], ["G", "H", "I", "J"]]);
+    assert!(
+        report.to_markdown().contains("Simplified: 2 merged table cells"),
+        "{}",
+        report.to_markdown()
+    );
+}
