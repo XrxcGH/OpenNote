@@ -231,9 +231,23 @@ impl<R: Read + Seek> ZipArchive<R> {
         skipped: &mut Vec<(String, String)>,
         control: &Control,
     ) -> Result<Vec<PathBuf>> {
-        let mut written = Vec::new();
-        let mut total = 0u64;
         let root = if strip_root { self.common_root() } else { None };
+        let (mut taken, mut total) = (HashSet::new(), 0);
+        self.extract_into(dir, root.as_deref(), skipped, control, &mut taken, &mut total)
+    }
+
+    /// [`ZipArchive::extract`] for one of several archives that unpack into one folder. `taken` holds the paths
+    /// that are written, so no archive replaces a file of another, and `total` counts the bytes of all of them.
+    pub(crate) fn extract_into(
+        &mut self,
+        dir: &Path,
+        root: Option<&str>,
+        skipped: &mut Vec<(String, String)>,
+        control: &Control,
+        taken: &mut HashSet<String>,
+        total: &mut u64,
+    ) -> Result<Vec<PathBuf>> {
+        let mut written = Vec::new();
         let declared = self.entries.iter().fold(0u64, |sum, e| sum.saturating_add(e.size));
         control.begin(
             Phase::Scanning,
@@ -241,17 +255,21 @@ impl<R: Read + Seek> ZipArchive<R> {
             Some(declared.min(self.limits.total_bytes)),
         );
         let mut unpacked = Unpacked::default();
-        let mut taken = HashSet::new();
         for index in 0..self.entries.len() {
             control.checkpoint()?;
-            let Some((entry, target)) = self.target(index, root.as_deref(), dir, skipped) else {
+            let Some((entry, target)) = self.target(index, root, dir, skipped) else {
                 continue;
             };
-            total = total.saturating_add(entry.size);
-            if total > self.limits.total_bytes {
+            if entry.size > self.limits.entry_bytes {
+                // It is never unpacked, so it does not count toward the total.
+                skipped.push((entry.name, "It is too big to import, so it was left out.".to_owned()));
+                continue;
+            }
+            *total = total.saturating_add(entry.size);
+            if *total > self.limits.total_bytes {
                 return Err(InteropError::TooBig("the archive when unpacked".to_owned()));
             }
-            let target = free_target(target, &mut taken);
+            let target = free_target(target, taken);
             if self.unpack(&entry, &target, skipped, &mut |n| unpacked.add(n, control))? {
                 written.push(target);
             }

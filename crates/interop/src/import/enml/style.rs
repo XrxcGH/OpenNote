@@ -4,6 +4,14 @@ use super::{is_block, Piece};
 use crate::doc::Block;
 use crate::import::xmltree::{Element, Node};
 
+/// What stands on the page for an encrypted passage. Its characters never come over. The hint is the person's own.
+pub(super) fn encrypted_note(e: &Element) -> String {
+    match e.attr("hint").map(str::trim).filter(|hint| !hint.is_empty()) {
+        Some(hint) => format!("[encrypted text left out, hint: {hint}]"),
+        None => "[encrypted text left out]".to_owned(),
+    }
+}
+
 /// A code block: the lines of a `pre` or of an Evernote code box.
 pub(super) fn code(e: &Element) -> Piece {
     let mut text = String::new();
@@ -37,6 +45,7 @@ fn lines_of(e: &Element, out: &mut String) {
         match child {
             Node::Text(text) => out.push_str(&text.replace('\u{a0}', " ")),
             Node::Element(c) if c.name == "br" => out.push('\n'),
+            Node::Element(c) if c.name == "en-crypt" => out.push_str(&encrypted_note(c)),
             Node::Element(c) => {
                 if is_block(&c.name) && !out.is_empty() && !out.ends_with('\n') {
                     out.push('\n');

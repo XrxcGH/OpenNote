@@ -72,7 +72,7 @@ fn enml_becomes_formatted_text_lists_tasks_quotes_code_and_tables() {
     assert!(text.contains("- First point\n- Second **point**"), "{text}");
     assert!(text.contains("> Life finds a way."), "{text}");
     assert!(text.contains("```\nlet x = 1;\nlet y = 2;\n```"), "{text}");
-    assert!(text.contains("Secret: \\[encrypted text\\]"), "{text}");
+    assert!(text.contains("Secret: \\[encrypted text left out"), "{text}");
     let table = lab.blocks.iter().find_map(|b| match &b.data {
         BlockData::Table(table) => Some(table.clone()),
         _ => None,
@@ -168,6 +168,21 @@ fn note_of(body: &str) -> String {
     format!(
         "<en-export><note><title>N</title><content><![CDATA[<en-note>{body}</en-note>]]></content></note></en-export>"
     )
+}
+
+#[test]
+fn encrypted_text_is_left_out_with_its_hint_also_inside_code() {
+    let secret = "<en-crypt hint=\"pet name\">U2VjcmV0</en-crypt>";
+    let (sink, report) = import(&note_of(&format!("<div>{secret}</div><pre>{secret}</pre>")));
+    let text = texts(&sink.pages[0].1.page);
+    assert!(!text.contains("U2VjcmV0"), "{text}");
+    assert_eq!(
+        text.matches("encrypted text left out, hint: pet name").count(),
+        2,
+        "{text}"
+    );
+    let report = report.to_markdown();
+    assert!(report.contains("Skipped: 2 encrypted passages"), "{report}");
 }
 
 /// The cells of the page's first table, as Markdown, row by row.

@@ -3,15 +3,15 @@
 //! [`detect`] looks at the name, the first bytes, and for folders and ZIP archives at what they hold. It never
 //! reads whole files. The result says which importer fits, and whether this version can run it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 
-use crate::archive::ZipArchive;
+use crate::archive::{ArchiveLimits, ZipArchive};
 use crate::error::{InteropError, Result};
 use crate::import::{is_bundle_name, is_sticky_notes_database, looks_like_keep, Flavor, STICKY_NOTES_FILE};
 use crate::run::Control;
@@ -464,6 +464,12 @@ fn detect_zip(path: &Path) -> Result<Detected> {
             legacy: false,
         });
     }
+    if holds_notion_parts(&archive) {
+        return Ok(Detected {
+            zipped: true,
+            ..detected(SourceKind::Notion, "Notion export in a ZIP archive")
+        });
+    }
     let markdown_or_csv = survey.count(&["md", "markdown", "csv"]);
     let bundles = archive
         .entries()
@@ -494,6 +500,79 @@ fn detect_zip(path: &Path) -> Result<Detected> {
             "The archive holds no notes that OpenNote can import.",
         )),
     }
+}
+
+/// Whether a name is one part of a large Notion export, such as `ExportBlock-<id>-Part-2.zip`.
+fn is_notion_part(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    !name.contains('/')
+        && name.starts_with("export")
+        && name
+            .strip_suffix(".zip")
+            .and_then(|stem| stem.rsplit_once("-part-"))
+            .is_some_and(|(_, number)| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether the archive is a Notion export cut into parts: it holds parts, and no notes beside them.
+fn holds_notion_parts<R: Read + Seek>(archive: &ZipArchive<R>) -> bool {
+    let root = archive.common_root().map(|root| format!("{root}/"));
+    let mut parts = false;
+    for entry in archive.entries() {
+        if entry.is_dir || entry.name.starts_with("__MACOSX/") {
+            continue;
+        }
+        let name = root.as_deref().and_then(|root| entry.name.strip_prefix(root));
+        let name = name.unwrap_or(&entry.name);
+        if is_notion_part(name) {
+            parts = true;
+        } else if [".md", ".markdown", ".csv"]
+            .iter()
+            .any(|end| name.to_ascii_lowercase().ends_with(end))
+        {
+            return false;
+        }
+    }
+    parts
+}
+
+/// Unpacks the parts of a Notion export, which are among the `written` files at the top of `root`, into `root`,
+/// and deletes them. All parts share one set of limits, and one level of archives is all that is unpacked.
+fn unpack_parts(
+    root: &Path,
+    written: &[PathBuf],
+    skipped: &mut Vec<(String, String)>,
+    control: &Control,
+    taken: &mut HashSet<String>,
+    total: &mut u64,
+) -> Result<()> {
+    let parts: Vec<&PathBuf> = written
+        .iter()
+        .filter(|path| path.parent() == Some(root) && is_notion_part(&file_name(path)))
+        .collect();
+    let mut entries = 0;
+    let mut roots = Vec::new();
+    for path in &parts {
+        control.checkpoint()?;
+        let archive = ZipArchive::open(path)?;
+        entries += archive.entries().len();
+        if entries > ArchiveLimits::default().entries {
+            return Err(InteropError::TooBig("the archive's list of files".to_owned()));
+        }
+        roots.push(archive.common_root());
+        // The part itself goes away, so only what it holds counts.
+        let size = fs::metadata(path)
+            .map_err(|e| InteropError::io(path.as_path(), e))?
+            .len();
+        *total = total.saturating_sub(size);
+    }
+    // A top folder is left out only when every part has it, as for an export in one archive.
+    let shared = roots.first().cloned().flatten();
+    let shared = shared.filter(|first| roots.iter().all(|other| other.as_ref() == Some(first)));
+    for path in parts {
+        ZipArchive::open(path)?.extract_into(root, shared.as_deref(), skipped, control, taken, total)?;
+        fs::remove_file(path).map_err(|e| InteropError::io(path.as_path(), e))?;
+    }
+    Ok(())
 }
 
 /// Whether the first JSON file in the archive looks like a Keep note.
@@ -550,7 +629,12 @@ pub fn prepare(path: &Path, control: &Control) -> Result<Prepared> {
     let root = guard.path().join(stem);
     std::fs::create_dir_all(&root).map_err(|e| InteropError::io(&root, e))?;
     let mut skipped = Vec::new();
-    archive.extract(&root, true, &mut skipped, control)?;
+    let (mut taken, mut total) = (HashSet::new(), 0);
+    let top = archive.common_root();
+    let written = archive.extract_into(&root, top.as_deref(), &mut skipped, control, &mut taken, &mut total)?;
+    if holds_notion_parts(&archive) {
+        unpack_parts(&root, &written, &mut skipped, control, &mut taken, &mut total)?;
+    }
     Ok(Prepared {
         root,
         skipped,
