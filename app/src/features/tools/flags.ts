@@ -110,7 +110,7 @@ export { followKitForm } from './kits/registry';
  * The Upcoming list's store and its date and calendar logic, for the accounts that bring items into it, and the
  * calculator's units, for the solvers. These modules load none of the tool windows, so their importers stay small.
  */
-export { readUpcoming, setSourceItems, updateUpcomingItems } from './ui/upcomingMerge';
+export { markUpcoming, readUpcoming, setSourceItems, upcomingMark, updateUpcomingItems } from './ui/upcomingMerge';
 export { dateIn, dueAt, toInstant } from './upcoming/zone';
 export { parseIcs } from './upcoming/ics';
 export { icsToItems } from './upcoming/icsItems';

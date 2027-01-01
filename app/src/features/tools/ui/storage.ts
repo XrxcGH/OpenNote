@@ -17,7 +17,13 @@ export function loadStored<T>(name: string, fallback: T): T {
 
 export function saveStored(name: string, value: unknown): void {
   try {
-    const text = JSON.stringify(value);
+    // The Upcoming list carries the mark that ties it to the task sync (accounts/tasks), and every save keeps it.
+    // A list that was lost has none, and must stay without.
+    const kept =
+      name === 'upcoming'
+        ? { mark: loadStored<{ mark?: string } | null>(name, null)?.mark, ...(value as object) }
+        : value;
+    const text = JSON.stringify(kept);
     // Writing what is already there changes nothing, so other windows hear nothing and two windows cannot echo.
     if (localStorage.getItem(PREFIX + name) !== text) localStorage.setItem(PREFIX + name, text);
   } catch {

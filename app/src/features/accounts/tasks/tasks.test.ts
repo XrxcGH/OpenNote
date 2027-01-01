@@ -344,6 +344,60 @@ describe('a sync that does not go the usual way', () => {
   });
 });
 
+describe('a list that was lost and written again', () => {
+  it('removes none there when the lost list was written again before the sync, on either service', async () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+    });
+    const google = new MockServer();
+    const googleMock = addGoogleTasks(google);
+    const todo = new MockServer();
+    const todoMock = addTodo(todo);
+    const connected = { google: 'a@example.com', microsoft: 'a@example.com' };
+    const apis = [
+      googleTasks(createFakeConnectors({ connected, respond: google.respond }).client),
+      microsoftTodo(createFakeConnectors({ connected, respond: todo.respond }).client, 'UTC'),
+    ];
+    const local = upcomingTasks();
+    local.write([task('a', 'A'), task('b', 'B')], []);
+    const states: TasksState[] = [];
+    for (const api of apis) states.push((await syncTasks({ api, local, state: EMPTY_STATE })).state);
+    stored.clear();
+    local.write([task('new', 'C')], []);
+    for (const [at, api] of apis.entries()) {
+      const done = await syncTasks({ api, local, state: states[at]! });
+      expect(done.result.removed).toBe(0);
+    }
+    expect([googleMock.tasks.size, todoMock.tasks.size]).toEqual([3, 3]);
+    expect(
+      local
+        .read()
+        .map((one) => one.title)
+        .sort(),
+    ).toEqual(['A', 'B', 'C']);
+    vi.unstubAllGlobals();
+  });
+
+  it('still removes a task deleted here when the list and the state are from before the mark', async () => {
+    const server = new MockServer();
+    const mock = addGoogleTasks(server);
+    const { client } = createFakeConnectors({ connected: { google: 'a@example.com' }, respond: server.respond });
+    const api = googleTasks(client);
+    const local = memoryList([task('a', 'A'), task('b', 'B')]);
+    const { state } = await syncTasks({ api, local, state: EMPTY_STATE });
+    expect(state.mark).toBeUndefined();
+    local.tasks.delete('a');
+    let mark: string | null = null;
+    const marked = { ...local, mark: () => mark, setMark: (next: string) => void (mark = next) };
+    const done = await syncTasks({ api, local: marked, state });
+    expect(done.result.removed).toBe(1);
+    expect(mock.tasks.size).toBe(1);
+    expect(done.state.mark).toBe(mark);
+  });
+});
+
 describe('the pieces', () => {
   afterEach(() => vi.unstubAllGlobals());
 

@@ -3,7 +3,16 @@
 // the person's own items. An open Upcoming window is told to re-read.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { UpcomingItem } from '../upcoming';
-import { readUpcoming, setSourceItems, sourceItems, UPCOMING_CHANGED } from './upcomingMerge';
+import { saveStored } from './storage';
+import {
+  markUpcoming,
+  readUpcoming,
+  setSourceItems,
+  sourceItems,
+  UPCOMING_CHANGED,
+  upcomingMark,
+  updateUpcomingItems,
+} from './upcomingMerge';
 
 const item = (id: string, title: string, done = false): UpcomingItem => ({
   id,
@@ -40,5 +49,22 @@ describe('setSourceItems', () => {
     );
     setSourceItems('canvas:11', [item('a', 'Lab 3')]);
     expect(sourceItems('canvas:11')[0]?.done).toBe(true);
+  });
+});
+
+describe('the task sync’s mark on the list', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('stays through every writer of the list, and a list written after a loss has none', () => {
+    markUpcoming('m1');
+    setSourceItems('canvas:11', [item('a', 'Lab 3')]);
+    updateUpcomingItems((items) => items);
+    // The Upcoming window saves what it read, which is the items and the next number.
+    saveStored('upcoming', readUpcoming());
+    saveStored('upcoming', { items: [item('u1', 'Typed')], next: 2 });
+    expect(upcomingMark()).toBe('m1');
+    localStorage.clear();
+    saveStored('upcoming', { items: [item('u2', 'After the loss')], next: 3 });
+    expect(upcomingMark()).toBeNull();
   });
 });
