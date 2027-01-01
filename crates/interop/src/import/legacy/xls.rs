@@ -157,6 +157,8 @@ fn sheet(stream: &[u8], offset: usize, globals: &Globals, budget: &mut usize) ->
                     grid.push(row, col, text);
                 }
             }
+            // A shared, array, or table formula stands between its first cell and the text of that cell.
+            0x04BC | 0x0221 | 0x0236 => {}
             _ if depth == 1 => {
                 pending_string = cell(kind, data, globals, &mut grid);
             }
@@ -268,5 +270,31 @@ mod tests {
         let found = globals(&stream).expect("reads");
         assert!(found.sheets.is_empty());
         assert_eq!(records(&stream, 0).count(), 1);
+    }
+
+    #[test]
+    fn a_text_result_of_a_shared_formula_is_kept() {
+        let record = |kind: u16, data: &[u8]| {
+            let mut out = kind.to_le_bytes().to_vec();
+            out.extend((data.len() as u16).to_le_bytes());
+            out.extend(data);
+            out
+        };
+        // A formula in B1 with a text result, the shared formula that Excel writes after it, and the text.
+        let mut formula = vec![0, 0, 1, 0, 0, 0];
+        formula.extend([0, 0, 0, 0, 0, 0, 0xFF, 0xFF]);
+        formula.extend([0; 8]);
+        for between in [0x04BC_u16, 0x0221, 0x0236] {
+            let stream = [
+                record(BOF, &[0, 6, 0x10, 0]),
+                record(0x0006, &formula),
+                record(between, &[0; 10]),
+                record(0x0207, &[3, 0, 0, b'y', b'e', b's']),
+                record(EOF, &[]),
+            ]
+            .concat();
+            let (grid, _) = sheet(&stream, 0, &Globals::default(), &mut 1_000_000);
+            assert_eq!(grid.finish().rows.concat().concat(), "yes", "{between:x}");
+        }
     }
 }
