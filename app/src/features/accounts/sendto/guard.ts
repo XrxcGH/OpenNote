@@ -6,8 +6,8 @@ import { t } from '../../../strings/t';
 import { confirm, showToast } from '../../../ui';
 import { connectorsStore, refreshConnectors } from '../../connectors';
 import { isConnected, tellNotConnected } from '../run';
-import { rememberCopy } from './copies';
-import type { LocalFile, SentCopy } from './types';
+import { changedThere, rememberCopy } from './copies';
+import type { Destination, LocalFile, SentCopy } from './types';
 
 export const NAMES = {
   drive: 'Google Drive',
@@ -104,6 +104,29 @@ export async function mayUpdate(copy: SentCopy, quiet: boolean): Promise<boolean
     title: t('accounts.sendTo.protected.title'),
     body: t('accounts.sendTo.protected.body', { service }),
     confirmLabel: t('accounts.sendTo.protected.confirm'),
+    danger: true,
+  });
+}
+
+/**
+ * Whether the file at the service may be replaced: nobody changed it there since it was sent, or the person says their
+ * notes go over those changes. A quiet pass leaves a changed file, and one that was deleted there, as it is.
+ */
+export async function mayReplace(copy: SentCopy, destination: Destination, quiet: boolean): Promise<boolean> {
+  const now = await destination.stateOf(copy.remote);
+  if (!now) return !quiet;
+  if (!changedThere(copy, now)) return true;
+  const service = NAMES[copy.service];
+  if (quiet) {
+    if (copy.warnedChanged) return false;
+    showToast({ message: t('accounts.sendTo.changedThere.stopped', { name: copy.name, service }) });
+    await rememberCopy({ ...copy, warnedChanged: true });
+    return false;
+  }
+  return confirm({
+    title: t('accounts.sendTo.changedThere.title', { name: copy.name }),
+    body: t('accounts.sendTo.changedThere.body', { service }),
+    confirmLabel: t('accounts.sendTo.changedThere.confirm'),
     danger: true,
   });
 }

@@ -20,7 +20,14 @@ interface DriveFile {
   id?: string;
   name?: string;
   webViewLink?: string;
+  headRevisionId?: string;
+  modifiedTime?: string;
+  trashed?: boolean;
 }
+
+const SENT_FIELDS = 'id,name,webViewLink,headRevisionId,modifiedTime';
+/** A Google Doc has no revision ID here, so its time stands for it. */
+const versionOf = (file: DriveFile): string | undefined => file.headRevisionId ?? file.modifiedTime;
 
 /** An ID for Drive's search language: the quote and the backslash are the only characters that need care. */
 const quoted = (id: string): string => `'${id.replace(/[\\']/g, '')}'`;
@@ -54,7 +61,7 @@ export function driveDestination(deps: { client: ConnectorsClient; host: Account
     if (answer.status < 200 || answer.status >= 300) throw new ConnectorHttpError(answer.status, answer.body);
     const file = JSON.parse(answer.body || '{}') as DriveFile;
     if (!file.id) throw new ConnectorHttpError(502, answer.body);
-    return { id: file.id, name: file.name ?? local.name, link: file.webViewLink ?? '' };
+    return { id: file.id, name: file.name ?? local.name, link: file.webViewLink ?? '', version: versionOf(file) };
   }
 
   return {
@@ -87,7 +94,7 @@ export function driveDestination(deps: { client: ConnectorsClient; host: Account
     send(local, folder, convertTo) {
       return multipart(
         'POST',
-        `${UPLOAD}?uploadType=multipart&fields=id,name,webViewLink`,
+        `${UPLOAD}?uploadType=multipart&fields=${SENT_FIELDS}`,
         {
           name: convertTo ? local.name.replace(/\.(docx|xlsx|pptx)$/i, '') : local.name,
           ...(folder ? { parents: [folder] } : {}),
@@ -99,10 +106,24 @@ export function driveDestination(deps: { client: ConnectorsClient; host: Account
     replace(local, remote) {
       return multipart(
         'PATCH',
-        `${UPLOAD}/${encodeURIComponent(remote)}?uploadType=multipart&fields=id,name,webViewLink`,
+        `${UPLOAD}/${encodeURIComponent(remote)}?uploadType=multipart&fields=${SENT_FIELDS}`,
         {},
         local,
       );
+    },
+    async stateOf(remote) {
+      const reply = await requestConnector<DriveFile>(
+        'google',
+        ['driveFiles'],
+        {
+          url: `${FILES}/${encodeURIComponent(remote)}`,
+          query: { fields: 'headRevisionId,modifiedTime,trashed' },
+          accept: [404],
+        },
+        client,
+      );
+      if (reply.status === 404 || !reply.data || reply.data.trashed) return null;
+      return { version: versionOf(reply.data), modified: reply.data.modifiedTime };
     },
   };
 }

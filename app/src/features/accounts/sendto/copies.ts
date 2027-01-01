@@ -2,7 +2,7 @@
 // its Drive or OneDrive file after OpenNote restarts. A copy holds where the file is and when it was sent, never a token.
 import type { AccountsHost } from '../host';
 import { loadState, saveState } from '../state';
-import type { SendService, Sent, SentCopy } from './types';
+import type { RemoteState, SendService, Sent, SentCopy } from './types';
 
 const NAME = 'sendto-copies';
 
@@ -41,13 +41,29 @@ export function changedSince(copy: Pick<SentCopy, 'sentAt'>, modified: string): 
   return Number.isFinite(sent) && Number.isFinite(changed) && changed > sent;
 }
 
+/** How far a service's clock may be from this one's. */
+const CLOCK_MS = 5 * 60_000;
+
+/** Whether someone changed the file at the service after the copy was sent. */
+export function changedThere(copy: Pick<SentCopy, 'sentAt' | 'version'>, now: RemoteState): boolean {
+  if (copy.version && now.version) return copy.version !== now.version;
+  return Date.parse(now.modified ?? '') > Date.parse(copy.sentAt) + CLOCK_MS;
+}
+
 /** The record for a file that was just sent. */
 export function copyOf(
   base: Pick<SentCopy, 'service' | 'node' | 'scope' | 'format' | 'folder' | 'account'>,
   sent: Sent,
   now = new Date(),
 ): SentCopy {
-  return { ...base, remote: sent.id, name: sent.name, link: sent.link, sentAt: now.toISOString() };
+  return {
+    ...base,
+    remote: sent.id,
+    name: sent.name,
+    link: sent.link,
+    sentAt: now.toISOString(),
+    version: sent.version,
+  };
 }
 
 /**

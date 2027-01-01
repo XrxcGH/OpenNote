@@ -6,8 +6,10 @@ import { ConnectorHttpError } from '../../connectors';
 import type { ConnectorsClient } from '../../connectors';
 import type { AccountsHost } from '../host';
 import { schoolAddress } from '../lms/canvas';
-import type { Destination, LocalFile, RemoteFolder, Sent } from './types';
+import type { Destination, LocalFile, RemoteFolder, RemoteState, Sent } from './types';
 
+// checks-disable-next-line length: one line of WebDAV XML, as it is sent
+const STATE = `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:getlastmodified/></d:prop></d:propfind>`;
 const PROPFIND = `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>`;
 
 /** The folders named in a PROPFIND answer for a folder, without the folder itself. */
@@ -57,7 +59,31 @@ export function webdavDestination(deps: { client: ConnectorsClient; host: Accoun
 
   async function sent(path: string): Promise<Sent> {
     const { origin } = await root();
-    return { id: path, name: path.slice(path.lastIndexOf('/') + 1), link: `${origin}${encoded(path)}` };
+    // The file is there whatever the answer to this is, so a failure only leaves the version out.
+    const state = await stateOf(path).catch(() => null);
+    return {
+      id: path,
+      name: path.slice(path.lastIndexOf('/') + 1),
+      link: `${origin}${encoded(path)}`,
+      version: state?.version,
+    };
+  }
+
+  /** What is at the path now, or null when nothing is. */
+  async function stateOf(path: string): Promise<RemoteState | null> {
+    const { origin } = await root();
+    const answer = await client.request('webdav', ['webdavFiles'], {
+      method: 'PROPFIND',
+      url: `${origin}${encoded(path)}`,
+      headers: { Depth: '0' },
+      contentType: 'application/xml',
+      body: STATE,
+    });
+    if (answer.status === 404) return null;
+    if (answer.status < 200 || answer.status >= 300) throw new ConnectorHttpError(answer.status, answer.body);
+    const text = (name: string) => new RegExp(`<(?:\\w+:)?${name}[^>]*>([^<]+)<`, 'i').exec(answer.body)?.[1]?.trim();
+    const modified = text('getlastmodified');
+    return { version: text('getetag') ?? modified, modified };
   }
 
   return {
@@ -96,5 +122,6 @@ export function webdavDestination(deps: { client: ConnectorsClient; host: Accoun
       if (answer.status < 200 || answer.status >= 300) throw new ConnectorHttpError(answer.status, answer.body);
       return sent(remote);
     },
+    stateOf,
   };
 }

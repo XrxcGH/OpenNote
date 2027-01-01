@@ -22,6 +22,8 @@ export interface StoredFile {
   /** What the request carried as metadata (Drive). */
   metadata?: Record<string, unknown>;
   versions: number;
+  /** When it last changed, for a test that sets it. */
+  modified?: string;
 }
 
 /** A Google Doc, Sheet, or Slides file in the Drive mock, with the Office file Drive exports it as. */
@@ -70,6 +72,14 @@ export function addDrive(server: MockServer, folders: DriveFolder[], pageSize = 
     return { text: doc.exported, contentType: request.query.mimeType };
   });
 
+  const driveFile = (file: StoredFile) => ({
+    id: file.id,
+    name: file.name,
+    webViewLink: `https://drive.example/${file.id}`,
+    headRevisionId: `rev${file.versions}`,
+    modifiedTime: file.modified,
+  });
+
   function readMultipart(body: string, contentType: string): { metadata: Record<string, unknown>; content: string } {
     const boundary = /boundary=([^;]+)/.exec(contentType)?.[1] ?? '';
     const parts = body.split(`--${boundary}`).filter((part) => part.trim() !== '' && part.trim() !== '--');
@@ -91,7 +101,12 @@ export function addDrive(server: MockServer, folders: DriveFolder[], pageSize = 
       versions: 1,
     };
     files.set(id, file);
-    return { json: { id, name: file.name, webViewLink: `https://drive.example/${id}` } };
+    return { json: driveFile(file) };
+  });
+
+  server.route('GET www.googleapis.com/drive/v3/files/:id', (_request, params) => {
+    const file = files.get(params.id ?? '');
+    return file ? { json: driveFile(file) } : undefined;
   });
 
   server.route('PATCH www.googleapis.com/upload/drive/v3/files/:id', (request, params) => {
@@ -99,7 +114,7 @@ export function addDrive(server: MockServer, folders: DriveFolder[], pageSize = 
     if (!file) return undefined;
     file.content = readMultipart(request.body, request.contentType).content;
     file.versions += 1;
-    return { json: { id: file.id, name: file.name, webViewLink: `https://drive.example/${file.id}` } };
+    return { json: driveFile(file) };
   });
 
   return { files };
@@ -126,6 +141,17 @@ export function addOneDrive(server: MockServer, items: GraphFolder[]) {
   server.route('GET graph.microsoft.com/v1.0/me/drive/items/:id/children', (_request, params) => ({
     json: { value: listing(params.id) },
   }));
+  const item = (file: StoredFile) => ({
+    id: file.id,
+    name: file.name,
+    webUrl: `https://onedrive.example/${file.id}`,
+    cTag: `c${file.versions}`,
+    lastModifiedDateTime: file.modified,
+  });
+  server.route('GET graph.microsoft.com/v1.0/me/drive/items/:id', (_request, params) => {
+    const file = files.get(params.id ?? '');
+    return file ? { json: item(file) } : undefined;
+  });
   // A file by path under the top or under an item: .../root:/name:/content and .../items/ID:/name:/content
   server.route('PUT graph.microsoft.com/v1.0/me/drive/*', (request) => {
     const path = decodeURIComponent(request.path);
@@ -135,21 +161,22 @@ export function addOneDrive(server: MockServer, items: GraphFolder[]) {
       const id = `item${next++}`;
       const taken = [...files.values()].some((one) => one.name === byPath[2] && one.parent === (byPath[1] ?? null));
       const name = taken ? `${byPath[2]} 1` : (byPath[2] ?? '');
-      files.set(id, {
+      const made: StoredFile = {
         id,
         name,
         parent: byPath[1] ?? null,
         mimeType: request.contentType,
         content: request.body,
         versions: 1,
-      });
-      return { status: 201, json: { id, name, webUrl: `https://onedrive.example/${id}` } };
+      };
+      files.set(id, made);
+      return { status: 201, json: item(made) };
     }
     const file = byItem ? files.get(byItem[1] ?? '') : undefined;
     if (!file) return undefined;
     file.content = request.body;
     file.versions += 1;
-    return { json: { id: file.id, name: file.name, webUrl: `https://onedrive.example/${file.id}` } };
+    return { json: item(file) };
   });
 
   return { files };
@@ -176,6 +203,15 @@ export function addDropbox(server: MockServer, folders: string[]) {
       },
     };
   });
+  const metadata = (path: string) => {
+    const file = files.get(path.toLowerCase());
+    return { rev: `rev${file?.versions}`, server_modified: file?.modified };
+  };
+  server.route('POST api.dropboxapi.com/2/files/get_metadata', (request) => {
+    const path = request.json<{ path?: string }>()?.path ?? '';
+    if (!files.has(path.toLowerCase())) return { status: 409, json: { error_summary: 'path/not_found/' } };
+    return { json: { '.tag': 'file', path_display: path, ...metadata(path) } };
+  });
   server.route('POST content.dropboxapi.com/2/files/upload', (request) => {
     const arg = JSON.parse(request.headers['dropbox-api-arg'] ?? '{}') as {
       path: string;
@@ -198,7 +234,12 @@ export function addDropbox(server: MockServer, folders: string[]) {
       versions: (earlier?.versions ?? 0) + 1,
     });
     return {
-      json: { name: path.slice(path.lastIndexOf('/') + 1), path_display: path, path_lower: path.toLowerCase() },
+      json: {
+        name: path.slice(path.lastIndexOf('/') + 1),
+        path_display: path,
+        path_lower: path.toLowerCase(),
+        ...metadata(path),
+      },
     };
   });
   return { files };
@@ -236,24 +277,40 @@ export function addBox(server: MockServer, folders: { id: string; name: string; 
     }
     const id = `box${next++}`;
     files.set(id, { id, name: attributes.name, parent, mimeType: null, content, versions: 1 });
-    return { status: 201, json: { entries: [{ id, name: attributes.name }] } };
+    return { status: 201, json: { entries: [{ id, name: attributes.name, sha1: 'sha1' }] } };
   });
   server.route('POST upload.box.com/api/2.0/files/:id/content', (request, params) => {
     const file = files.get(params.id ?? '');
     if (!file) return undefined;
     file.content = read(request).content;
     file.versions += 1;
-    return { status: 201, json: { entries: [{ id: file.id, name: file.name }] } };
+    return { status: 201, json: { entries: [{ id: file.id, name: file.name, sha1: `sha${file.versions}` }] } };
+  });
+  server.route('GET api.box.com/2.0/files/:id', (_request, params) => {
+    const file = files.get(params.id ?? '');
+    return file ? { json: { id: file.id, sha1: `sha${file.versions}`, modified_at: file.modified } } : undefined;
   });
   return { files };
 }
 
-/** A WebDAV server under /dav/: PROPFIND of a folder, and PUT that honors If-None-Match. */
-export function addWebdav(server: MockServer, folders: string[]) {
+/** A WebDAV server under /dav/: PROPFIND of a folder or file, and PUT that honors If-None-Match unless it is lax. */
+export function addWebdav(server: MockServer, folders: string[], options: { root?: string; lax?: boolean } = {}) {
   const files = new Map<string, StoredFile>();
-  const known = new Set(['/dav', ...folders]);
+  const known = new Set([options.root ?? '/dav', ...folders]);
   server.route('PROPFIND files.example.org/*', (request) => {
     const here = decodeURIComponent(request.path).replace(/\/+$/, '');
+    const file = files.get(here);
+    if (file) {
+      const when = file.modified
+        ? `<d:getlastmodified>${new Date(file.modified).toUTCString()}</d:getlastmodified>`
+        : '';
+      return {
+        status: 207,
+        // checks-disable-next-line length: one line of WebDAV XML, as the server sends it
+        text: `<d:multistatus xmlns:d="DAV:"><d:response><d:href>${request.path}</d:href><d:propstat><d:prop><d:resourcetype/><d:getetag>"e${file.versions}"</d:getetag>${when}</d:prop></d:propstat></d:response></d:multistatus>`,
+        contentType: 'application/xml',
+      };
+    }
     if (!known.has(here)) return undefined;
     const rows = [
       here,
@@ -273,7 +330,7 @@ export function addWebdav(server: MockServer, folders: string[]) {
   server.route('PUT files.example.org/*', (request) => {
     const path = decodeURIComponent(request.path);
     const exists = files.has(path);
-    if (exists && request.headers['if-none-match'] === '*') return { status: 412, text: '' };
+    if (exists && request.headers['if-none-match'] === '*' && !options.lax) return { status: 412, text: '' };
     files.set(path, {
       id: path,
       name: path.slice(path.lastIndexOf('/') + 1),

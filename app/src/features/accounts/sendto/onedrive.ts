@@ -18,6 +18,9 @@ interface Item {
   id?: string;
   name?: string;
   webUrl?: string;
+  /** Changes with the content, and not with the name or the sharing. */
+  cTag?: string;
+  lastModifiedDateTime?: string;
 }
 
 export function onedriveDestination(deps: { client: ConnectorsClient; host: AccountsHost }): Destination {
@@ -34,7 +37,7 @@ export function onedriveDestination(deps: { client: ConnectorsClient; host: Acco
     if (answer.status < 200 || answer.status >= 300) throw new ConnectorHttpError(answer.status, answer.body);
     const item = JSON.parse(answer.body || '{}') as Item;
     if (!item.id) throw new ConnectorHttpError(502, answer.body);
-    return { id: item.id, name: item.name ?? local.name, link: item.webUrl ?? '' };
+    return { id: item.id, name: item.name ?? local.name, link: item.webUrl ?? '', version: item.cTag };
   }
 
   return {
@@ -65,6 +68,20 @@ export function onedriveDestination(deps: { client: ConnectorsClient; host: Acco
     },
     replace(local, remote) {
       return put(`${GRAPH}/me/drive/items/${encodeURIComponent(remote)}/content`, local);
+    },
+    async stateOf(remote) {
+      const reply = await requestConnector<Item>(
+        'microsoft',
+        ['onedriveFiles'],
+        {
+          url: `${GRAPH}/me/drive/items/${encodeURIComponent(remote)}`,
+          query: { $select: 'id,cTag,lastModifiedDateTime' },
+          accept: [404],
+        },
+        client,
+      );
+      if (reply.status === 404 || !reply.data) return null;
+      return { version: reply.data.cTag, modified: reply.data.lastModifiedDateTime };
     },
   };
 }

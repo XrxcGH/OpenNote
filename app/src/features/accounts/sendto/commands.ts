@@ -20,6 +20,7 @@ import {
   accountOf,
   CONNECTOR,
   isOtherAccount,
+  mayReplace,
   mayUpdate,
   missingFrom,
   NAMES,
@@ -235,6 +236,8 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<boolean
   let sent = false;
   const work = async () => {
     const host = accountsHost();
+    const destination = destinationFor(copy.service, host);
+    if (!(await mayReplace(copy, destination, quiet))) return;
     const title = await titleOf(copy.node as NodeId, copy.name);
     if (!quiet) announce(t('accounts.sendTo.updating', { name: copy.name }));
     const local = await prepare(host, copy.scope, copy.format, copy.node as NodeId, title);
@@ -247,7 +250,7 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<boolean
         const message = t('accounts.sendTo.leftOut.kept', { name: copy.name, names: local.leftOut });
         return void (quiet || showToast({ message, tone: 'danger' }));
       }
-      const updated = await sendFile(destinationFor(copy.service, host), local, {
+      const updated = await sendFile(destination, local, {
         node: copy.node,
         scope: copy.scope,
         format: copy.format,

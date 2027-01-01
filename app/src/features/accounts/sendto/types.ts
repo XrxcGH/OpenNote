@@ -24,6 +24,15 @@ export interface Sent {
   id: string;
   name: string;
   link: string;
+  /** What the service calls this version of the content, to tell later whether someone changed it there. */
+  version?: string | undefined;
+}
+
+/** A file at the service as it is now. */
+export interface RemoteState {
+  version?: string | undefined;
+  /** When it last changed there. */
+  modified?: string | undefined;
 }
 
 /** A service as the Send to flow uses it. */
@@ -35,6 +44,8 @@ export interface Destination {
   send(local: LocalFile, folder: string | null, convertTo: string | null): Promise<Sent>;
   /** Replaces the content of a file sent before. */
   replace(local: LocalFile, remote: string): Promise<Sent>;
+  /** What a file sent before is now, or null when it is gone. */
+  stateOf(remote: string): Promise<RemoteState | null>;
 }
 
 /** A page, section, or notebook that is linked to the file it was sent as. */
@@ -49,10 +60,14 @@ export interface SentCopy {
   format: SendFormat;
   folder: string;
   sentAt: string;
+  /** The version that was sent. An older OpenNote's copy has none, and then the times tell. */
+  version?: string | undefined;
   /** The account it was sent from. A copy without one (an older version's) is never sent again. */
   account?: string;
   /** The person was told this copy stopped updating because the notes are protected. */
   warnedProtected?: boolean;
+  /** The person was told this copy stopped updating because someone changed it at the service. */
+  warnedChanged?: boolean;
 }
 
 export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
