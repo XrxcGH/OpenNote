@@ -100,6 +100,16 @@ pub(super) fn convert_parts<R: Read + Seek>(
         "The footnote and endnote text is not imported.",
     );
     report.skipped_count(
+        stats.deletions,
+        ("tracked deletion", "tracked deletions"),
+        "The page has the text as it is with the changes accepted.",
+    );
+    report.skipped_count(
+        stats.comments,
+        ("comment", "comments"),
+        "Comments in OpenDocument files are not imported.",
+    );
+    report.skipped_count(
         stats.drawings,
         ("drawing, chart, or object", "drawings, charts, and objects"),
         "OpenNote reads pictures only.",
@@ -146,6 +156,8 @@ struct Stats {
     text_boxes: usize,
     notes: usize,
     drawings: usize,
+    deletions: usize,
+    comments: usize,
 }
 
 #[derive(Default)]
@@ -273,6 +285,12 @@ impl Walker<'_> {
                     out.push(table);
                 }
                 "text:note" => self.stats.notes += 1,
+                // The text that changes took out, which LibreOffice keeps at the top of the file.
+                "text:tracked-changes" => {
+                    let regions = child.elements("text:changed-region");
+                    self.stats.deletions += regions.filter(|r| r.first("text:deletion").is_some()).count();
+                }
+                "office:annotation" => self.stats.comments += 1,
                 "draw:frame" | "draw:g" | "draw:custom-shape" => self.stats.drawings += 1,
                 // Sections, tables of contents, and anything else that wraps blocks.
                 _ => self.blocks(child, out),
@@ -354,6 +372,7 @@ impl Walker<'_> {
                 }
                 "draw:frame" => self.frame(child, out),
                 "text:note" => self.stats.notes += 1,
+                "office:annotation" => self.stats.comments += 1,
                 "text:soft-page-break" | "text:bookmark" | "text:bookmark-start" | "text:bookmark-end" => {}
                 _ => self.inlines(child, marks, out),
             }
@@ -718,5 +737,47 @@ mod tests {
         let cells: usize = rows.iter().map(Vec::len).sum();
         assert!(cells <= MAX_TABLE_CELLS, "{cells} cells");
         assert_eq!(rows[0].len(), 600 * 64);
+    }
+
+    /// The page's blocks in order as Markdown or `picture`, and the report's lines, for a body with one picture.
+    fn shown(body: &str) -> (Vec<String>, Vec<String>) {
+        let xml = format!(
+            r#"<office:document-content><office:body><office:text>{body}</office:text></office:body></office:document-content>"#
+        );
+        let bytes = zip_bytes(&[("content.xml", xml.as_bytes()), ("Pictures/a.png", &png_bytes())]);
+        let mut parts = Parts::from_reader(Cursor::new(bytes)).expect("opens");
+        let world = TestEnv::new();
+        let done = convert_parts(&mut parts, "plan", &world.env()).expect("converts");
+        let mut blocks: Vec<_> = done.pages[0].page.page.blocks.iter().collect();
+        blocks.sort_by(|a, b| a.order.cmp(&b.order));
+        let blocks = blocks
+            .iter()
+            .map(|b| match &b.data {
+                opennote_core::model::BlockData::Text(t) => t.markdown.to_string(),
+                opennote_core::model::BlockData::Image(_) => "picture".to_owned(),
+                opennote_core::model::BlockData::Table(t) => {
+                    let cells = t.rows.iter().flat_map(|r| r.cells.values());
+                    cells.map(|c| c.markdown.clone()).collect::<Vec<_>>().join(";")
+                }
+                _ => "other".to_owned(),
+            })
+            .collect();
+        let entries = done.pages[0].report.entries.iter().map(|e| e.what.clone()).collect();
+        (blocks, entries)
+    }
+
+    #[test]
+    fn deleted_text_and_comments_stay_out_of_the_text_and_are_reported() {
+        let (blocks, report) = shown(
+            "<text:tracked-changes><text:changed-region><text:deletion><office:change-info><dc:creator>Ann</dc:creator>\
+             <dc:date>2026-01-01</dc:date></office:change-info><text:p>Old salary</text:p></text:deletion>\
+             </text:changed-region><text:changed-region><text:insertion><office:change-info><dc:creator>Ann</dc:creator>\
+             </office:change-info></text:insertion></text:changed-region></text:tracked-changes>\
+             <text:p>The price<office:annotation><dc:creator>Bob</dc:creator><text:p>Too high?</text:p>\
+             </office:annotation> is 5<office:annotation-end/>.</text:p>",
+        );
+        assert_eq!(blocks, ["The price is 5."]);
+        assert!(report.contains(&"1 tracked deletion".to_owned()), "{report:?}");
+        assert!(report.contains(&"1 comment".to_owned()), "{report:?}");
     }
 }
