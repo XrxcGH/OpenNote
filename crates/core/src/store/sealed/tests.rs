@@ -15,6 +15,7 @@ use crate::testing::mem_fs::MemFs;
 use crate::time::{SystemClock, Timestamp};
 use serde_json::json;
 
+mod protecting;
 mod versions;
 
 const SECRET_TEXT: &[u8] = b"The combination is 42-17-8";
@@ -436,7 +437,11 @@ fn protecting_names_the_readable_files_it_could_not_remove() {
     let photo = dir.join(&page).join("assets").join("photo.png");
     faults.hold_open(&photo, false, 10_000);
     let left = fs.protect(&dir, "S1", pw()).unwrap();
-    assert!(!left.is_empty());
+    assert_eq!(
+        left,
+        vec![photo.clone()],
+        "the page's text doesn't stay readable with it"
+    );
     assert!(faults.exists(&photo));
     assert!(!faults.exists(&dir.join(&page).join("page.md")), "the rest is removed");
 }

@@ -163,11 +163,12 @@ impl SealedFs {
     /// Protects the plain section in `dir` with a password, and leaves it unlocked. The notebook is closed.
     ///
     /// Each file is sealed into `.sealed`, then the public `section.json` is written, which is the moment the
-    /// section becomes protected, then the plain files are removed. Readable copies (`page.md`, `ink.svg`) and
-    /// history are dropped, as spec 5.7 keeps none for encrypted sections. A crash before that moment leaves the
-    /// section plain; after it, the plain leftovers are removed at the next unlock and never read meanwhile.
-    /// Blobs left behind stay: they are sealed, and only cost space.
-    /// Returns the plain files and folders that couldn't be removed, which are still readable.
+    /// section becomes protected, then the plain files are removed as at an unlock (see `take_in`): one that changed
+    /// or arrived since it was read is sealed first. Readable copies (`page.md`, `ink.svg`) and history are dropped,
+    /// as spec 5.7 keeps none for encrypted sections. A crash before that moment leaves the section plain; after it,
+    /// the plain leftovers are taken in at the next unlock and never read meanwhile. Blobs left behind stay: they are
+    /// sealed, and only cost space.
+    /// Returns the plain files and folders that are still there, such as a file another program holds open.
     pub fn protect(&self, dir: &Path, section: &str, password: &str) -> Result<Vec<PathBuf>, ProtectError> {
         if self.public_header(dir)?.is_some() {
             return Err(ProtectError::Already);
@@ -198,12 +199,14 @@ impl SealedFs {
         let section_json = self.inner.read(&dir.join(SECTION_JSON), 64 * 1024 * 1024)?;
         // Writing section.json seals the full file and then writes the public one: the commit point.
         unlocked.write(self.inner.as_ref(), SECTION_JSON, &section_json, false)?;
-        let left = self.remove_plain(dir);
         self.keys
             .open
             .write()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(unlocked);
+            .push(unlocked.clone());
+        self.take_in(&unlocked);
+        let mut left = Vec::new();
+        self.readable(dir, true, &mut left);
         Ok(left)
     }
 
@@ -244,28 +247,35 @@ impl SealedFs {
         Ok(())
     }
 
-    /// Removes everything in a protected section's folder but `section.json`, `.sealed`, and the other versions of
-    /// `.sealed` that sync kept. Only for protecting, which has just sealed all of it. Returns what couldn't be
-    /// removed, such as a file another program holds open; the next unlock tries again.
-    fn remove_plain(&self, dir: &Path) -> Vec<PathBuf> {
-        let Ok(entries) = self.inner.read_dir(dir) else {
-            return vec![dir.to_path_buf()];
+    /// Adds the files in a protected section's folder that are still readable to `left`, and the folders that can't
+    /// be listed.
+    fn readable(&self, path: &Path, top: bool, left: &mut Vec<PathBuf>) {
+        let entries = match self.inner.read_dir(path) {
+            Ok(entries) => entries,
+            Err(e) if e.kind == FsErrorKind::NotFound => return,
+            Err(_) => return left.push(path.to_path_buf()),
         };
-        let mut left = Vec::new();
         for entry in entries {
-            let kept = entry.is_dir && entry.name.starts_with(SEALED_CONFLICT);
-            if entry.name == SECTION_JSON || entry.name == SEALED_DIR || kept {
+            let name = entry.name.as_str();
+            let sealed = name == SEALED_DIR || (entry.is_dir && name.starts_with(SEALED_CONFLICT));
+            if top && (name == SECTION_JSON || sealed) {
                 continue;
             }
-            self.remove_tree(&dir.join(&entry.name), entry.is_dir, &mut left);
+            let path = path.join(name);
+            if entry.is_dir {
+                self.readable(&path, false, left);
+            } else {
+                left.push(path);
+            }
         }
-        left
     }
 
-    fn remove_tree(&self, path: &Path, is_dir: bool, left: &mut Vec<PathBuf>) {
+    fn remove_tree(&self, path: &Path, is_dir: bool) {
         if !is_dir {
-            if matches!(self.inner.remove_file(path), Err(e) if e.kind != FsErrorKind::NotFound) {
-                left.push(path.to_path_buf());
+            // `remove_dir_all` takes files marked read-only too, and one left here would stay readable.
+            let marked = matches!(self.inner.remove_file(path), Err(e) if e.kind == FsErrorKind::ReadOnlyFile);
+            if marked && self.inner.clear_read_only(path).is_ok() {
+                let _ = self.inner.remove_file(path);
             }
             return;
         }
@@ -273,16 +283,10 @@ impl SealedFs {
             return;
         }
         // One file that is held open mustn't keep the others readable.
-        match self.inner.read_dir(path) {
-            Ok(entries) => {
-                for entry in entries {
-                    self.remove_tree(&path.join(&entry.name), entry.is_dir, left);
-                }
-                let _ = self.inner.remove_dir_all(path);
-            }
-            Err(e) if e.kind == FsErrorKind::NotFound => {}
-            Err(_) => left.push(path.to_path_buf()),
+        for entry in self.inner.read_dir(path).unwrap_or_default() {
+            self.remove_tree(&path.join(&entry.name), entry.is_dir);
         }
+        let _ = self.inner.remove_dir_all(path);
     }
 
     /// Opens the protected section in `dir` with a secret, without changing anything: the costly key derivation

@@ -321,34 +321,38 @@ impl SealedFs {
     }
 
     /// Removes what was taken in, file by file, so that a file that arrived or changed meanwhile stays. `page.json`
-    /// goes last and only if the rest went, so that what stays behind is still taken as a page next time.
+    /// goes last and only if none changed, so that what stays behind is still taken as a page next time. One that is
+    /// only held open is sealed already, and doesn't keep the page readable.
     fn clear(&self, open: &Unlocked, name: &str, is_dir: bool, taken: &Taken, dirs: &BTreeSet<String>) {
         let page_rel = format!("{name}/{PAGE_JSON}");
-        let mut left = Vec::new();
+        let mut unchanged = true;
         for (rel, sealed) in taken.iter().filter(|(r, _)| **r != page_rel) {
-            self.remove_taken(&open.path_of(rel), sealed, &mut left);
+            unchanged &= self.remove_taken(&open.path_of(rel), sealed);
         }
         if is_dir {
             // Readable copies and history, which a protected section keeps none of (spec 5.7).
             let page = open.dir.join(name);
-            self.remove_tree(&page.join(PAGE_MD), false, &mut left);
-            self.remove_tree(&page.join(INK_SVG), false, &mut left);
-            self.remove_tree(&page.join(HISTORY_DIR), true, &mut left);
+            self.remove_tree(&page.join(PAGE_MD), false);
+            self.remove_tree(&page.join(INK_SVG), false);
+            self.remove_tree(&page.join(HISTORY_DIR), true);
         }
-        if let Some(sealed) = taken.get(&page_rel).filter(|_| left.is_empty()) {
-            self.remove_taken(&open.path_of(&page_rel), sealed, &mut left);
+        if let Some(sealed) = taken.get(&page_rel).filter(|_| unchanged) {
+            self.remove_taken(&open.path_of(&page_rel), sealed);
         }
         for dir in dirs.iter().rev() {
             self.remove_if_empty(&open.path_of(dir));
         }
     }
 
-    /// Removes a plain file only while it is still what was taken in: a sync tool may have replaced it since.
-    fn remove_taken(&self, path: &Path, sealed: &[u8; 32], left: &mut Vec<PathBuf>) {
+    /// Removes a plain file only while it is still what was taken in: a sync tool may have replaced it since. Returns
+    /// whether it was.
+    fn remove_taken(&self, path: &Path, sealed: &[u8; 32]) -> bool {
         match self.inner.read(path, u64::MAX) {
-            Ok(bytes) if digest(&bytes) == *sealed => self.remove_tree(path, false, left),
-            Err(e) if e.kind == FsErrorKind::NotFound => {}
-            _ => left.push(path.to_path_buf()),
+            Ok(bytes) if digest(&bytes) == *sealed => {
+                self.remove_tree(path, false);
+                true
+            }
+            read => read.is_err_and(|e| e.kind == FsErrorKind::NotFound),
         }
     }
 
