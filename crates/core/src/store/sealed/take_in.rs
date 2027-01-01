@@ -18,7 +18,7 @@ use crate::limits::Limits;
 use crate::model::{JsonMap, Page, PageEntry, SectionFile};
 use crate::order::OrderKey;
 use crate::store::layout::{
-    ASSETS_DIR, CONFLICTS_DIR, HISTORY_DIR, INK_DIR, INK_SVG, PAGE_JSON, PAGE_MD, SECTION_JSON,
+    PartialFolder, ASSETS_DIR, CONFLICTS_DIR, HISTORY_DIR, INK_DIR, INK_SVG, PAGE_JSON, PAGE_MD, SECTION_JSON,
 };
 
 fn damaged(path: &Path) -> FsError {
@@ -54,11 +54,16 @@ impl SealedFs {
             let name = entry.name.as_str();
             let temporary = name.starts_with('~');
             let sealed = name == SEALED_DIR || (entry.is_dir && name.starts_with(SEALED_CONFLICT));
-            // A `~` folder may be a page on its way here.
-            if name == SECTION_JSON || sealed || (temporary && entry.is_dir) {
+            // A half-finished copy or move holds a page's text, and may be its only copy, so it is sealed like a page
+            // folder, under its own name. Any other `~` folder stays.
+            let partial = matches!(
+                PartialFolder::parse(name),
+                Some(PartialFolder::Copying(_) | PartialFolder::Moving(_))
+            );
+            if name == SECTION_JSON || sealed || (temporary && entry.is_dir && !partial) {
                 continue;
             }
-            if temporary {
+            if temporary && !entry.is_dir {
                 let _ = self.inner.remove_file(&open.dir.join(name));
                 continue;
             }

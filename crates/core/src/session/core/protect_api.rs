@@ -316,7 +316,8 @@ impl Core {
             return Err(ProtectError::OtherKey);
         }
         self.lock_section(notebook, section)?;
-        self.closed(notebook, || switch_version(at_rest(fs.as_ref()), &dir, name))
+        let device = self.ctx().device().id;
+        self.closed(notebook, || switch_version(at_rest(fs.as_ref()), &dir, name, device))
     }
 
     /// Removes a kept version of a protected section's sealed files for good.
