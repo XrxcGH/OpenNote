@@ -24,6 +24,7 @@ use crate::store::layout::{notebook_key, parse_temp_name, NotebookKey, NotebookL
 use crate::store::lock::{lock_notebook, lock_until, Held, NotebookLock};
 use crate::store::notebook_store::{read_notebook_file, NotebookStore};
 use crate::store::page_store::LoadedPage;
+use crate::store::sealed::{at_rest, undo_stopped_switch};
 use crate::store::tree_log::{IntentLog, MemIntentLog};
 
 /// Why a notebook opens read-only, besides its own files.
@@ -94,6 +95,9 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
     }
     let writable = store.check_writable().is_ok();
     if writable {
+        for section in store.sections.values().filter(|s| s.locked()) {
+            let _ = undo_stopped_switch(at_rest(fs), &section.dir);
+        }
         let _ = store.roll_forward();
     }
     let shared = Arc::new_cyclic(|me| NotebookShared {

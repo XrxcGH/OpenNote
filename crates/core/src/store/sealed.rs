@@ -30,6 +30,7 @@ mod error;
 mod fs_impl;
 mod manifest;
 mod section;
+mod switch;
 mod take_in;
 #[cfg(test)]
 mod tests;
@@ -39,6 +40,7 @@ pub use error::ProtectError;
 use fs_impl::MemFile;
 use manifest::{plain_rel, Manifest};
 use section::{with_encryption, OpenState, Unlocked};
+pub use switch::{switch_version, undo_stopped_switch};
 
 /// The hidden folder of a protected section's sealed files.
 pub const SEALED_DIR: &str = ".sealed";

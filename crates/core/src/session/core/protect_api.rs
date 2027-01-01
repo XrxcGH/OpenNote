@@ -14,7 +14,7 @@ use crate::session::notebook::NotebookHandle;
 use crate::store::fs::Fs;
 use crate::store::sealed::crypto::SALT;
 use crate::store::sealed::{
-    at_rest, crypto, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_DIR, SEALED_HEADER,
+    at_rest, crypto, switch_version, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_HEADER,
 };
 
 impl Core {
@@ -310,18 +310,7 @@ impl Core {
             return Err(ProtectError::OtherKey);
         }
         self.lock_section(notebook, section)?;
-        let suffix: String = crypto::random::<4>()?.iter().map(|b| format!("{b:02x}")).collect();
-        let current = dir.join(SEALED_DIR);
-        let kept = dir.join(format!("{SEALED_CONFLICT}{suffix}"));
-        let disk = at_rest(fs.as_ref());
-        self.closed(notebook, || {
-            disk.rename_dir(&current, &kept)?;
-            if let Err(error) = disk.rename_dir(&dir.join(name), &current) {
-                let _ = disk.rename_dir(&kept, &current);
-                return Err(error.into());
-            }
-            Ok(())
-        })
+        self.closed(notebook, || switch_version(at_rest(fs.as_ref()), &dir, name))
     }
 
     /// Removes a kept version of a protected section's sealed files for good.
