@@ -102,7 +102,10 @@ fn convert_parts<R: std::io::Read + std::io::Seek>(
     for sheet in sheets {
         env.control.checkpoint()?;
         let title = sheet.attr("name").unwrap_or("Sheet").to_owned();
-        if sheet.attr("state").is_some_and(|s| s == "hidden" || s == "veryhidden") {
+        if sheet
+            .attr("state")
+            .is_some_and(|s| s.eq_ignore_ascii_case("hidden") || s.eq_ignore_ascii_case("veryHidden"))
+        {
             general.skipped(
                 format!("hidden sheet \"{title}\""),
                 "Hidden sheets stay hidden by staying out.",
@@ -216,12 +219,16 @@ fn cell_text(c: &Element, strings: &[String], formats: &Formats, date1904: bool)
 pub(super) fn number_text(number: f64, kind: Kind, date1904: bool) -> (String, bool) {
     match kind {
         Kind::Date => (date_text(number, date1904), false),
+        // A time alone is a part of a day. With whole days in it, it is a date and time.
+        Kind::Time if (0.0..1.0).contains(&number) => (clock((number * 86_400.0).round() as i64 % 86_400), false),
+        Kind::Time => (date_text(number, date1904), false),
+        Kind::Duration => (duration_text(number), false),
         Kind::Percent(decimals) => (
             format!("{}%", trim_float(number * 100.0, decimals.max(0) as usize)),
             false,
         ),
-        Kind::Other => (trim_float(number, 10), true),
-        Kind::General => (trim_float(number, 10), false),
+        Kind::Other => (plain_number(number), true),
+        Kind::General => (plain_number(number), false),
     }
 }
 
@@ -258,6 +265,28 @@ pub(super) fn column_of(reference: &str) -> Option<usize> {
     Some(n - 1)
 }
 
+/// A number with its fraction held to the 15 digits a spreadsheet keeps, and a whole number as it is. One too small or too large to write out gets an exponent, such as
+/// `1E-7`, so it never turns into 0.
+fn plain_number(number: f64) -> String {
+    let number = if number.fract() == 0.0 {
+        number
+    } else {
+        format!("{number:.14e}").parse().unwrap_or(number)
+    };
+    if number == 0.0 {
+        return "0".to_owned();
+    }
+    if !number.is_finite() || (1e-6..1e21).contains(&number.abs()) {
+        return number.to_string();
+    }
+    let text = format!("{number:E}");
+    if text.contains("E-") {
+        text
+    } else {
+        text.replace('E', "E+")
+    }
+}
+
 /// A number with trailing zeros removed, to at most `decimals` places.
 pub(super) fn trim_float(number: f64, decimals: usize) -> String {
     if !number.is_finite() {
@@ -280,26 +309,44 @@ pub(super) fn date_text(serial: f64, date1904: bool) -> String {
     if !(0.0..2_958_466.0).contains(&serial) {
         return trim_float(serial, 10);
     }
-    let days = serial.floor();
-    let seconds = ((serial - days) * 86_400.0).round() as i64;
+    // Whole seconds first, so that a sum that ends just under midnight counts as the next day.
+    let total = (serial * 86_400.0).round() as i64;
+    let (days, seconds) = (total / 86_400, total % 86_400);
     // Excel counts 1900 as a leap year, so serials past 59 are one day late in the 1900 system.
     let epoch_offset = if date1904 {
         24_107
-    } else if days >= 61.0 {
+    } else if days >= 61 {
         25_569
     } else {
         25_568
     };
-    let (y, m, d) = civil_from_days(days as i64 - epoch_offset);
+    let (y, m, d) = civil_from_days(days - epoch_offset);
     if seconds == 0 {
         format!("{y:04}-{m:02}-{d:02}")
     } else {
-        format!(
-            "{y:04}-{m:02}-{d:02} {:02}:{:02}",
-            seconds / 3600 % 24,
-            seconds / 60 % 60
-        )
+        format!("{y:04}-{m:02}-{d:02} {}", clock(seconds))
     }
+}
+
+/// Seconds of a day as `09:30`, or `09:30:15` when it has seconds.
+fn clock(seconds: i64) -> String {
+    let (hours, minutes, rest) = (seconds / 3_600, seconds / 60 % 60, seconds % 60);
+    if rest == 0 {
+        format!("{hours:02}:{minutes:02}")
+    } else {
+        format!("{hours:02}:{minutes:02}:{rest:02}")
+    }
+}
+
+/// A length of time in days as hours and minutes, such as `36:00`.
+fn duration_text(days: f64) -> String {
+    let seconds = (days * 86_400.0).round();
+    if !(-1e14..1e14).contains(&seconds) {
+        return plain_number(days);
+    }
+    let sign = if seconds < 0.0 { "-" } else { "" };
+    let text = clock(seconds.abs() as i64);
+    format!("{sign}{}", text.strip_prefix('0').unwrap_or(&text))
 }
 
 /// The year, month, and day of a count of days since 1970-01-01.
@@ -321,6 +368,10 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 pub(super) enum Kind {
     General,
     Date,
+    /// A time of day.
+    Time,
+    /// Hours that count on past 24.
+    Duration,
     Percent(i32),
     Other,
 }
@@ -374,14 +425,16 @@ pub(super) fn classify(id: u32, code: Option<&str>) -> Kind {
         0 => return Kind::General,
         9 => return Kind::Percent(0),
         10 => return Kind::Percent(2),
-        14..=22 | 45..=47 => return Kind::Date,
+        14..=17 | 22 => return Kind::Date,
+        18..=21 | 45 | 47 => return Kind::Time,
+        46 => return Kind::Duration,
         _ => {}
     }
     let Some(code) = code else {
         return if id < 164 { Kind::Other } else { Kind::General };
     };
     // Quoted text and escaped characters do not count: a format "0 \"days\"" is not a date.
-    let mut plain = String::new();
+    let (mut plain, mut inside, mut counts_on) = (String::new(), String::new(), false);
     let (mut quoted, mut escaped, mut bracket) = (false, false, false);
     for c in code.chars() {
         match c {
@@ -389,8 +442,14 @@ pub(super) fn classify(id: u32, code: Option<&str>) -> Kind {
             '\\' | '_' => escaped = true,
             '"' => quoted = !quoted,
             '[' if !quoted => bracket = true,
-            ']' if !quoted => bracket = false,
-            _ if quoted || bracket => {}
+            ']' if !quoted => {
+                bracket = false;
+                // `[h]`, `[mm]`, and `[ss]` count on past a day.
+                counts_on |= !inside.is_empty() && inside.chars().all(|c| matches!(c, 'h' | 'm' | 's'));
+                inside.clear();
+            }
+            _ if quoted => {}
+            _ if bracket => inside.push(c.to_ascii_lowercase()),
             other => plain.push(other.to_ascii_lowercase()),
         }
     }
@@ -401,7 +460,13 @@ pub(super) fn classify(id: u32, code: Option<&str>) -> Kind {
             .map_or(0, |d| d.chars().take_while(|c| *c == '0').count());
         return Kind::Percent(decimals as i32);
     }
-    if plain.chars().any(|c| matches!(c, 'd' | 'y' | 'h' | 's')) || plain.contains('m') && !plain.contains('0') {
+    if counts_on {
+        return Kind::Duration;
+    }
+    if plain.contains(['h', 's']) && !plain.contains(['d', 'y']) {
+        return Kind::Time;
+    }
+    if plain.contains(['d', 'y']) || plain.contains('m') && !plain.contains('0') {
         return Kind::Date;
     }
     if plain.trim() == "general" || plain.is_empty() {
@@ -519,6 +584,25 @@ mod tests {
     }
 
     #[test]
+    fn very_small_and_long_numbers_keep_their_digits() {
+        for (number, text) in [
+            (1e-7, "1E-7"),
+            (1.602176634e-19, "1.602176634E-19"),
+            (-2.5e-11, "-2.5E-11"),
+            (0.00001234567890123, "0.00001234567890123"),
+            (1.5e300, "1.5E+300"),
+            (1_234_567_890_123_456.0, "1234567890123456"),
+            (0.1 + 0.2, "0.3"),
+            (12.5, "12.5"),
+            (-3.0, "-3"),
+            (0.0, "0"),
+        ] {
+            assert_eq!(number_text(number, Kind::General, false).0, text);
+            assert_eq!(number_text(number, Kind::Other, false), (text.to_owned(), true));
+        }
+    }
+
+    #[test]
     fn a_cell_in_a_far_row_is_counted_not_allocated_for() {
         // A1 and a cell in row 4,000,000,000: sizing the grid by row numbers would take terabytes. Rows with numbers
         // as large as a usize, and a row without a number after them, must not overflow either.
@@ -563,5 +647,72 @@ mod tests {
             "{:?}",
             page.report.entries
         );
+    }
+
+    /// Converts a workbook of one or more sheets, each given as its attributes and its XML, with other parts.
+    fn convert(sheets: &[(&str, &str)], parts: &[(&str, &str)]) -> Converted {
+        let (mut list, mut rels) = (String::new(), String::new());
+        let mut files: Vec<(String, String)> = parts.iter().map(|(n, x)| ((*n).to_owned(), (*x).to_owned())).collect();
+        for (n, (attrs, xml)) in sheets.iter().enumerate() {
+            list.push_str(&format!(r#"<sheet {attrs} sheetId="{n}" r:id="rId{n}"/>"#));
+            rels.push_str(&format!(
+                r#"<Relationship Id="rId{n}" Target="worksheets/sheet{n}.xml"/>"#
+            ));
+            files.push((format!("xl/worksheets/sheet{n}.xml"), (*xml).to_owned()));
+        }
+        files.push((
+            "xl/workbook.xml".to_owned(),
+            format!("<workbook><sheets>{list}</sheets></workbook>"),
+        ));
+        files.push((
+            "xl/_rels/workbook.xml.rels".to_owned(),
+            format!("<Relationships>{rels}</Relationships>"),
+        ));
+        let files: Vec<(&str, &[u8])> = files.iter().map(|(n, x)| (n.as_str(), x.as_bytes())).collect();
+        let mut parts = Parts::from_reader(Cursor::new(zip_bytes(&files))).expect("opens");
+        let world = TestEnv::new();
+        let done = convert_parts(&mut parts, "book", &world.env());
+        done.expect("converts")
+    }
+
+    const ONE_CELL: &str = r#"<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>"#;
+
+    #[test]
+    fn a_very_hidden_sheet_stays_out_and_is_reported() {
+        let done = convert(
+            &[
+                (r#"name="Shown""#, ONE_CELL),
+                (r#"name="Salaries" state="veryHidden""#, ONE_CELL),
+            ],
+            &[],
+        );
+        let titles: Vec<&str> = done.pages.iter().map(|p| p.page.page.title.as_str()).collect();
+        assert_eq!(titles, ["Shown"]);
+        assert!(
+            done.general.iter().any(|e| e.what == "hidden sheet \"Salaries\""),
+            "{:?}",
+            done.general
+        );
+    }
+
+    #[test]
+    fn times_and_durations_are_not_dates() {
+        let shown = |code: &str, serial: f64| number_text(serial, classify(164, Some(code)), false).0;
+        assert_eq!(
+            number_text(0.395_833_333_333_333_3, classify(20, None), false).0,
+            "09:30"
+        );
+        assert_eq!(shown("h:mm AM/PM", 0.75), "18:00");
+        assert_eq!(shown("h:mm:ss", 0.510_208_333_333_333_3), "12:14:42");
+        assert_eq!(shown("[h]:mm", 1.5), "36:00");
+        assert_eq!(number_text(1.5, classify(46, None), false).0, "36:00");
+        assert_eq!(shown("[h]:mm", -0.25), "-6:00");
+        assert_eq!(
+            number_text(0.003_472_222_222_222_222, classify(45, None), false).0,
+            "00:05"
+        );
+        // A date keeps its seconds, and a time that a sum left just under midnight is the next day.
+        assert_eq!(shown("yyyy-mm-dd hh:mm", 45_000.510_208_33), "2023-03-15 12:14:42");
+        assert_eq!(shown("yyyy-mm-dd", 45_000.999_999_999), "2023-03-16");
     }
 }

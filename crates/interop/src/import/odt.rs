@@ -57,9 +57,10 @@ pub(super) fn convert_parts<R: Read + Seek>(
         first_title: None,
     };
     let mut blocks = Vec::new();
-    if let Some(text) = content.first("office:body").and_then(|b| b.first("office:text")) {
-        walker.blocks(text, &mut blocks);
-    }
+    let Some(text) = content.first("office:body").and_then(|b| b.first("office:text")) else {
+        return Err(unreadable(parts, name));
+    };
+    walker.blocks(text, &mut blocks);
     let now = env.clock.now();
     let (title, created, modified, keywords) = properties(meta.as_ref());
     let title = title.or(walker.first_title.take()).unwrap_or_else(|| name.to_owned());
@@ -90,6 +91,14 @@ pub(super) fn convert_parts<R: Read + Seek>(
         "Each became a line of text in its cell.",
     );
     report.simplified_count(
+        stats.cell_lists,
+        (
+            "list in a table cell or text box",
+            "lists in table cells and text boxes",
+        ),
+        "Each item became a line of text with its number or bullet.",
+    );
+    report.simplified_count(
         stats.text_boxes,
         ("text box", "text boxes"),
         "Each became ordinary paragraphs after its place in the text.",
@@ -98,6 +107,16 @@ pub(super) fn convert_parts<R: Read + Seek>(
         stats.notes,
         ("footnote or endnote", "footnotes and endnotes"),
         "The footnote and endnote text is not imported.",
+    );
+    report.skipped_count(
+        stats.deletions,
+        ("tracked deletion", "tracked deletions"),
+        "The page has the text as it is with the changes accepted.",
+    );
+    report.skipped_count(
+        stats.comments,
+        ("comment", "comments"),
+        "Comments in OpenDocument files are not imported.",
     );
     report.skipped_count(
         stats.drawings,
@@ -112,6 +131,23 @@ pub(super) fn convert_parts<R: Read + Seek>(
         }],
         general: Vec::new(),
     })
+}
+
+/// Why a file has no text to read: a password makes its parts unreadable, and the manifest says so.
+fn unreadable<R: Read + Seek>(parts: &mut Parts<R>, name: &str) -> InteropError {
+    let manifest = parts.xml("META-INF/manifest.xml").ok().flatten();
+    let locked = manifest.is_some_and(|m| {
+        m.elements("manifest:file-entry")
+            .any(|f| f.first("manifest:encryption-data").is_some())
+    });
+    if locked {
+        InteropError::unsupported(
+            name,
+            "It has a password. Open it, save it without the password, and import that file.",
+        )
+    } else {
+        InteropError::format(name, "it is not an OpenDocument text file: it has no text")
+    }
 }
 
 /// The title, dates, and keywords of `meta.xml`.
@@ -146,6 +182,9 @@ struct Stats {
     text_boxes: usize,
     notes: usize,
     drawings: usize,
+    cell_lists: usize,
+    deletions: usize,
+    comments: usize,
 }
 
 #[derive(Default)]
@@ -273,7 +312,24 @@ impl Walker<'_> {
                     out.push(table);
                 }
                 "text:note" => self.stats.notes += 1,
-                "draw:frame" | "draw:g" | "draw:custom-shape" => self.stats.drawings += 1,
+                // The text that changes took out, which LibreOffice keeps at the top of the file.
+                "text:tracked-changes" => {
+                    let regions = child.elements("text:changed-region");
+                    self.stats.deletions += regions.filter(|r| r.first("text:deletion").is_some()).count();
+                }
+                "office:annotation" => self.stats.comments += 1,
+                // A picture or text box that is tied to the page instead of a paragraph.
+                "draw:frame" => {
+                    let mut content = Vec::new();
+                    self.frame(child, &mut content);
+                    while matches!(content.last(), Some(Inline::HardBreak)) {
+                        content.pop();
+                    }
+                    if !content.is_empty() {
+                        out.push(Block::Paragraph(content));
+                    }
+                }
+                "draw:g" | "draw:custom-shape" => self.stats.drawings += 1,
                 // Sections, tables of contents, and anything else that wraps blocks.
                 _ => self.blocks(child, out),
             }
@@ -319,6 +375,9 @@ impl Walker<'_> {
     fn paragraph_with(&mut self, element: &Element, marks: &Marks) -> Vec<Inline> {
         let mut out = Vec::new();
         self.inlines(element, marks, &mut out);
+        while matches!(out.last(), Some(Inline::HardBreak)) {
+            out.pop();
+        }
         // Trailing and leading spaces make a paragraph look empty, so they go.
         trim(&mut out);
         out
@@ -354,6 +413,7 @@ impl Walker<'_> {
                 }
                 "draw:frame" => self.frame(child, out),
                 "text:note" => self.stats.notes += 1,
+                "office:annotation" => self.stats.comments += 1,
                 "text:soft-page-break" | "text:bookmark" | "text:bookmark-start" | "text:bookmark-end" => {}
                 _ => self.inlines(child, marks, out),
             }
@@ -381,8 +441,14 @@ impl Walker<'_> {
         }
         if let Some(text_box) = frame.first("draw:text-box") {
             self.stats.text_boxes += 1;
-            let text = text_box.all_text();
-            push_text(out, text.trim(), &Marks::none());
+            let lines = self.cell(text_box);
+            if !lines.is_empty() {
+                if !out.is_empty() {
+                    out.push(Inline::HardBreak);
+                }
+                out.extend(lines);
+                out.push(Inline::HardBreak);
+            }
             return;
         }
         self.stats.drawings += 1;
@@ -490,9 +556,35 @@ impl Walker<'_> {
         rows.push(cells);
     }
 
+    /// The items of a list as lines of a cell, which holds only text.
+    fn cell_list(&mut self, list: &Element, out: &mut Vec<Inline>) {
+        let style = list.attr("text:style-name").unwrap_or("");
+        let ordered = self.styles.ordered.get(style).copied().unwrap_or(false);
+        for (n, item) in list.elements("text:list-item").enumerate() {
+            let sign = if ordered {
+                format!("{}. ", n + 1)
+            } else {
+                "\u{2022} ".to_owned()
+            };
+            let content = self.cell(item);
+            if !content.is_empty() {
+                if !out.is_empty() {
+                    out.push(Inline::HardBreak);
+                }
+                out.push(Inline::text(sign));
+                out.extend(content);
+            }
+        }
+    }
+
     fn cell(&mut self, cell: &Element) -> Vec<Inline> {
         let mut out = Vec::new();
         for child in cell.kids() {
+            if child.name == "text:list" {
+                self.stats.cell_lists += 1;
+                self.cell_list(child, &mut out);
+                continue;
+            }
             let line = match child.name.as_str() {
                 "text:p" | "text:h" => self.paragraph(child),
                 "table:table" => {
@@ -718,5 +810,84 @@ mod tests {
         let cells: usize = rows.iter().map(Vec::len).sum();
         assert!(cells <= MAX_TABLE_CELLS, "{cells} cells");
         assert_eq!(rows[0].len(), 600 * 64);
+    }
+
+    /// The page's blocks in order as Markdown or `picture`, and the report's lines, for a body with one picture.
+    fn shown(body: &str) -> (Vec<String>, Vec<String>) {
+        let xml = format!(
+            r#"<office:document-content><office:body><office:text>{body}</office:text></office:body></office:document-content>"#
+        );
+        let bytes = zip_bytes(&[("content.xml", xml.as_bytes()), ("Pictures/a.png", &png_bytes())]);
+        let mut parts = Parts::from_reader(Cursor::new(bytes)).expect("opens");
+        let world = TestEnv::new();
+        let done = convert_parts(&mut parts, "plan", &world.env()).expect("converts");
+        let mut blocks: Vec<_> = done.pages[0].page.page.blocks.iter().collect();
+        blocks.sort_by(|a, b| a.order.cmp(&b.order));
+        let blocks = blocks
+            .iter()
+            .map(|b| match &b.data {
+                opennote_core::model::BlockData::Text(t) => t.markdown.to_string(),
+                opennote_core::model::BlockData::Image(_) => "picture".to_owned(),
+                opennote_core::model::BlockData::Table(t) => {
+                    let cells = t.rows.iter().flat_map(|r| r.cells.values());
+                    cells.map(|c| c.markdown.clone()).collect::<Vec<_>>().join(";")
+                }
+                _ => "other".to_owned(),
+            })
+            .collect();
+        let entries = done.pages[0].report.entries.iter().map(|e| e.what.clone()).collect();
+        (blocks, entries)
+    }
+
+    #[test]
+    fn deleted_text_and_comments_stay_out_of_the_text_and_are_reported() {
+        let (blocks, report) = shown(
+            "<text:tracked-changes><text:changed-region><text:deletion><office:change-info><dc:creator>Ann</dc:creator>\
+             <dc:date>2026-01-01</dc:date></office:change-info><text:p>Old salary</text:p></text:deletion>\
+             </text:changed-region><text:changed-region><text:insertion><office:change-info><dc:creator>Ann</dc:creator>\
+             </office:change-info></text:insertion></text:changed-region></text:tracked-changes>\
+             <text:p>The price<office:annotation><dc:creator>Bob</dc:creator><text:p>Too high?</text:p>\
+             </office:annotation> is 5<office:annotation-end/>.</text:p>",
+        );
+        assert_eq!(blocks, ["The price is 5."]);
+        assert!(report.contains(&"1 tracked deletion".to_owned()), "{report:?}");
+        assert!(report.contains(&"1 comment".to_owned()), "{report:?}");
+    }
+
+    #[test]
+    fn text_boxes_and_lists_in_cells_keep_their_pictures_and_lines() {
+        // LibreOffice puts a picture with a caption into a text box, and a picture tied to the page outside the text.
+        let picture = r#"<draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame>"#;
+        let (blocks, _) = shown(&format!(
+            "<text:p>See<draw:frame><draw:text-box><text:p>{picture}Figure 1</text:p><text:p>By Ann</text:p>\
+             </draw:text-box></draw:frame></text:p>"
+        ));
+        assert!(blocks[0].starts_with("See\\\n![](asset:"), "{blocks:?}");
+        assert!(blocks[0].ends_with(")Figure 1\\\nBy Ann"), "{blocks:?}");
+        let (blocks, _) = shown(&format!("{picture}<text:p>Text</text:p>"));
+        assert_eq!(blocks, ["picture", "Text"]);
+        let (blocks, _) = shown(
+            "<table:table><table:table-row><table:table-cell><text:p>To do</text:p><text:list>\
+             <text:list-item><text:p>Milk</text:p></text:list-item><text:list-item><text:p>Eggs</text:p>\
+             </text:list-item></text:list></table:table-cell></table:table-row></table:table>",
+        );
+        assert_eq!(blocks, ["To do\\\n\u{2022} Milk\\\n\u{2022} Eggs"]);
+    }
+
+    #[test]
+    fn a_file_with_a_password_is_refused_instead_of_coming_in_empty() {
+        let manifest = r#"<manifest:manifest><manifest:file-entry manifest:full-path="content.xml">
+            <manifest:encryption-data/></manifest:file-entry></manifest:manifest>"#;
+        let refused = |parts: &[(&str, &[u8])]| {
+            let mut parts = Parts::from_reader(Cursor::new(zip_bytes(parts))).expect("opens");
+            let world = TestEnv::new();
+            let done = convert_parts(&mut parts, "plan", &world.env());
+            done.map(|_| ()).expect_err("refused").to_string()
+        };
+        let noise: &[u8] = &[7, 200, 9, 31, 4, 77, 250, 1];
+        let error = refused(&[("content.xml", noise), ("META-INF/manifest.xml", manifest.as_bytes())]);
+        assert!(error.contains("password"), "{error}");
+        let error = refused(&[("content.xml", noise)]);
+        assert!(error.contains("no text"), "{error}");
     }
 }

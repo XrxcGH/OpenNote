@@ -1,14 +1,28 @@
 //! Tables of the body: their cells as text with line breaks, held to the table's grid.
 
-use super::{Item, Kind, Reader};
-use crate::doc::{Block, Inline};
+use super::{Item, Kind, Para, Reader};
+use crate::doc::{Block, Inline, Marks};
 use crate::import::sheet::MAX_TABLE_CELLS;
-use crate::import::word::styles::{child, children, val};
-use crate::import::xmltree::Element;
+use crate::import::word::styles::{child, children, val, StyleKind};
+use crate::import::xmltree::{Element, Node};
 
 /// The most grid columns one table cell may span when the table names no grid. Word itself makes tables of at most
 /// 63 columns.
 const MAX_SPAN: usize = 64;
+
+/// The rows of a table or the cells of a row, in order, with those inside content controls and custom XML.
+fn parts<'e>(parent: &'e Element, name: &str, found: &mut Vec<&'e Element>) {
+    for node in &parent.children {
+        let Node::Element(e) = node else {
+            continue;
+        };
+        match e.name.as_str() {
+            part if part == name => found.push(e),
+            "w:sdt" | "w:sdtcontent" | "w:customxml" => parts(e, name, found),
+            _ => {}
+        }
+    }
+}
 
 impl Reader<'_> {
     pub(super) fn table(&mut self, tbl: &Element) -> Option<Block> {
@@ -25,11 +39,23 @@ impl Reader<'_> {
         let grid = child(tbl, "w:tblgrid").map_or(0, |g| children(g, "w:gridcol").count());
         let widest = if grid == 0 { MAX_SPAN } else { grid.min(MAX_SPAN) };
         let mut budget = MAX_TABLE_CELLS;
-        for (index, tr) in children(tbl, "w:tr").enumerate() {
+        let (mut trs, mut tcs) = (Vec::new(), Vec::new());
+        parts(tbl, "w:tr", &mut trs);
+        for (index, tr) in trs.into_iter().enumerate() {
             let is_header = child(tr, "w:trpr").is_some_and(|p| child(p, "w:tblheader").is_some());
             header |= is_header && index == 0;
-            let mut cells = Vec::new();
-            for tc in children(tr, "w:tc") {
+            // A row may start some columns to the right, as a table drawn with a missing corner does.
+            let before = child(tr, "w:trpr")
+                .and_then(|p| val(p, "w:gridbefore"))
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(widest)
+                .min(budget);
+            budget = budget.saturating_sub(before);
+            let mut cells = vec![Vec::new(); before];
+            tcs.clear();
+            parts(tr, "w:tc", &mut tcs);
+            for tc in tcs.iter().copied() {
                 let props = child(tc, "w:tcpr");
                 let span: usize = props
                     .and_then(|p| val(p, "w:gridspan"))
@@ -45,7 +71,7 @@ impl Reader<'_> {
                 budget = budget.saturating_sub(padding + 1);
                 cells.extend(std::iter::repeat_with(Vec::new).take(padding));
             }
-            if !cells.is_empty() {
+            if !tcs.is_empty() {
                 rows.push(cells);
             }
         }
@@ -78,21 +104,11 @@ impl Reader<'_> {
         self.block_content(tc, &mut inner);
         let mut inlines: Vec<Inline> = Vec::new();
         for item in inner {
-            let (content, prefix) = match item {
-                Item::Para(para) => {
-                    let bullet = matches!(para.kind, Kind::ListItem { .. });
-                    (para.inlines, bullet)
-                }
+            let content = match item {
+                Item::Para(para) => self.cell_line(para),
                 Item::Table(Block::Table { rows, .. }) => {
                     self.stats.nested_tables += 1;
-                    let mut flat = Vec::new();
-                    for (n, cell) in rows.into_iter().flatten().enumerate() {
-                        if n > 0 {
-                            flat.push(Inline::text(" | "));
-                        }
-                        flat.extend(cell);
-                    }
-                    (flat, false)
+                    nested_lines(rows)
                 }
                 _ => continue,
             };
@@ -102,13 +118,70 @@ impl Reader<'_> {
             if !inlines.is_empty() {
                 inlines.push(Inline::HardBreak);
             }
-            if prefix {
-                inlines.push(Inline::text("\u{2022} "));
-            }
             inlines.extend(content);
         }
         inlines
     }
+
+    /// A paragraph as a line of a cell, which holds text only: a list item gets its number or bullet and its depth, and
+    /// code is marked as code.
+    fn cell_line(&mut self, para: Para) -> Vec<Inline> {
+        if para.inlines.is_empty() {
+            return Vec::new();
+        }
+        let simplified = match &para.kind {
+            Kind::ListItem { .. } => true,
+            Kind::Styled(style) => matches!(style, StyleKind::Code | StyleKind::Quote),
+        };
+        self.stats.cell_blocks += usize::from(simplified);
+        match para.kind {
+            Kind::ListItem {
+                level, ordered, start, ..
+            } => {
+                let depth = "\u{2003}".repeat(level as usize);
+                let sign = if ordered {
+                    format!("{start}.")
+                } else {
+                    "\u{2022}".to_owned()
+                };
+                let mut line = vec![Inline::text(format!("{depth}{sign} "))];
+                line.extend(para.inlines);
+                line
+            }
+            Kind::Styled(StyleKind::Code) => para.inlines.into_iter().map(as_code).collect(),
+            Kind::Styled(_) => para.inlines,
+        }
+    }
+}
+
+fn as_code(inline: Inline) -> Inline {
+    match inline {
+        Inline::Text { text, marks } if !marks.math => Inline::marked(
+            text,
+            Marks {
+                code: true,
+                ..Marks::none()
+            },
+        ),
+        other => other,
+    }
+}
+
+/// The rows of a table inside a cell, each as a line with bars between its cells.
+fn nested_lines(rows: Vec<Vec<Vec<Inline>>>) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for (r, row) in rows.into_iter().enumerate() {
+        if r > 0 {
+            out.push(Inline::HardBreak);
+        }
+        for (c, cell) in row.into_iter().enumerate() {
+            if c > 0 {
+                out.push(Inline::text(" | "));
+            }
+            out.extend(cell);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

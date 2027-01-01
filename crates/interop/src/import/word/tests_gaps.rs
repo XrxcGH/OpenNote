@@ -3,6 +3,7 @@
 //! numbers, numbering styles, `w:lvlRestart`, and hidden text. Expected values come from ECMA-376 Part 1 and
 //! [MS-DOCX], worked by hand.
 
+use opennote_core::model::BlockData;
 use serde_json::json;
 
 use super::tests::{docx, first_page, import_bytes, summary, text_blocks};
@@ -282,6 +283,33 @@ fn hidden_text_comes_in_visible_and_is_counted() {
     assert!(text.contains("1 piece of hidden text"), "{text}");
 }
 
+/// Imports a Word file and gives its report as text too.
+fn import_with_report(bytes: &[u8]) -> (MemorySink, String) {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join("Document.docx");
+    std::fs::write(&path, bytes).expect("writes the file");
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_docx(&path, &world.env(), &mut sink).expect("imports");
+    (sink, report.to_markdown())
+}
+
+/// The Markdown of the cells of the page's first table.
+fn table_of(sink: &MemorySink) -> Vec<Vec<String>> {
+    let table = first_page(sink).blocks.iter().find_map(|b| match &b.data {
+        BlockData::Table(t) => Some(t.clone()),
+        _ => None,
+    });
+    let table = table.expect("a table");
+    let cell = |row: &opennote_core::model::TableRow, c: usize| row.cells[&table.columns[c].id].markdown.clone();
+    let columns = 0..table.columns.len();
+    table
+        .rows
+        .iter()
+        .map(|row| columns.clone().map(|c| cell(row, c)).collect())
+        .collect()
+}
+
 /// Imports a body. Returns how many pages it made, then what the report skipped in the document, then in its pages.
 fn skipped_of(body: &str) -> (usize, Vec<String>, Vec<String>) {
     let dir = tempfile::tempdir().expect("a temp folder");
@@ -301,7 +329,28 @@ fn skipped_of(body: &str) -> (usize, Vec<String>, Vec<String>) {
     (sink.pages.len(), skipped(&report.general.entries), skipped(&pages))
 }
 
-const EQUATION: &str = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>";
+/// An equation with a part that has no TeX, so it is left out.
+const EQUATION: &str = "<m:oMath><m:newThing><m:r><m:t>x</m:t></m:r></m:newThing></m:oMath>";
+
+#[test]
+fn equations_come_over_as_math() {
+    let fraction = "<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num>\
+                    <m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>";
+    let body = format!(
+        "<w:p>{}{fraction}{}</w:p><w:p><m:oMathPara>{fraction}</m:oMathPara></w:p>\
+         <w:tbl><w:tr><w:tc><w:p>{fraction}</w:p></w:tc></w:tr></w:tbl>",
+        plain("Half is "),
+        plain(" here.")
+    );
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(
+        markdown_of(&sink),
+        "Half is $\\frac{a}{b}$ here.\n\n$$\n\\frac{a}{b}\n$$"
+    );
+    assert_eq!(table_of(&sink), [["$\\frac{a}{b}$"]]);
+    let (_, general, _) = skipped_of(&body);
+    assert!(general.is_empty(), "{general:?}");
+}
 
 #[test]
 fn equations_are_counted_once_each_wherever_the_body_holds_them() {
@@ -329,4 +378,207 @@ fn a_document_or_page_emptied_of_equations_says_so() {
     );
     let (pages, _, by_page) = skipped_of(&titled);
     assert_eq!((pages, by_page), (1, vec!["the page's content".to_owned()]));
+}
+
+#[test]
+fn symbols_come_over_as_the_characters_they_show() {
+    let sym = |font: &str, code: &str| format!(r#"<w:r><w:sym w:font="{font}" w:char="{code}"/></w:r>"#);
+    let body = format!(
+        "<w:p>{}{}{}{}{}{}</w:p>",
+        plain("A "),
+        sym("Wingdings", "F0E0"),
+        plain(" B "),
+        sym("Symbol", "F061"),
+        sym("Times New Roman", "2122"),
+        sym("Wingdings", "F0FE"),
+    );
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(markdown_of(&sink), "A \u{2192} B \u{3b1}\u{2122}\u{2611}");
+    assert!(skipped_of(&body).1.is_empty());
+
+    let unknown = format!("<w:p>{}{}</w:p>", plain("Box "), sym("Webdings", "F0A5"));
+    let (_, general, _) = skipped_of(&unknown);
+    assert_eq!(general, ["1 symbol"]);
+}
+
+#[test]
+fn rows_and_cells_inside_content_controls_come_over() {
+    let cell = |text: &str| format!("<w:tc><w:p>{}</w:p></w:tc>", plain(text));
+    let control = |inner: &str| format!("<w:sdt><w:sdtPr/><w:sdtContent>{inner}</w:sdtContent></w:sdt>");
+    let row = |cells: &str| format!("<w:tr>{cells}</w:tr>");
+    let body = format!(
+        "<w:tbl>{}{}{}</w:tbl>",
+        row(&(cell("Name") + &cell("City"))),
+        row(&(control(&cell("Ann")) + &cell("Oslo"))),
+        control(&(control(&row(&(cell("Bob") + &cell("Rome")))) + &row(&(cell("Cy") + &cell("Bern"))))),
+    );
+    assert_eq!(
+        table_of(&import_bytes(&docx(&body, &[]))),
+        [["Name", "City"], ["Ann", "Oslo"], ["Bob", "Rome"], ["Cy", "Bern"]]
+    );
+}
+
+const PICTURE: &str = r#"<w:r><w:drawing><wp:inline><wp:docPr id="1" name="P" descr="A logo"/><a:blip r:embed="rId9"/></wp:inline></w:drawing></w:r>"#;
+
+/// Imports a body whose [`PICTURE`] is in the file. Returns each page's title, and its blocks as Markdown or `picture`.
+fn pages_with_picture(body: &str) -> Vec<(String, Vec<String>)> {
+    let png = crate::testing::png_bytes();
+    let document = format!("<w:document {W}><w:body>{body}</w:body></w:document>");
+    let rels = r#"<Relationships><Relationship Id="rId9" Target="media/a.png"/></Relationships>"#;
+    let sink = import_bytes(&crate::testing::zip_bytes(&[
+        ("word/document.xml", document.as_bytes()),
+        ("word/_rels/document.xml.rels", rels.as_bytes()),
+        ("word/media/a.png", &png),
+    ]));
+    let shown = |page: &opennote_core::model::Page| {
+        let mut blocks: Vec<_> = page.blocks.iter().collect();
+        blocks.sort_by(|a, b| a.order.cmp(&b.order));
+        let text = |b: &std::sync::Arc<opennote_core::model::Block>| match &b.data {
+            BlockData::Text(t) => t.markdown.to_string(),
+            BlockData::Image(_) => "picture".to_owned(),
+            _ => "other".to_owned(),
+        };
+        blocks.into_iter().map(text).collect()
+    };
+    sink.pages
+        .iter()
+        .map(|(_, p)| (p.page.title.clone(), shown(&p.page)))
+        .collect()
+}
+
+#[test]
+fn a_picture_in_the_line_that_gives_the_title_stays_on_the_page() {
+    let page_break = r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#;
+    let words = |text: &str| format!("<w:p>{}</w:p>", plain(text));
+    // Each part starts with a picture of its own, and the document has no titles.
+    let body = format!(
+        "<w:p>{PICTURE}</w:p>{}{page_break}<w:p>{PICTURE}{}</w:p>{}",
+        words("First text"),
+        plain("Second"),
+        words("Second text")
+    );
+    let picture = || "picture".to_owned();
+    assert_eq!(
+        pages_with_picture(&body),
+        [
+            ("Document 1".to_owned(), vec![picture(), "First text".to_owned()]),
+            ("Second".to_owned(), vec![picture(), "Second text".to_owned()]),
+        ]
+    );
+    // A logo in the Title line.
+    let body = format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{PICTURE}{}</w:p>{}"#,
+        plain("Plan"),
+        words("Text")
+    );
+    assert_eq!(
+        pages_with_picture(&body),
+        [("Plan".to_owned(), vec![picture(), "Text".to_owned()])]
+    );
+}
+
+#[test]
+fn a_note_on_the_title_stays_on_the_page() {
+    let body = format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{}<w:r><w:footnoteReference w:id="2"/></w:r></w:p><w:p>{}</w:p>"#,
+        plain("Plan"),
+        plain("Text")
+    );
+    let notes = format!(
+        r#"<w:footnotes {W}><w:footnote w:id="2"><w:p>{}</w:p></w:footnote></w:footnotes>"#,
+        plain("With thanks")
+    );
+    let sink = import_bytes(&docx(&body, &[("footnotes.xml", &notes)]));
+    let page = first_page(&sink);
+    assert_eq!(page.title, "Plan");
+    assert!(text_blocks(page).iter().any(|(_, t)| t.extra.contains_key("notes")));
+}
+
+#[test]
+fn cells_keep_their_column_past_merges_and_skipped_columns() {
+    let cell = |props: &str, text: &str| format!("<w:tc><w:tcPr>{props}</w:tcPr><w:p>{}</w:p></w:tc>", plain(text));
+    let body = format!(
+        "<w:tbl><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>\
+         <w:tr>{}{}</w:tr><w:tr>{}{}</w:tr>\
+         <w:tr><w:trPr><w:gridBefore w:val=\"2\"/></w:trPr>{}</w:tr></w:tbl>",
+        cell(r#"<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>"#, "Tall"),
+        cell("", "r1"),
+        cell(r#"<w:gridSpan w:val="2"/><w:vMerge/>"#, ""),
+        cell("", "r2"),
+        cell("", "r3"),
+    );
+    let (sink, report) = import_with_report(&docx(&body, &[]));
+    assert_eq!(table_of(&sink), [["Tall", "", "r1"], ["", "", "r2"], ["", "", "r3"]]);
+    assert!(report.contains("2 merged table cells"), "{report}");
+}
+
+#[test]
+fn lists_code_and_tables_inside_a_cell_keep_their_lines() {
+    let item = |num: u32, level: u32, text: &str| {
+        format!(
+            r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num}"/></w:numPr></w:pPr>{}</w:p>"#,
+            plain(text)
+        )
+    };
+    let code = |text: &str| format!(r#"<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>{}</w:p>"#, plain(text));
+    let small = |text: &str| format!("<w:tc><w:p>{}</w:p></w:tc>", plain(text));
+    let nested = format!(
+        "<w:tbl><w:tr>{}{}</w:tr><w:tr>{}{}</w:tr></w:tbl>",
+        small("a"),
+        small("b"),
+        small("c"),
+        small("d")
+    );
+    let body = format!(
+        "<w:tbl><w:tr><w:tc>{}{}{}{}</w:tc><w:tc>{}</w:tc><w:tc>{nested}<w:p/></w:tc></w:tr></w:tbl>",
+        item(1, 0, "first"),
+        item(1, 0, "second"),
+        item(1, 1, "inner"),
+        item(2, 0, "dot"),
+        code("if x:") + &code("    go()"),
+    );
+    let numbering = format!(
+        r#"<w:numbering {W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+        <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum>
+        <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl></w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#
+    );
+    let styles = format!(
+        r#"<w:styles {W}><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/></w:style></w:styles>"#
+    );
+    let (sink, report) = import_with_report(&docx(&body, &[("numbering.xml", &numbering), ("styles.xml", &styles)]));
+    let cells = table_of(&sink);
+    let want = [
+        "1\\. first\\\n2\\. second\\\n\u{2003}1. inner\\\n\u{2022} dot",
+        "`if x:`\\\n`    go()`",
+        "a \\| b\\\nc \\| d",
+    ];
+    assert_eq!(cells[0], want);
+    assert!(report.contains("1 table inside a table"), "{report}");
+    assert!(
+        report.contains("6 list items, quotes, and lines of code in table cells"),
+        "{report}"
+    );
+}
+
+#[test]
+fn text_with_a_reading_aid_or_a_set_direction_comes_over() {
+    let body = format!(
+        "<w:p>{}<w:r><w:ruby><w:rt>{}</w:rt><w:rubyBase>{}</w:rubyBase></w:ruby></w:r>\
+         <w:bdo w:val=\"ltr\">{}</w:bdo><w:dir w:val=\"ltr\">{}</w:dir></w:p>",
+        plain("In "),
+        plain("\u{3068}\u{3046}"),
+        plain("\u{6771}"),
+        plain(" one"),
+        plain(" two"),
+    );
+    let (sink, report) = import_with_report(&docx(&body, &[]));
+    assert_eq!(markdown_of(&sink), "In \u{6771} one two");
+    assert!(report.contains("1 reading aid"), "{report}");
+}
+
+#[test]
+fn a_document_inside_the_document_is_reported() {
+    let body = format!(r#"<w:p>{}</w:p><w:altChunk r:id="rId5"/>"#, plain("Before"));
+    assert_eq!(skipped_of(&body).1, ["1 inserted file"]);
 }

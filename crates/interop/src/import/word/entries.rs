@@ -24,7 +24,7 @@ pub(super) fn empty_page_entry(emptied: bool, report: &mut PageReport) {
     if emptied {
         report.skipped(
             "the page's content",
-            "The page held only equations, which OpenNote does not import yet, so it is empty.",
+            "The page held only equations that OpenNote cannot write as math, so it is empty.",
         );
     }
 }
@@ -55,6 +55,7 @@ pub(super) fn found_entries(doc: &Document, changes: TrackedChanges, report: &mu
     report.came_over_count(stats.footnotes, "footnote", "footnotes");
     report.came_over_count(stats.endnotes, "endnote", "endnotes");
     report.came_over_count(doc.records.comments.len(), "comment", "comments");
+    report.came_over_count(stats.equations_kept, "equation", "equations");
     report.came_over_count(stats.suggestions, "suggested change", "suggested changes");
     let settled = match changes {
         TrackedChanges::Reject => "The import rejected it, as asked.",
@@ -104,7 +105,20 @@ pub(super) fn loss_entries<R: Read + Seek>(
         "Each merged cell became one cell and empty cells.",
     );
     let nested = ("table inside a table", "tables inside tables");
-    report.simplified_count(stats.nested_tables, nested, "Each became a line of text in its cell.");
+    report.simplified_count(
+        stats.nested_tables,
+        nested,
+        "Each row became a line of text in its cell.",
+    );
+    let cell_blocks = (
+        "list item, quote, or line of code in a table cell",
+        "list items, quotes, and lines of code in table cells",
+    );
+    report.simplified_count(
+        stats.cell_blocks,
+        cell_blocks,
+        "A cell holds only text, so each became a line of text with its number, bullet, or code look.",
+    );
     let boxes = ("text box", "text boxes");
     report.simplified_count(
         stats.text_boxes,
@@ -124,7 +138,22 @@ pub(super) fn loss_entries<R: Read + Seek>(
     report.skipped_count(
         stats.equations,
         ("Word equation", "Word equations"),
-        "OpenNote does not import equations yet.",
+        "They are empty, or hold something that OpenNote cannot write as math.",
+    );
+    report.skipped_count(
+        stats.reading_aids,
+        ("reading aid", "reading aids"),
+        "The text came over without the small text above it.",
+    );
+    report.skipped_count(
+        stats.inserted_files,
+        ("inserted file", "inserted files"),
+        "Word shows another file here. Open the document in Word, save it, and import it again.",
+    );
+    report.skipped_count(
+        stats.symbols,
+        ("symbol", "symbols"),
+        "A picture font draws them, and they have no known character.",
     );
     report.skipped_count(
         stats.note_marks,

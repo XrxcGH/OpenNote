@@ -80,7 +80,7 @@ pub(super) struct Para {
     pub shaded: bool,
     /// Its formatting.
     pub fmt: Fmt,
-    /// Whether it held an equation, which is left out.
+    /// Whether it held an equation that is left out.
     pub equation: bool,
 }
 
@@ -97,10 +97,21 @@ pub(super) enum Item {
 pub(super) struct Stats {
     pub merged_cells: usize,
     pub nested_tables: usize,
+    /// List items, quotes, and lines of code inside table cells.
+    pub cell_blocks: usize,
     pub text_boxes: usize,
     pub shapes: usize,
     pub objects: usize,
+    /// Small text above other text, as in Japanese.
+    pub reading_aids: usize,
+    /// Whole files that the document takes in, such as a web page.
+    pub inserted_files: usize,
+    /// Equations that have no TeX here, so they are left out.
     pub equations: usize,
+    /// Equations that came over as TeX.
+    pub equations_kept: usize,
+    /// Symbols of picture fonts that have no known character.
+    pub symbols: usize,
     pub note_marks: usize,
     pub hidden_runs: usize,
     pub images: usize,
@@ -272,20 +283,61 @@ impl<'a> Reader<'a> {
                     }
                 }
                 "w:customxml" | "w:smarttag" | "w:txbxcontent" => self.block_content(e, items),
+                "w:altchunk" => self.stats.inserted_files += 1,
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
-                "m:omath" | "m:omathpara" => self.equation(e),
+                "m:omath" | "m:omathpara" => {
+                    let left_out = self.stats.equations;
+                    let mut inlines = Vec::new();
+                    self.equation(e, &mut inlines);
+                    items.push(Item::Para(Para {
+                        inlines,
+                        equation: self.stats.equations > left_out,
+                        ..Para::default()
+                    }));
+                }
                 _ => {}
             }
         }
     }
 
-    /// Counts the equations of a `m:oMath` or `m:oMathPara`, which are not imported. One that the import's
+    /// The equations of a `m:oMath` or `m:oMathPara` as TeX. One that has no TeX is counted. One that the import's
     /// choice about tracked changes removes is not a loss.
-    fn equation(&mut self, e: &Element) {
-        if self.change_marks().is_some() {
-            self.stats.equations += children(e, "m:omath").count().max(1);
+    fn equation(&mut self, e: &Element, out: &mut Vec<Inline>) {
+        let Some((insertion, deletion)) = self.change_marks() else {
+            return;
+        };
+        let marks = Marks {
+            math: true,
+            insertion,
+            deletion,
+            comments: self.comment_marks(),
+            ..Marks::none()
+        };
+        let several: Vec<&Element> = children(e, "m:omath").collect();
+        let all = if several.is_empty() { vec![e] } else { several };
+        for (n, math) in all.into_iter().enumerate() {
+            match super::equation::to_tex(math) {
+                Some(tex) => {
+                    if n > 0 {
+                        out.push(Inline::HardBreak);
+                    }
+                    self.stats.equations_kept += 1;
+                    push_text(out, &tex, &marks);
+                }
+                None => self.stats.equations += 1,
+            }
         }
+    }
+
+    /// The comments whose ranges are open here. Table cells and notes hold none.
+    fn comment_marks(&self) -> Vec<String> {
+        if self.in_table > 0 || self.nested {
+            return Vec::new();
+        }
+        let mut comments: Vec<String> = self.open_comments.iter().map(|(_, id)| id.clone()).collect();
+        comments.sort();
+        comments
     }
 
     fn paragraph(&mut self, p: &Element, items: &mut Vec<Item>) {
@@ -536,7 +588,7 @@ impl<'a> Reader<'a> {
                         self.change.pop();
                     }
                 }
-                "w:smarttag" | "w:sdt" | "w:customxml" | "w:sdtcontent" => {
+                "w:smarttag" | "w:sdt" | "w:customxml" | "w:sdtcontent" | "w:bdo" | "w:dir" => {
                     self.inline_content(e, marks, link, out);
                 }
                 "mc:alternatecontent" => {
@@ -546,7 +598,7 @@ impl<'a> Reader<'a> {
                 }
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
-                "m:omath" | "m:omathpara" => self.equation(e),
+                "m:omath" | "m:omathpara" => self.equation(e, out),
                 _ => {}
             }
         }
@@ -651,11 +703,7 @@ impl<'a> Reader<'a> {
         marks.insertion = insertion;
         marks.deletion = deletion;
         marks.format_change = format_change;
-        if self.in_table == 0 && !self.nested {
-            let mut comments: Vec<String> = self.open_comments.iter().map(|(_, id)| id.clone()).collect();
-            comments.sort();
-            marks.comments = comments;
-        }
+        marks.comments = self.comment_marks();
         for node in &r.children {
             let Node::Element(e) = node else {
                 continue;
@@ -663,12 +711,23 @@ impl<'a> Reader<'a> {
             match e.name.as_str() {
                 "w:t" | "w:deltext" => push_text(out, &text_of(e), &marks),
                 "w:tab" => push_text(out, " ", &marks),
+                "w:sym" => match super::symbol::character(e) {
+                    Some(c) => push_text(out, c.encode_utf8(&mut [0; 4]), &marks),
+                    None => self.stats.symbols += 1,
+                },
                 "w:nobreakhyphen" => push_text(out, "-", &marks),
                 "w:br" | "w:cr" if e.attr("w:type") == Some("page") => push_text(out, &BREAK_MARK.to_string(), &marks),
                 "w:br" | "w:cr" => out.push(Inline::HardBreak),
                 "w:instrtext" => *link = hyperlink_in_instruction(&text_of(e)).or_else(|| link.take()),
                 "w:fldchar" if e.attr("w:fldchartype") == Some("end") => *link = None,
                 "w:drawing" | "w:pict" => self.drawing(e, out),
+                // The text, without the small reading aid above it.
+                "w:ruby" => {
+                    self.stats.reading_aids += 1;
+                    if let Some(base) = child(e, "w:rubybase") {
+                        self.inline_content(base, outer, link, out);
+                    }
+                }
                 "w:object" => self.stats.objects += 1,
                 "w:footnotereference" => self.note(e, false, out),
                 "w:endnotereference" => self.note(e, true, out),
