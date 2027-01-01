@@ -27,6 +27,8 @@ interface Uploaded {
   name?: string;
   path_display?: string;
   path_lower?: string;
+  rev?: string;
+  server_modified?: string;
 }
 
 export function dropboxDestination(deps: { client: ConnectorsClient; host: AccountsHost }): Destination {
@@ -52,6 +54,7 @@ export function dropboxDestination(deps: { client: ConnectorsClient; host: Accou
       id: done.path_lower ?? path.toLowerCase(),
       name: done.name ?? local.name,
       link: `https://www.dropbox.com/home${encodeURI(folder)}`,
+      version: done.rev,
     };
   }
 
@@ -81,5 +84,18 @@ export function dropboxDestination(deps: { client: ConnectorsClient; host: Accou
     },
     send: (local, folder) => upload(`${folder ?? ''}/${local.name}`, 'add', local),
     replace: (local, remote) => upload(remote, 'overwrite', local),
+    async stateOf(remote) {
+      const reply = await requestConnector<Uploaded & { error_summary?: string }>(
+        'dropbox',
+        ['dropboxRead'],
+        { url: `${API}/get_metadata`, json: { path: remote }, accept: [409] },
+        client,
+      );
+      if (reply.status === 409) {
+        if (reply.data?.error_summary?.startsWith('path/not_found')) return null;
+        throw new ConnectorHttpError(reply.status, reply.text);
+      }
+      return { version: reply.data?.rev, modified: reply.data?.server_modified };
+    },
   };
 }

@@ -20,6 +20,7 @@ import {
   accountOf,
   CONNECTOR,
   isOtherAccount,
+  mayReplace,
   mayUpdate,
   missingFrom,
   NAMES,
@@ -200,6 +201,8 @@ export async function sendTo(service: SendService, preset?: { format: SendFormat
     const title = await titleOf(node, t('accounts.sendTo.untitled'));
     const host = accountsHost();
     announce(t('accounts.sendTo.working', { service: name }));
+    // A change made from here on may not be in the file.
+    const now = new Date();
     const local = await prepare(host, scope, format, node, title);
     if (local === 'notShown') return void showToast({ message: t('accounts.sendTo.openFirst', { name: title }) });
     if (!local || !node) return void showToast({ message: t('accounts.sendTo.empty'), tone: 'danger' });
@@ -210,6 +213,7 @@ export async function sendTo(service: SendService, preset?: { format: SendFormat
         format,
         folder: folder.id,
         folderName: folder.name,
+        now,
       });
       const done = t('accounts.sendTo.done', { name: copy.name, service: name, folder: folder.name });
       const message = [done, ...(await missingFrom(local, commandContext('palette').notes, node))].join(' ');
@@ -235,8 +239,11 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<boolean
   let sent = false;
   const work = async () => {
     const host = accountsHost();
+    const destination = destinationFor(copy.service, host);
+    if (!(await mayReplace(copy, destination, quiet))) return;
     const title = await titleOf(copy.node as NodeId, copy.name);
     if (!quiet) announce(t('accounts.sendTo.updating', { name: copy.name }));
+    const now = new Date();
     const local = await prepare(host, copy.scope, copy.format, copy.node as NodeId, title);
     if (local === 'notShown')
       return void (quiet || showToast({ message: t('accounts.sendTo.openFirst', { name: title }) }));
@@ -247,13 +254,14 @@ export async function updateCopy(copy: SentCopy, quiet = false): Promise<boolean
         const message = t('accounts.sendTo.leftOut.kept', { name: copy.name, names: local.leftOut });
         return void (quiet || showToast({ message, tone: 'danger' }));
       }
-      const updated = await sendFile(destinationFor(copy.service, host), local, {
+      const updated = await sendFile(destination, local, {
         node: copy.node,
         scope: copy.scope,
         format: copy.format,
         folder: null,
         folderName: copy.folder,
         replace: copy.remote,
+        now,
       });
       sent = true;
       if (!quiet) {

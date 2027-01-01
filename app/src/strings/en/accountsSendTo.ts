@@ -42,6 +42,14 @@ export const accountsSendTo = {
     body: 'This is protected, but the copy in {service} will be readable without the password.',
     confirm: 'Update the copy',
   },
+  changedThere: {
+    stopped:
+      // checks-disable-next-line length: one message with its placeholders, kept whole so the key types read it
+      'Someone changed the copy of “{name}” in {service}, so OpenNote stopped updating it. Update the copy yourself to replace their changes.',
+    title: 'Replace the changes to “{name}”?',
+    body: 'Someone changed the copy in {service} after you sent it. Updating it replaces those changes with your notes.',
+    confirm: 'Replace the copy',
+  },
   leftOut: {
     kept: 'Some pages couldn’t be exported, including {names}, so the copy of “{name}” was left as it was.',
     sent: 'Some pages couldn’t be exported, including {names}.',
