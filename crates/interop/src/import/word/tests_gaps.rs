@@ -406,3 +406,79 @@ fn rows_and_cells_inside_content_controls_come_over() {
         [["Name", "City"], ["Ann", "Oslo"], ["Bob", "Rome"], ["Cy", "Bern"]]
     );
 }
+
+const PICTURE: &str = r#"<w:r><w:drawing><wp:inline><wp:docPr id="1" name="P" descr="A logo"/><a:blip r:embed="rId9"/></wp:inline></w:drawing></w:r>"#;
+
+/// Imports a body whose [`PICTURE`] is in the file. Returns each page's title, and its blocks as Markdown or `picture`.
+fn pages_with_picture(body: &str) -> Vec<(String, Vec<String>)> {
+    let png = crate::testing::png_bytes();
+    let document = format!("<w:document {W}><w:body>{body}</w:body></w:document>");
+    let rels = r#"<Relationships><Relationship Id="rId9" Target="media/a.png"/></Relationships>"#;
+    let sink = import_bytes(&crate::testing::zip_bytes(&[
+        ("word/document.xml", document.as_bytes()),
+        ("word/_rels/document.xml.rels", rels.as_bytes()),
+        ("word/media/a.png", &png),
+    ]));
+    let shown = |page: &opennote_core::model::Page| {
+        let mut blocks: Vec<_> = page.blocks.iter().collect();
+        blocks.sort_by(|a, b| a.order.cmp(&b.order));
+        let text = |b: &std::sync::Arc<opennote_core::model::Block>| match &b.data {
+            BlockData::Text(t) => t.markdown.to_string(),
+            BlockData::Image(_) => "picture".to_owned(),
+            _ => "other".to_owned(),
+        };
+        blocks.into_iter().map(text).collect()
+    };
+    sink.pages
+        .iter()
+        .map(|(_, p)| (p.page.title.clone(), shown(&p.page)))
+        .collect()
+}
+
+#[test]
+fn a_picture_in_the_line_that_gives_the_title_stays_on_the_page() {
+    let page_break = r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#;
+    let words = |text: &str| format!("<w:p>{}</w:p>", plain(text));
+    // Each part starts with a picture of its own, and the document has no titles.
+    let body = format!(
+        "<w:p>{PICTURE}</w:p>{}{page_break}<w:p>{PICTURE}{}</w:p>{}",
+        words("First text"),
+        plain("Second"),
+        words("Second text")
+    );
+    let picture = || "picture".to_owned();
+    assert_eq!(
+        pages_with_picture(&body),
+        [
+            ("Document 1".to_owned(), vec![picture(), "First text".to_owned()]),
+            ("Second".to_owned(), vec![picture(), "Second text".to_owned()]),
+        ]
+    );
+    // A logo in the Title line.
+    let body = format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{PICTURE}{}</w:p>{}"#,
+        plain("Plan"),
+        words("Text")
+    );
+    assert_eq!(
+        pages_with_picture(&body),
+        [("Plan".to_owned(), vec![picture(), "Text".to_owned()])]
+    );
+}
+
+#[test]
+fn a_note_on_the_title_stays_on_the_page() {
+    let body = format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{}<w:r><w:footnoteReference w:id="2"/></w:r></w:p><w:p>{}</w:p>"#,
+        plain("Plan"),
+        plain("Text")
+    );
+    let notes = format!(
+        r#"<w:footnotes {W}><w:footnote w:id="2"><w:p>{}</w:p></w:footnote></w:footnotes>"#,
+        plain("With thanks")
+    );
+    let sink = import_bytes(&docx(&body, &[("footnotes.xml", &notes)]));
+    let page = first_page(&sink);
+    assert_eq!(page.title, "Plan");
+    assert!(text_blocks(page).iter().any(|(_, t)| t.extra.contains_key("notes")));
+}
