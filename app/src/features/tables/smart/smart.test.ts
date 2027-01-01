@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { tableDataToDoc } from '../../../editor/table/mapping';
 import { createMarkdownCache } from '../../../editor/markdown';
+import { tableSchema } from '../../../editor/schema/schema';
 import type { TableData } from '../../../editor/schema/specs';
 import type { TableExtraHost } from '../../page';
 import { EN_US, formatValue } from '../engine';
@@ -18,7 +19,9 @@ import type { Sheet } from '../sheet/model';
 import { applyPatch } from '../sheet/model/json';
 import type { Json } from '../sheet/model/json';
 import { gridOfData, PageBook, valuesPatch } from './book';
-import { buildDecorations, errorLabel, sameDisplay, spillEdges } from './display';
+import { buildDecorations, displayKey, displayPlugin, errorLabel, sameDisplay, spillEdges } from './display';
+import { EditorState } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { smart as smartStrings } from '../../../strings/en/smart';
 import { dataMenu } from './menu';
 import { EMPTY_SMART, pruneSmart, readSmart, smartPatch, withColumn } from './data';
@@ -79,6 +82,8 @@ function fake(
   let state = smart;
   const said: string[] = [];
   const host = {
+    // No editor plugins, so no row is filtered out.
+    editor: { state: {} },
     cache: createMarkdownCache(),
     data: () => ({ sheet }),
     table: () => data,
@@ -288,6 +293,27 @@ describe('table operations', () => {
     expect(await fill(table.inst, 'down')).toBe(true);
     expect(column(table.data(), 3)[1]).toBe('=B2*C2');
     expect(await fill(fake(TEXT, { row: 1, column: 3 }).inst, 'down')).toBe(false);
+  });
+
+  it('fills down from the Data menu only into the rows a filter shows', async () => {
+    const table = fake(TEXT, { row: 1, column: 1 }, { row0: 1, row1: 3, col0: 1, col1: 1 });
+    // The second body row is filtered out.
+    const schema = tableSchema;
+    const cell = () => schema.nodes.tableCell.create(null, schema.nodes.paragraph.create());
+    const doc = schema.nodes.doc.create(
+      null,
+      schema.nodes.table.create(
+        null,
+        TEXT.map(() => schema.nodes.tableRow.create(null, cell())),
+      ),
+    );
+    const at = 1 + doc.child(0).child(0).nodeSize + doc.child(0).child(1).nodeSize;
+    const hidden = Decoration.node(at, at + doc.child(0).child(2).nodeSize, {}, { kind: 'hidden' });
+    let state = EditorState.create({ doc, plugins: [displayPlugin()] });
+    state = state.apply(state.tr.setMeta(displayKey, DecorationSet.create(doc, [hidden])));
+    Object.assign(table.inst.host.editor, { state });
+    expect(await fill(table.inst, 'down')).toBe(true);
+    expect(column(table.data(), 1)).toEqual(['2', '3', '2']);
   });
 
   it('fills right across the selection', async () => {

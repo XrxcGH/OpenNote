@@ -17,11 +17,11 @@ import { t } from '../../../strings/t';
 import { drawnRows, isVirtualDoc } from '../../page';
 import { clearActiveSheet, setActiveSheet } from './active';
 import type { SheetRunner } from './active';
-import { cellsIn, runSheetCommand, shownText, typeOver } from './actions';
+import { boxOverHidden, cellsIn, replaceShown, runSheetCommand, shownText, typeOver } from './actions';
 import { cellAnnouncement, rangeAnnouncement } from './announce';
 import { address, boxSize } from './grid';
 import type { GridCell } from './grid';
-import { handleKey } from './keys';
+import { filteredKey, handleKey } from './keys';
 import type { Ctx } from './moves';
 import {
   activeCell,
@@ -344,12 +344,12 @@ export function sheetKeysPlugin(options: SheetKeysOptions): Plugin<SheetState> {
       apply: (tr, value, _old, state) => applyMeta(tr, value, state),
     },
     props: {
-      handleKeyDown: (view, event) => handleKey(view, event, options),
+      handleKeyDown: (view, event) => handleKey(view, event, options) || filteredKey(view, event, options),
       handleTextInput(view, _from, _to, text) {
         // Text that arrives without a key press, such as from a phone keyboard, types over the cell too.
-        if (modeOf(view.state) !== 'grid') return false;
         const ctx: Ctx = { view, state: view.state, dispatch: (tr) => view.dispatch(tr), options, texts: [] };
-        return typeOver(ctx, text);
+        if (modeOf(view.state) === 'grid') return typeOver(ctx, text);
+        return boxOverHidden(view.state) !== null && replaceShown(ctx, text);
       },
       handleDOMEvents: {
         mousedown: (view, event) => clickPadding(view, event, options),

@@ -3,6 +3,7 @@
 import { PluginKey } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { DecorationSet } from '@tiptap/pm/view';
+import type { EditorView } from '@tiptap/pm/view';
 
 export interface DisplayState {
   set: DecorationSet;
@@ -20,4 +21,18 @@ export const decorationsOf = (state: EditorState): DecorationSet =>
 export function filteredRows(state: EditorState): Set<number> {
   const hidden = decorationsOf(state).find(undefined, undefined, (spec) => spec.kind === 'hidden');
   return new Set(hidden.map((decoration) => state.doc.resolve(decoration.from).index()));
+}
+
+/** The table editors that draw results now (display.ts adds and removes them). */
+export const displayViews = new Set<EditorView>();
+
+/**
+ * The IDs of the rows a filter hides in any table on screen. For code that gets a table's data and not its editor,
+ * such as the structure commands.
+ */
+export function filteredRowIds(): Set<unknown> {
+  const ids = new Set<unknown>();
+  for (const view of displayViews)
+    for (const row of filteredRows(view.state)) ids.add(view.state.doc.firstChild?.child(row).attrs.rowId);
+  return ids;
 }
