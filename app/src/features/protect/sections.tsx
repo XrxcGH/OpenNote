@@ -336,6 +336,7 @@ export async function unlockSection(section: NodeSummary): Promise<boolean> {
     try {
       await shellCall('protect.unlock', viaHello ? { id: section.id, hello: true } : { id: section.id, password });
     } catch (error) {
+      if (codeOf(error) === 'damaged') return t('storage.sections.unlockDamaged', { title });
       if (viaHello) return t('storage.sections.helloFailed');
       return codeOf(error) === 'wrongPassword'
         ? t('storage.sections.wrongPassword')

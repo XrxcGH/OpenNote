@@ -19,7 +19,7 @@ use crate::session::journal_thread::JournalMeta;
 use crate::session::page::save::Why;
 use crate::session::page::{Opening, PageHandle, PageSession};
 use crate::store::cache::PageCache;
-use crate::store::fs::FsLock;
+use crate::store::fs::{Fs, FsLock};
 use crate::store::layout::{notebook_key, parse_temp_name, NotebookKey, NotebookLayout};
 use crate::store::lock::{lock_notebook, lock_until, Held, NotebookLock};
 use crate::store::notebook_store::{read_notebook_file, NotebookStore};
@@ -31,6 +31,13 @@ use crate::store::tree_log::{IntentLog, MemIntentLog};
 pub(crate) struct OpenAs {
     /// Another open notebook has the same ID: this is a copy (spec 20.2).
     pub(crate) copy_of_open: bool,
+}
+
+/// Undoes a switch of versions that stopped halfway in a protected section, so that it opens with its password again.
+fn undo_stopped_switches(store: &NotebookStore, fs: &dyn Fs) {
+    for section in store.sections.values().filter(|s| s.locked()) {
+        let _ = undo_stopped_switch(at_rest(fs), &section.dir);
+    }
 }
 
 /// Opens a notebook folder: takes its locks, rolls tree intents forward, recovers its pages' journals, and
@@ -95,9 +102,7 @@ pub(crate) fn open_notebook(ctx: &Arc<CoreCtx>, dir: &Path, how: &OpenAs) -> Res
     }
     let writable = store.check_writable().is_ok();
     if writable {
-        for section in store.sections.values().filter(|s| s.locked()) {
-            let _ = undo_stopped_switch(at_rest(fs), &section.dir);
-        }
+        undo_stopped_switches(&store, fs);
         let _ = store.roll_forward();
     }
     let shared = Arc::new_cyclic(|me| NotebookShared {

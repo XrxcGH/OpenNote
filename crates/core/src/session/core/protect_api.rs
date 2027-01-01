@@ -71,6 +71,10 @@ impl Core {
         }
         let id = section.to_string();
         let open = self.writable_open(notebook)?;
+        // A damaged protected section lists as encrypted, and protecting it again would replace its sealed files.
+        if open.inner.tree().store.section(section)?.encrypted() {
+            return Err(ProtectError::Already);
+        }
         let pages = section_pages(&open, section)?;
         if pages.iter().any(|p| open.inner.deferred().contains_key(p)) {
             return Err(ProtectError::Waiting);

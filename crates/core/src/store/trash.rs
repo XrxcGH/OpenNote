@@ -95,6 +95,10 @@ impl NotebookStore {
     /// lists no page titles and its folder goes as sealed files (ADR 0042).
     fn check_trashable_section(&self, s: SectionId) -> Result<(), CoreError> {
         let section = self.section(s)?;
+        // It couldn't come back: a restore reads `section.json`.
+        if section.damaged() {
+            return Err(CoreError::ReadOnly(crate::model::ReadOnlyReason::Damaged));
+        }
         if section.encrypted() {
             self.check_writable()?;
             return if section.locked() {

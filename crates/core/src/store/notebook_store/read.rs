@@ -1,13 +1,14 @@
 //! Reading a notebook's tree files: `notebook.json`, every `section.json`, and every Trash item.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{not_found, NotebookStore, SectionState, TrashEntry, TreeEnv};
-use crate::error::{CoreError, FsError, FsErrorKind};
+use crate::error::{CoreError, FormatErrorKind, FsError, FsErrorKind};
 use crate::id::{Id, SectionId, TrashItemId};
-use crate::model::{NotebookFile, PageNodeState, SectionFile, Warning};
+use crate::model::{Access, FormatInfo, JsonMap, NotebookFile, PageNodeState, ReadOnlyReason, SectionFile, Warning};
 use crate::store::layout::{NotebookLayout, ITEM_JSON, SECTION_JSON};
+use crate::store::sealed::has_sealed_files;
 
 impl NotebookStore {
     /// Reads the tree files again, so memory matches the disk, such as after a change failed halfway.
@@ -28,6 +29,7 @@ impl NotebookStore {
     /// Reads `section.json` from every folder of the notebook. Folders that start with `.` or `~` are skipped.
     pub(crate) fn read_sections(&mut self) -> Result<(), CoreError> {
         let entries = self.env.fs.read_dir(&self.layout.root)?;
+        let mut damaged = Vec::new();
         for entry in entries.iter().filter(|e| e.is_dir && !skipped_name(&e.name)) {
             let dir = self.layout.root.join(&entry.name);
             match read_section_file(&self.env, &dir) {
@@ -38,11 +40,53 @@ impl NotebookStore {
                     &entry.name,
                 ),
                 Ok(None) => {}
+                Err(CoreError::Format(e))
+                    if !matches!(e.kind, FormatErrorKind::NewerVersion(_))
+                        && has_sealed_files(self.env.fs.as_ref(), &dir) =>
+                {
+                    damaged.push(dir);
+                }
                 Err(e) => self.notices.push(Warning::new(
                     "tree.sectionUnreadable",
                     format!("{}: {e}", dir.display()),
                 )),
             }
+        }
+        self.add_damaged(damaged)
+    }
+
+    /// Lists the protected sections whose `section.json` is damaged, last and locked, and writes nothing. The damaged
+    /// file may still hold the key slots, and a rebuilt one would make the section look plain and empty.
+    pub(crate) fn add_damaged(&mut self, dirs: Vec<PathBuf>) -> Result<(), CoreError> {
+        for dir in dirs {
+            self.notices
+                .push(Warning::new("tree.sectionDamaged", dir.display().to_string()));
+            let Ok(id) = SectionId::parse(&dir.file_name().unwrap_or_default().to_string_lossy()) else {
+                continue;
+            };
+            if self.sections.contains_key(&id) {
+                continue;
+            }
+            let (order, _) = self.child_key(None, None, None)?;
+            let now = self.now();
+            let file = SectionFile {
+                id,
+                title: "Damaged protected section".to_owned(),
+                color: None,
+                group: None,
+                order,
+                created: now,
+                changed: now,
+                defaults: None,
+                encryption: Some(serde_json::json!({})),
+                pages: Vec::new(),
+                extra: JsonMap::new(),
+                format: FormatInfo {
+                    access: Access::ReadOnly(ReadOnlyReason::Damaged),
+                    ..FormatInfo::default()
+                },
+            };
+            self.sections.insert(id, SectionState { file, dir });
         }
         Ok(())
     }

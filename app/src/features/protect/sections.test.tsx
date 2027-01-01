@@ -194,6 +194,24 @@ describe('protected sections', () => {
   });
 });
 
+describe('a damaged protected section', () => {
+  it('says that it is damaged and that nothing was deleted, instead of asking for the password again', async () => {
+    await renderApp();
+    const section = seed('locked');
+    shell((name) => {
+      if (name === 'protect.unlock') throw Object.assign(new Error('damaged'), { code: 'damaged' });
+      return ok(name);
+    });
+    const done = unlockSection(section);
+    const dialog = await screen.findByRole('dialog', { name: 'Unlock “Diary”' });
+    await typeInto(within(dialog).getByLabelText('Password'), 'correct horse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+    expect(await within(dialog).findByText(/“Diary” is damaged.*Nothing was deleted/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(await done).toBe(false);
+  });
+});
+
 describe('a protected section changed on two devices', () => {
   it('says so, switches to the other version, and removes it only after asking', async () => {
     await renderApp();

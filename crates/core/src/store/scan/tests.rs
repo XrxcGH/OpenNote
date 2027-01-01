@@ -122,6 +122,34 @@ fn a_damaged_section_json_is_rebuilt_from_its_folders() {
 }
 
 #[test]
+fn a_damaged_protected_section_stays_protected_and_nothing_writes_over_it() {
+    let (kit, mut store, [s1, s2], _) = setup();
+    let dir = section_dir(&kit, s1);
+    kit.fs.inner.put(&dir.join(SECTION_JSON), b"{damaged");
+    kit.fs.inner.mkdir_all(&dir.join(".sealed"));
+    kit.fs.inner.put(&dir.join(".sealed").join("manifest"), b"sealed");
+    let before = snapshot(&kit.fs.inner);
+
+    let report = store.scan().unwrap();
+    assert!(report.rebuilt.is_empty() && report.written.is_empty(), "{report:?}");
+    assert_eq!(snapshot(&kit.fs.inner), before);
+    let listed = |store: &NotebookStore| {
+        let node = store.tree().section(s1).cloned().unwrap();
+        (node.encrypted, node.pages.len(), store.sections[&s1].locked())
+    };
+    assert_eq!(listed(&store), (true, 0, true));
+    assert!(store.tree().section(s2).is_some());
+
+    // A new order of the sections, an edit and a delete leave the file as it is, and so does opening again.
+    let order = store.sections[&s2].file.order.clone();
+    store.apply_child_rekeys(&[(s1.0, order)], false).unwrap();
+    assert!(store.rename(NodeRef::Section(s1), "New").is_err());
+    assert!(store.delete(&[NodeRef::Section(s1)], TrashReason::Deleted).is_err());
+    assert_eq!(snapshot(&kit.fs.inner), before);
+    assert_eq!(listed(&kit.open().unwrap()), (true, 0, true));
+}
+
+#[test]
 fn a_rebuilt_section_json_lists_no_folder_without_a_page_json() {
     let (kit, mut store, [s1, s2], pages) = setup();
     let moved = pages[0];

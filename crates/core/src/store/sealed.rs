@@ -65,6 +65,15 @@ pub fn at_rest(fs: &dyn Fs) -> &dyn Fs {
     fs.sealed().map_or(fs, SealedFs::inner)
 }
 
+/// Whether a section's folder holds sealed files, also under a name that sync or a stopped switch gave them. A folder
+/// that can't be listed counts as one that does.
+pub fn has_sealed_files(fs: &dyn Fs, dir: &Path) -> bool {
+    let entries = at_rest(fs).read_dir(dir);
+    entries.map_or(true, |all| {
+        all.iter().any(|e| e.is_dir && e.name.starts_with(SEALED_DIR))
+    })
+}
+
 /// Whether a section's `encryption` header says it is unlocked in memory.
 pub fn is_unlocked(encryption: Option<&Value>) -> bool {
     encryption.is_some_and(|e| e.get(UNLOCKED) == Some(&Value::Bool(true)))
@@ -136,6 +145,10 @@ impl SealedFs {
         }
         match self.public_header(dir) {
             Ok(Some(_)) => Protection::Locked,
+            // A `section.json` that can't be read doesn't make the sealed files beside it plain.
+            Err(e) if e.kind != FsErrorKind::NotFound && has_sealed_files(self.inner.as_ref(), dir) => {
+                Protection::Locked
+            }
             _ => Protection::None,
         }
     }
@@ -275,7 +288,10 @@ impl SealedFs {
     /// Opens the protected section in `dir` with a secret, without changing anything: the costly key derivation
     /// and the manifest's check happen here, so a wrong password is known before the notebook closes.
     pub fn prepare_unlock(&self, dir: &Path, section: &str, secret: Secret<'_>) -> Result<Prepared, ProtectError> {
-        let header = self.public_header(dir)?.ok_or(ProtectError::NotProtected)?;
+        let header = match self.public_header(dir) {
+            Err(e) if e.kind == FsErrorKind::Io => return Err(ProtectError::Damaged),
+            header => header?.ok_or(ProtectError::NotProtected)?,
+        };
         let key = crypto::open_slot(section, &header, secret)?;
         let path = dir.join(SEALED_DIR).join(MANIFEST);
         let bytes = self.inner.read(&path, 256 * 1024 * 1024)?;
