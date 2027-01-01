@@ -52,3 +52,34 @@ fn a_page_marked_read_only_does_not_stay_readable() {
     assert!(!faults.exists(&page_json));
     assert_eq!(fs.read(&page_json, 1 << 20).unwrap(), SECRET_TEXT);
 }
+
+#[test]
+fn half_finished_copies_and_moves_are_sealed_with_their_section() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let fs = sealed_on(&mem);
+    let moving = dir.join(format!("~{}.moving", page_id()));
+    let copying = dir.join(format!("~{}.copying", page_id()));
+    let text: &[u8] = b"secret text of a half-finished move";
+    mem.mkdir_all(&moving);
+    mem.put(&moving.join("page.json"), text);
+    mem.put(&moving.join("page.md"), text);
+    assert!(fs.protect(&dir, "S1", pw()).unwrap().is_empty());
+    assert_no_plain(&mem, &[text]);
+    assert!(!mem.exists(&moving));
+
+    // One that arrives later is sealed at the next unlock.
+    fs.lock(&dir);
+    mem.mkdir_all(&copying);
+    mem.put(&copying.join("page.json"), text);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_no_plain(&mem, &[text]);
+    assert!(!mem.exists(&copying));
+
+    // Nothing is lost: each may be the only copy.
+    assert_eq!(fs.read(&moving.join("page.json"), 1 << 20).unwrap(), text);
+    fs.unprotect(&dir).unwrap();
+    assert_eq!(mem.get(&moving.join("page.json")).unwrap(), text);
+    assert_eq!(mem.get(&copying.join("page.json")).unwrap(), text);
+}
