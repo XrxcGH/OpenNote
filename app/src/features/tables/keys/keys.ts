@@ -153,6 +153,13 @@ export function filteredKey(view: EditorView, event: KeyboardEvent, options: She
   return replaceShown(ctx, Fragment.from(hardBreak.create()));
 }
 
+/** Runs the command of a key pressed before the keys had loaded (held.ts). */
+export function runHeldKey(view: EditorView, event: KeyboardEvent, options: SheetKeysOptions): void {
+  const mode = modeOf(view.state);
+  const id = mode && commandFor(event, mode);
+  if (id) runSheetCommand(view, options, id);
+}
+
 export function handleKey(view: EditorView, event: KeyboardEvent, options: SheetKeysOptions): boolean {
   const mode = modeOf(view.state);
   if (!mode || event.isComposing) return false;
