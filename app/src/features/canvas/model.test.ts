@@ -7,6 +7,7 @@ import {
   edgePoint,
   exportJson,
   importJson,
+  leftOut,
   pageOf,
   parseCanvas,
   readCanvas,
@@ -75,6 +76,13 @@ describe('canvas model', () => {
     expect(messy.nodes).toHaveLength(1);
     expect(messy.nodes[0].x).toBe(0);
     expect(messy.edges).toEqual([]);
+  });
+
+  it('counts the cards an import leaves out and cuts short', () => {
+    const nodes = Array.from({ length: 502 }, (_, i) => node(`n${i}`));
+    nodes[0].text = 'a'.repeat(5001);
+    expect(leftOut(JSON.stringify({ nodes }))).toEqual({ cards: 2, shortened: 1 });
+    expect(leftOut(exportJson(canvas))).toEqual({ cards: 0, shortened: 0 });
   });
 
   it('stores the canvas in the view, and removes the key when it is empty', () => {

@@ -81,6 +81,16 @@ export const qolSearch = {
     export: 'Show as JSON',
     import: 'Replace the canvas with this JSON',
     importFailed: 'That text is not a JSON Canvas.',
+    replaceTitle: 'Replace this canvas?',
+    replaceBody: 'The cards and arrows on this canvas are replaced. Undo on the page brings them back.',
+    importTitle: 'Import part of this canvas?',
+    importPart: 'Import',
+    leftOut:
+      '{count, plural, one {# card does not fit and is left out} other {# cards do not fit and are left out}}. A canvas holds 500 cards.',
+    shortened:
+      '{count, plural, one {# card is cut short} other {# cards are cut short}}. A card holds 5,000 characters.',
+    full: 'This canvas is full. It holds 500 cards.',
+    tooLong: 'A card holds 5,000 characters. The rest was left out.',
   },
   graph: {
     title: 'Graph',

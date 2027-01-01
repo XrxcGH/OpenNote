@@ -12,12 +12,14 @@ import type { PageSuggestion } from '../../services/search/types';
 import type { NodeId } from '../../services/notes/types';
 import type { OverlayProps } from '../../shell/commandbar/overlays';
 import { t } from '../../strings/t';
-import { Button, Dialog, TextField, announce, showToast } from '../../ui';
+import { Button, Dialog, TextField, announce, confirm, showToast } from '../../ui';
 import { maybeSearchClient, openAndReveal } from '../search';
 import styles from './canvas.module.css';
 import {
   CARD_KINDS,
   CARD_SIZE,
+  MAX_NODES,
+  MAX_TEXT,
   align,
   cardKind,
   cardText,
@@ -26,6 +28,7 @@ import {
   emptyCanvas,
   exportJson,
   importJson,
+  leftOut,
   pageOf,
   place,
   readCanvas,
@@ -154,6 +157,10 @@ export default function CanvasView({ onClose }: OverlayProps) {
 
   const suggestions = kind === 'page' && entry.trim() !== '' ? found : [];
   const add = (node: Pick<CanvasNode, 'type'> & Partial<CanvasNode>) => {
+    if (canvas.nodes.length >= MAX_NODES) return showToast({ message: t('qolSearch.canvas.full'), tone: 'danger' });
+    const long = [node.text, node.label, node.url, node.file].some((value) => (value?.length ?? 0) > MAX_TEXT);
+    // The entry keeps the text, so it can be split into cards.
+    if (long) return showToast({ message: t('qolSearch.canvas.tooLong'), tone: 'danger' });
     const created: CanvasNode = { id: newId(), ...place(canvas), ...CARD_SIZE, ...node };
     change({ ...canvas, nodes: [...canvas.nodes, created] });
     setEntry('');
@@ -240,7 +247,9 @@ export default function CanvasView({ onClose }: OverlayProps) {
       announce(t('qolSearch.canvas.removed'));
     }
   };
-  const editText = (node: CanvasNode, value: string) =>
+  const editText = (node: CanvasNode, typed: string) => {
+    if (typed.length > MAX_TEXT) showToast({ message: t('qolSearch.canvas.tooLong'), tone: 'danger' });
+    const value = typed.slice(0, MAX_TEXT);
     change(
       {
         ...canvas,
@@ -256,6 +265,7 @@ export default function CanvasView({ onClose }: OverlayProps) {
       },
       false,
     );
+  };
   const names = useMemo(
     () =>
       new Map(
@@ -275,6 +285,24 @@ export default function CanvasView({ onClose }: OverlayProps) {
     });
     setLabel('');
     announce(t('qolSearch.canvas.connected', { from: names.get(from) ?? '', to: names.get(to) ?? '' }));
+  };
+  /** Replaces the canvas with the JSON, after asking when that removes cards or some of the JSON does not fit. */
+  const replace = async () => {
+    const imported = importJson(json);
+    if (!imported) return showToast({ message: t('qolSearch.canvas.importFailed'), tone: 'danger' });
+    const { cards: over, shortened } = leftOut(json);
+    const replaces = canvas.nodes.length > 0;
+    const body = [
+      replaces ? t('qolSearch.canvas.replaceBody') : '',
+      over > 0 ? t('qolSearch.canvas.leftOut', { count: over }) : '',
+      shortened > 0 ? t('qolSearch.canvas.shortened', { count: shortened }) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const title = t(replaces ? 'qolSearch.canvas.replaceTitle' : 'qolSearch.canvas.importTitle');
+    const confirmLabel = t(replaces ? 'qolSearch.canvas.import' : 'qolSearch.canvas.importPart');
+    if (body && !(await confirm({ title, body, confirmLabel, danger: replaces }))) return;
+    change(imported);
   };
   const lineUp = (mode: Alignment) => change(align(canvas, selection, mode));
 
@@ -474,15 +502,7 @@ export default function CanvasView({ onClose }: OverlayProps) {
               <Button variant="secondary" onClick={() => setJson(exportJson(canvas))}>
                 {t('qolSearch.canvas.export')}
               </Button>
-              <Button
-                variant="secondary"
-                disabled={json.trim() === ''}
-                onClick={() => {
-                  const imported = importJson(json);
-                  if (imported) change(imported);
-                  else showToast({ message: t('qolSearch.canvas.importFailed'), tone: 'danger' });
-                }}
-              >
+              <Button variant="secondary" disabled={json.trim() === ''} onClick={() => void replace()}>
                 {t('qolSearch.canvas.import')}
               </Button>
             </div>
