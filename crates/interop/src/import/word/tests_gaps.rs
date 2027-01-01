@@ -584,3 +584,28 @@ fn a_document_inside_the_document_is_reported() {
     let body = format!(r#"<w:p>{}</w:p><w:altChunk r:id="rId5"/>"#, plain("Before"));
     assert_eq!(skipped_of(&body).1, ["1 inserted file"]);
 }
+
+#[test]
+fn numbered_lists_in_table_cells_count_on() {
+    let numbering = format!(
+        r#"<w:numbering {W}><w:abstractNum w:abstractNumId="0">
+        <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>
+        <w:num w:numId="3"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>
+        </w:lvlOverride></w:num></w:numbering>"#
+    );
+    let styles = format!(
+        r#"<w:styles {W}><w:style w:type="paragraph" w:styleId="ListNumber"><w:name w:val="List Number"/></w:style></w:styles>"#
+    );
+    let item = |props: &str, text: &str| format!("<w:p><w:pPr>{props}</w:pPr>{}</w:p>", plain(text));
+    let restarted = r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>"#;
+    let named = r#"<w:pStyle w:val="ListNumber"/>"#;
+    let body = format!(
+        "<w:tbl><w:tr><w:tc>{}{}</w:tc><w:tc>{}{}</w:tc></w:tr></w:tbl>",
+        item(restarted, "a"),
+        item(restarted, "b"),
+        item(named, "c"),
+        item(named, "d"),
+    );
+    let sink = import_bytes(&docx(&body, &[("numbering.xml", &numbering), ("styles.xml", &styles)]));
+    assert_eq!(table_of(&sink)[0], ["1\\. a\\\n2\\. b", "1\\. c\\\n2\\. d"]);
+}
