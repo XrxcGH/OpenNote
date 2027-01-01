@@ -68,6 +68,11 @@ pub(super) trait NoteReader {
         &[]
     }
 
+    /// Why the import leaves out a file or a whole folder, for the report. The path is below the root, with `/`.
+    fn left_out(&self, _path: &str) -> Option<&'static str> {
+        None
+    }
+
     /// The folder whose section a note belongs to. A format that wraps each note in a folder of its own, such
     /// as a TextBundle, puts the notes in the section of the folder around the wrappers.
     fn section_dir<'a>(&self, dir: &'a [String]) -> &'a [String] {
@@ -106,9 +111,14 @@ pub(super) fn import_folder(
 
 fn run(root: &Path, reader: &dyn NoteReader, env: &ImportEnv<'_>, sink: &mut dyn ImportSink) -> Result<Report> {
     env.control.begin(Phase::Scanning, Unit::Items, None);
-    let scan = Scan::new(root, reader.extensions(), reader.ignored_extensions(), || {
-        PageId::generate(env.clock)
-    })?;
+    let left_out = |path: &str| reader.left_out(path);
+    let scan = Scan::new(
+        root,
+        reader.extensions(),
+        reader.ignored_extensions(),
+        &left_out,
+        || PageId::generate(env.clock),
+    )?;
     let mut scan = scan;
     register_aliases(&mut scan, reader);
     env.control

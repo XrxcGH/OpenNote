@@ -120,9 +120,18 @@ pub struct Scan {
     ignored: Vec<String>,
 }
 
+/// Says why a file or folder is left out, by its path below the root with `/` between the parts.
+pub type LeftOut<'a> = &'a dyn Fn(&str) -> Option<&'static str>;
+
 impl Scan {
     /// Walks the folder. Files with one of the extensions are notes. `new_id` makes the ID of each note's page.
-    pub fn new(root: &Path, exts: &[&str], ignored: &[&str], mut new_id: impl FnMut() -> PageId) -> Result<Scan> {
+    pub fn new(
+        root: &Path,
+        exts: &[&str],
+        ignored: &[&str],
+        left_out: LeftOut<'_>,
+        mut new_id: impl FnMut() -> PageId,
+    ) -> Result<Scan> {
         let mut scan = Scan {
             root: root.to_path_buf(),
             exts: exts.iter().map(|e| e.to_ascii_lowercase()).collect(),
@@ -141,11 +150,17 @@ impl Scan {
             scan.add_file(root.to_path_buf(), name, &[], &mut new_id);
             return Ok(scan);
         }
-        scan.walk(root, &mut Vec::new(), &mut new_id)?;
+        scan.walk(root, &mut Vec::new(), left_out, &mut new_id)?;
         Ok(scan)
     }
 
-    fn walk(&mut self, dir: &Path, parts: &mut Vec<String>, new_id: &mut dyn FnMut() -> PageId) -> Result<()> {
+    fn walk(
+        &mut self,
+        dir: &Path,
+        parts: &mut Vec<String>,
+        left_out: LeftOut<'_>,
+        new_id: &mut dyn FnMut() -> PageId,
+    ) -> Result<()> {
         let mut entries: Vec<_> = fs::read_dir(dir)
             .and_then(|iter| iter.collect::<std::io::Result<Vec<_>>>())
             .map_err(|e| InteropError::io(dir, e))?;
@@ -157,12 +172,17 @@ impl Scan {
             if name.starts_with('.') || name == "node_modules" || matches!(name.as_str(), "Thumbs.db" | "desktop.ini") {
                 continue;
             }
+            let shown = self.display(&path);
+            if let Some(why) = left_out(&shown) {
+                self.skipped.push((shown, why.to_owned()));
+                continue;
+            }
             if kind.is_symlink() {
                 self.skipped
                     .push((name, "It is a link, and imports do not follow links.".to_owned()));
             } else if kind.is_dir() {
                 parts.push(name);
-                self.walk(&path, parts, new_id)?;
+                self.walk(&path, parts, left_out, new_id)?;
                 parts.pop();
             } else {
                 self.add_file(path, name, parts, new_id);
