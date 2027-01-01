@@ -162,7 +162,8 @@ fn is_key_line(line: &str) -> bool {
     line.split_once(':').is_some_and(|(key, value)| {
         !key.is_empty()
             && !key.starts_with([' ', '\t', '-', '#'])
-            && !key.contains([',', ';', '!', '?'])
+            // Obsidian property names can end in a question or exclamation mark. One inside makes a sentence.
+            && !key.trim_end().trim_end_matches(['?', '!']).contains([',', ';', '!', '?'])
             && !value.starts_with("//")
     })
 }
@@ -340,6 +341,16 @@ mod tests {
         }
         let empty = split("---\n---\nBody");
         assert_eq!(empty, (Some(FrontMatter::default()), "Body"));
+    }
+
+    #[test]
+    fn a_property_name_can_end_in_a_question_or_exclamation_mark() {
+        let (front, body) = split("---\ntitle: Plan\nFinished?: true\nUrgent!: yes\n---\nBody");
+        let front = front.expect("front matter is found");
+        assert_eq!((front.text(&["title"]), body), (Some("Plan"), "Body"));
+        assert_eq!(front.text(&["Finished?"]), Some("true"));
+        let sentence = "---\nReally? Then: go\n---\nBody";
+        assert_eq!(split(sentence), (None, sentence));
     }
 
     #[test]
