@@ -34,7 +34,7 @@ export const sheetMerge = {
     unmergeCells: 'Cells unmerged.',
     splitCell: 'Cell split.',
     mergeBlocked:
-      'Cannot merge: the cells include a filtered-out row or cut through another merged cell, or there are too many merges.',
+      'Cannot merge: this would change a filtered-out row, cut through a merged cell, or make too many merges.',
     moveBlocked: 'Cannot move the row: it would cut through a merged cell.',
   },
   sort: {
