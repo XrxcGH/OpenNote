@@ -317,3 +317,62 @@ fn signing_in_as_another_account_replaces_the_old_credential() {
         Ok(Some(Secret::new("refresh-other")))
     );
 }
+
+/// Runs something once, in the middle of the first call to the token address.
+struct During {
+    inner: UreqHttp,
+    act: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Http for During {
+    fn send(&self, policy: &HostPolicy, request: &HttpRequest, max: usize) -> Result<HttpResponse, HttpError> {
+        if request.url.ends_with("/token") {
+            let act = self.act.lock().expect("lock").take();
+            if let Some(act) = act {
+                act();
+            }
+        }
+        self.inner.send(policy, request, max)
+    }
+}
+
+#[test]
+fn a_renewal_that_ends_after_the_person_changed_accounts_leaves_nothing_behind() {
+    let server = MockServer::start();
+    let mut rig = oauth_rig(&server);
+    rig.visit(Visit::Approve("c"));
+    connect(&rig).expect("connects");
+    let http = Arc::new(During {
+        inner: UreqHttp::default(),
+        act: Mutex::new(None),
+    });
+    rig.http = http.clone();
+    rig.restart(Duration::from_secs(10));
+    server.clear_routes();
+    let tokens = |name: &str| {
+        let access = format!("access-{name}");
+        let refresh = format!("refresh-{name}");
+        Reply::json(
+            200,
+            json!({ "access_token": access, "refresh_token": refresh, "expires_in": 3600 }),
+        )
+    };
+    server.route("/revoke", vec![Reply::empty(200)]);
+    server.route("/me", vec![Reply::json(200, json!({ "email": "bo@example.com" }))]);
+    // While Sam's token is renewed, the person disconnects Sam and signs in as Bo.
+    server.route("/token", vec![tokens("bo"), tokens("sam")]);
+    let connectors = rig.connectors.clone();
+    *http.act.lock().expect("lock") = Some(Box::new(move || {
+        connectors.disconnect("example").expect("disconnects");
+        connectors
+            .connect("example", ConnectInput::default())
+            .expect("connects as Bo");
+    }));
+    let token = || {
+        let token = rig.connectors.access_token("example", &["calendarRead"]);
+        token.map(|token| token.expose().to_owned()).map_err(|e| e.failure)
+    };
+    assert_eq!(token(), Err(Failure::NotConnected), "the call was for Sam's account");
+    assert_eq!(token(), Ok("access-bo".to_owned()));
+    assert_eq!(rig.store.get("OpenNote/example/sam@example.com"), Ok(None));
+}

@@ -78,7 +78,8 @@ function markConnected(item: ConnectorInfo, account: string, input?: ConnectInpu
 /** What the real host checks about a pasted token and a school's address, before it asks the service. */
 function connectWithToken(item: ConnectorInfo, input: ConnectInput): ConnectorInfo {
   const token = input.token?.trim() ?? '';
-  if (token.length < 8 || /\s/.test(token)) throw new ConnectorError('badInput');
+  const plausible = item.id === 'webdav' ? /^[^:]+:/.test(token) : token.length >= 8 && !/\s/.test(token);
+  if (!plausible) throw new ConnectorError('badInput');
   if (item.auth === 'tokenAndUrl' && !input.baseUrl?.trim()) throw new ConnectorError('badInput');
   return markConnected(item, item.auth === 'tokenAndUrl' ? 'Sam Student' : '', input);
 }
