@@ -1,12 +1,15 @@
-// What the sync knows of the page's blocks (owner: WP2): each block's type, frame, and order key, as the core has
+// What the sync knows of the page's blocks (owner: WP2): each block's type, frame, order key, and data, as the core has
 // them, from the page as opened plus every batch the core took and every frame it sent. Undo announcements read it
-// to say what a step changed, and the text sync reads it to tell a floating text box from a flowing one.
+// to say what a step changed, and the text sync reads it to tell a floating text box from a flowing one. Copy reads
+// a text box's data here, since the block layer keeps the data the box opened with. Typed text is not kept here.
+import { applyMergePatch } from '../../../platform/mergePatch';
 import type { AppliedFrame, BlockId, EditBatch, Frame, PageJson, TxnAck } from '../../../services/pages/types';
 
 export interface MirroredBlock {
   type: string;
   frame?: Frame;
   order: string;
+  data?: Record<string, unknown>;
 }
 
 export interface Mirror {
@@ -19,7 +22,7 @@ export interface Mirror {
 
 export function createMirror(page: PageJson): Mirror {
   const blocks = new Map<BlockId, MirroredBlock>();
-  for (const block of page.blocks) blocks.set(block.id, { type: block.type, frame: block.frame, order: block.order });
+  for (const { id, type, frame, order, data } of page.blocks) blocks.set(id, { type, frame, order, data });
   return {
     get: (block) => blocks.get(block),
     floating(block) {
@@ -29,8 +32,11 @@ export function createMirror(page: PageJson): Mirror {
     sent(batch, ack) {
       for (const edit of batch.edits) {
         if (edit.edit === 'insertBlock') {
-          const { id, type, frame } = edit.block;
-          blocks.set(id, { type, frame, order: ack.orderKeys[id] ?? '' });
+          const { id, type, frame, data } = edit.block;
+          blocks.set(id, { type, frame, order: ack.orderKeys[id] ?? '', data });
+        } else if (edit.edit === 'patchBlock') {
+          const found = blocks.get(edit.block);
+          if (found && edit.data) found.data = applyMergePatch(found.data, edit.data);
         } else if (edit.edit === 'moveBlock') {
           const found = blocks.get(edit.block);
           if (!found) continue;
@@ -43,8 +49,7 @@ export function createMirror(page: PageJson): Mirror {
       }
     },
     applied(frame) {
-      for (const block of frame.blocks)
-        blocks.set(block.id, { type: block.type, frame: block.frame, order: block.order });
+      for (const { id, type, frame: at, order, data } of frame.blocks) blocks.set(id, { type, frame: at, order, data });
       frame.removed.forEach((id) => blocks.delete(id));
     },
   };
