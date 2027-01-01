@@ -80,7 +80,7 @@ pub(super) struct Para {
     pub shaded: bool,
     /// Its formatting.
     pub fmt: Fmt,
-    /// Whether it held an equation, which is left out.
+    /// Whether it held an equation that is left out.
     pub equation: bool,
 }
 
@@ -100,7 +100,10 @@ pub(super) struct Stats {
     pub text_boxes: usize,
     pub shapes: usize,
     pub objects: usize,
+    /// Equations that have no TeX here, so they are left out.
     pub equations: usize,
+    /// Equations that came over as TeX.
+    pub equations_kept: usize,
     pub note_marks: usize,
     pub hidden_runs: usize,
     pub images: usize,
@@ -274,18 +277,58 @@ impl<'a> Reader<'a> {
                 "w:customxml" | "w:smarttag" | "w:txbxcontent" => self.block_content(e, items),
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
-                "m:omath" | "m:omathpara" => self.equation(e),
+                "m:omath" | "m:omathpara" => {
+                    let left_out = self.stats.equations;
+                    let mut inlines = Vec::new();
+                    self.equation(e, &mut inlines);
+                    items.push(Item::Para(Para {
+                        inlines,
+                        equation: self.stats.equations > left_out,
+                        ..Para::default()
+                    }));
+                }
                 _ => {}
             }
         }
     }
 
-    /// Counts the equations of a `m:oMath` or `m:oMathPara`, which are not imported. One that the import's
+    /// The equations of a `m:oMath` or `m:oMathPara` as TeX. One that has no TeX is counted. One that the import's
     /// choice about tracked changes removes is not a loss.
-    fn equation(&mut self, e: &Element) {
-        if self.change_marks().is_some() {
-            self.stats.equations += children(e, "m:omath").count().max(1);
+    fn equation(&mut self, e: &Element, out: &mut Vec<Inline>) {
+        let Some((insertion, deletion)) = self.change_marks() else {
+            return;
+        };
+        let marks = Marks {
+            math: true,
+            insertion,
+            deletion,
+            comments: self.comment_marks(),
+            ..Marks::none()
+        };
+        let several: Vec<&Element> = children(e, "m:omath").collect();
+        let all = if several.is_empty() { vec![e] } else { several };
+        for (n, math) in all.into_iter().enumerate() {
+            match super::equation::to_tex(math) {
+                Some(tex) => {
+                    if n > 0 {
+                        out.push(Inline::HardBreak);
+                    }
+                    self.stats.equations_kept += 1;
+                    push_text(out, &tex, &marks);
+                }
+                None => self.stats.equations += 1,
+            }
         }
+    }
+
+    /// The comments whose ranges are open here. Table cells and notes hold none.
+    fn comment_marks(&self) -> Vec<String> {
+        if self.in_table > 0 || self.nested {
+            return Vec::new();
+        }
+        let mut comments: Vec<String> = self.open_comments.iter().map(|(_, id)| id.clone()).collect();
+        comments.sort();
+        comments
     }
 
     fn paragraph(&mut self, p: &Element, items: &mut Vec<Item>) {
@@ -546,7 +589,7 @@ impl<'a> Reader<'a> {
                 }
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
-                "m:omath" | "m:omathpara" => self.equation(e),
+                "m:omath" | "m:omathpara" => self.equation(e, out),
                 _ => {}
             }
         }
@@ -651,11 +694,7 @@ impl<'a> Reader<'a> {
         marks.insertion = insertion;
         marks.deletion = deletion;
         marks.format_change = format_change;
-        if self.in_table == 0 && !self.nested {
-            let mut comments: Vec<String> = self.open_comments.iter().map(|(_, id)| id.clone()).collect();
-            comments.sort();
-            marks.comments = comments;
-        }
+        marks.comments = self.comment_marks();
         for node in &r.children {
             let Node::Element(e) = node else {
                 continue;

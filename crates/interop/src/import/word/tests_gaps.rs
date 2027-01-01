@@ -3,6 +3,7 @@
 //! numbers, numbering styles, `w:lvlRestart`, and hidden text. Expected values come from ECMA-376 Part 1 and
 //! [MS-DOCX], worked by hand.
 
+use opennote_core::model::BlockData;
 use serde_json::json;
 
 use super::tests::{docx, first_page, import_bytes, summary, text_blocks};
@@ -282,6 +283,22 @@ fn hidden_text_comes_in_visible_and_is_counted() {
     assert!(text.contains("1 piece of hidden text"), "{text}");
 }
 
+/// The Markdown of the cells of the page's first table.
+fn table_of(sink: &MemorySink) -> Vec<Vec<String>> {
+    let table = first_page(sink).blocks.iter().find_map(|b| match &b.data {
+        BlockData::Table(t) => Some(t.clone()),
+        _ => None,
+    });
+    let table = table.expect("a table");
+    let cell = |row: &opennote_core::model::TableRow, c: usize| row.cells[&table.columns[c].id].markdown.clone();
+    let columns = 0..table.columns.len();
+    table
+        .rows
+        .iter()
+        .map(|row| columns.clone().map(|c| cell(row, c)).collect())
+        .collect()
+}
+
 /// Imports a body. Returns how many pages it made, then what the report skipped in the document, then in its pages.
 fn skipped_of(body: &str) -> (usize, Vec<String>, Vec<String>) {
     let dir = tempfile::tempdir().expect("a temp folder");
@@ -301,7 +318,28 @@ fn skipped_of(body: &str) -> (usize, Vec<String>, Vec<String>) {
     (sink.pages.len(), skipped(&report.general.entries), skipped(&pages))
 }
 
-const EQUATION: &str = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>";
+/// An equation with a part that has no TeX, so it is left out.
+const EQUATION: &str = "<m:oMath><m:newThing><m:r><m:t>x</m:t></m:r></m:newThing></m:oMath>";
+
+#[test]
+fn equations_come_over_as_math() {
+    let fraction = "<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num>\
+                    <m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>";
+    let body = format!(
+        "<w:p>{}{fraction}{}</w:p><w:p><m:oMathPara>{fraction}</m:oMathPara></w:p>\
+         <w:tbl><w:tr><w:tc><w:p>{fraction}</w:p></w:tc></w:tr></w:tbl>",
+        plain("Half is "),
+        plain(" here.")
+    );
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(
+        markdown_of(&sink),
+        "Half is $\\frac{a}{b}$ here.\n\n$$\n\\frac{a}{b}\n$$"
+    );
+    assert_eq!(table_of(&sink), [["$\\frac{a}{b}$"]]);
+    let (_, general, _) = skipped_of(&body);
+    assert!(general.is_empty(), "{general:?}");
+}
 
 #[test]
 fn equations_are_counted_once_each_wherever_the_body_holds_them() {
@@ -329,4 +367,25 @@ fn a_document_or_page_emptied_of_equations_says_so() {
     );
     let (pages, _, by_page) = skipped_of(&titled);
     assert_eq!((pages, by_page), (1, vec!["the page's content".to_owned()]));
+}
+
+#[test]
+fn symbols_come_over_as_the_characters_they_show() {
+    let sym = |font: &str, code: &str| format!(r#"<w:r><w:sym w:font="{font}" w:char="{code}"/></w:r>"#);
+    let body = format!(
+        "<w:p>{}{}{}{}{}{}</w:p>",
+        plain("A "),
+        sym("Wingdings", "F0E0"),
+        plain(" B "),
+        sym("Symbol", "F061"),
+        sym("Times New Roman", "2122"),
+        sym("Wingdings", "F0FE"),
+    );
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(markdown_of(&sink), "A \u{2192} B \u{3b1}\u{2122}\u{2612}");
+    assert!(skipped_of(&body).1.is_empty());
+
+    let unknown = format!("<w:p>{}{}</w:p>", plain("Box "), sym("Webdings", "F0A5"));
+    let (_, general, _) = skipped_of(&unknown);
+    assert_eq!(general, ["1 symbol"]);
 }

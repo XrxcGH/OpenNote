@@ -11,6 +11,7 @@
 mod assemble;
 mod body;
 mod entries;
+mod equation;
 mod marks;
 mod notes;
 mod numbering;

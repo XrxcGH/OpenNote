@@ -24,7 +24,7 @@ pub(super) fn empty_page_entry(emptied: bool, report: &mut PageReport) {
     if emptied {
         report.skipped(
             "the page's content",
-            "The page held only equations, which OpenNote does not import yet, so it is empty.",
+            "The page held only equations that OpenNote cannot write as math, so it is empty.",
         );
     }
 }
@@ -55,6 +55,7 @@ pub(super) fn found_entries(doc: &Document, changes: TrackedChanges, report: &mu
     report.came_over_count(stats.footnotes, "footnote", "footnotes");
     report.came_over_count(stats.endnotes, "endnote", "endnotes");
     report.came_over_count(doc.records.comments.len(), "comment", "comments");
+    report.came_over_count(stats.equations_kept, "equation", "equations");
     report.came_over_count(stats.suggestions, "suggested change", "suggested changes");
     let settled = match changes {
         TrackedChanges::Reject => "The import rejected it, as asked.",
@@ -124,7 +125,7 @@ pub(super) fn loss_entries<R: Read + Seek>(
     report.skipped_count(
         stats.equations,
         ("Word equation", "Word equations"),
-        "OpenNote does not import equations yet.",
+        "They are empty, or hold something that OpenNote cannot write as math.",
     );
     report.skipped_count(
         stats.note_marks,
