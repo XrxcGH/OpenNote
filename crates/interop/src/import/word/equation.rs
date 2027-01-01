@@ -12,7 +12,7 @@ const FUNCTIONS: [&str; 32] = [
 
 /// The TeX of a `m:oMath`. `None` when it is empty or holds something that has no TeX here, so that the caller can
 /// report it instead of bringing in half of it.
-pub(super) fn to_tex(math: &Element) -> Option<String> {
+pub(in crate::import) fn to_tex(math: &Element) -> Option<String> {
     let tex = row(math)?;
     let tex = tex.trim();
     (!tex.is_empty()).then(|| tex.to_owned())

@@ -14,6 +14,7 @@ use std::path::Path;
 use super::files::{import_files, Converted, ConvertedPage, FileConverter};
 use super::pictures;
 use super::slide_draw::{self, SlideDrawer, PICTURE_WIDTH};
+use super::word::equation::to_tex;
 use super::xmltree::Element;
 use super::zipxml::{dir_of, first_text, read_rels, rels_name, resolve, ElementExt, Parts};
 use crate::dates::parse_date;
@@ -331,6 +332,16 @@ fn collect<'a>(tree: &'a Element, out: &mut Vec<&'a Element>) {
         match child.name.as_str() {
             "p:grpsp" => collect(child, out),
             "p:sp" | "p:pic" | "p:graphicframe" | "p:cxnsp" => out.push(child),
+            // Newer content with a stand-in for older readers, such as text with an equation. The stand-in is a
+            // picture, so it is used only when the newer content has no text.
+            "mc:alternatecontent" => {
+                let start = out.len();
+                child.elements("mc:choice").take(1).for_each(|c| collect(c, out));
+                if !out[start..].iter().any(|s| s.first("p:txbody").is_some()) {
+                    out.truncate(start);
+                    child.elements("mc:fallback").for_each(|f| collect(f, out));
+                }
+            }
             _ => {}
         }
     }
@@ -379,6 +390,7 @@ fn paragraphs_of(text_body: &Element, bulleted: bool, rels: &Rels, dir: &str) ->
                     push_text(&mut inlines, &t.all_text(), &marks_of(run.first("a:rpr"), rels));
                 }
                 "a:br" => inlines.push(Inline::HardBreak),
+                "a14:m" => push_equation(run, &mut inlines),
                 _ => {}
             }
         }
@@ -391,6 +403,26 @@ fn paragraphs_of(text_body: &Element, bulleted: bool, rels: &Rels, dir: &str) ->
         out.push(Para { level, bullet, inlines });
     }
     out
+}
+
+/// Adds the equations of an `a14:m` as math, or as plain characters when they have no TeX.
+fn push_equation(element: &Element, out: &mut Vec<Inline>) {
+    let maths: Vec<&Element> = match element.first("m:omathpara") {
+        Some(para) => para.elements("m:omath").collect(),
+        None => element.elements("m:omath").collect(),
+    };
+    for math in maths {
+        match to_tex(math) {
+            Some(tex) => {
+                let marks = Marks {
+                    math: true,
+                    ..Marks::none()
+                };
+                push_text(out, &tex, &marks);
+            }
+            None => push_text(out, &math.all_text(), &Marks::none()),
+        }
+    }
 }
 
 fn marks_of(props: Option<&Element>, rels: &Rels) -> Marks {
@@ -633,5 +665,36 @@ mod tests {
         let world = TestEnv::new();
         let env = world.env();
         assert!(convert_parts(&mut parts, "deck", &env).is_err());
+    }
+
+    /// Converts a one-slide deck. Returns the page's text and the report's lines.
+    fn deck_of(slide: &str) -> (String, Vec<String>) {
+        let bytes = zip_bytes(&[
+            ("ppt/presentation.xml", PRESENTATION.as_bytes()),
+            ("ppt/_rels/presentation.xml.rels", RELS.as_bytes()),
+            ("ppt/slides/slide1.xml", slide.as_bytes()),
+        ]);
+        let mut parts = Parts::from_reader(Cursor::new(bytes)).expect("opens");
+        let world = TestEnv::new();
+        let done = convert_parts(&mut parts, "deck", &world.env()).expect("converts");
+        let blocks = done.pages[0].page.page.blocks.iter();
+        let text = blocks.filter_map(|b| match &b.data {
+            opennote_core::model::BlockData::Text(t) => Some(t.markdown.to_string()),
+            _ => None,
+        });
+        let report = done.pages[0].report.entries.iter().map(|e| e.what.clone()).collect();
+        (text.collect(), report)
+    }
+
+    #[test]
+    fn a_text_box_with_an_equation_keeps_its_text() {
+        let (text, _) = deck_of(
+            "<p:sld><p:cSld><p:spTree><mc:AlternateContent><mc:Choice Requires=\"a14\"><p:sp><p:txBody><a:p><a:r>\
+             <a:t>The area is </a:t></a:r><a14:m><m:oMath><m:r><m:t>\u{3c0}</m:t></m:r><m:sSup><m:e><m:r><m:t>r</m:t></m:r>\
+             </m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></a14:m></a:p></p:txBody></p:sp></mc:Choice>\
+             <mc:Fallback><p:sp><p:txBody><a:p><a:r><a:t> </a:t></a:r></a:p></p:txBody></p:sp></mc:Fallback>\
+             </mc:AlternateContent></p:spTree></p:cSld></p:sld>",
+        );
+        assert_eq!(text, "The area is $\\pi r^{2}$");
     }
 }
