@@ -56,10 +56,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb openbox wmctrl libfuse2 libegl1 libgl1 imagemagick
+          sudo apt-get install -y --no-install-recommends xvfb openbox wmctrl libfuse2 libegl1 libgl1 imagemagick dbus-x11
           cat > "$RUNNER_TEMP/desktop" <<'SH'
           #!/bin/sh
-          exec xvfb-run -a sh -c 'openbox >/dev/null 2>&1 & sleep 2; exec "$@"' desktop "$@"
+          exec dbus-run-session -- xvfb-run -a sh -c 'openbox >/dev/null 2>&1 & sleep 2; exec "$@"' desktop "$@"
           SH
           chmod +x "$RUNNER_TEMP/desktop"
           echo "DESKTOP=$RUNNER_TEMP/desktop" >> "$GITHUB_ENV"

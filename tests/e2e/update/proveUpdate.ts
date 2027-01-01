@@ -175,6 +175,7 @@ function files(folder: string): Map<string, string> {
 
 let app: ChildProcess | undefined;
 const running = () => app !== undefined && app.exitCode === null && app.signalCode === null;
+const ending = () => (app?.signalCode ? `signal ${app.signalCode}` : `code ${app?.exitCode}`);
 
 function start(): void {
   const env: NodeJS.ProcessEnv = { ...process.env, OPENNOTE_PROFILE_DIR: profile };
@@ -198,7 +199,7 @@ async function closeWindow(): Promise<void> {
     execFileSync('wmctrl', ['-c', 'OpenNote']);
   }
   await waitFor('the app to end after its window closed', 60, () => !running());
-  say(`The app ended with code ${app!.exitCode}.`);
+  say(`The app ended with ${ending()}.`);
 }
 
 function screenshot(name: string): void {
@@ -267,7 +268,7 @@ function keep(): void {
 async function waitForStaged(version: string, fromHash: string): Promise<void> {
   const deadline = Date.now() + Number(args.wait) * 60_000;
   while (readState().staged?.version !== version) {
-    if (!running()) throw new Failure(`The app ended by itself with code ${app!.exitCode} before staging.`);
+    if (!running()) throw new Failure(`The app ended by itself (${ending()}) before staging.`);
     if (Date.now() > deadline) {
       const checked = Boolean(readState().lastCheck) || log().includes('The update check failed');
       screenshot('not-staged');
@@ -323,7 +324,7 @@ async function main(): Promise<void> {
   start();
   // Only a running copy of the new version clears its own pending record, 5 s after it is ready.
   await waitFor(`${toVersion} to count its start as healthy`, 120, () => {
-    if (!running()) throw new Failure(`The new version ended by itself with code ${app!.exitCode}.`);
+    if (!running()) throw new Failure(`The new version ended by itself (${ending()}).`);
     return !readState().pending;
   });
   await showsNotebook('after the update');
@@ -337,10 +338,12 @@ async function main(): Promise<void> {
 
   const after = files(notes);
   const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
-    (name) => before.get(name) !== after.get(name),
+    // The one known change: the app adds the notebook's index.md, a table of contents it derives from the other
+    // files (docs/format, section 11.4). The seeded notebook has none.
+    (name) => before.get(name) !== after.get(name) && !(name === 'Biology/index.md' && !before.has(name)),
   );
   say(`Notes files: ${before.size} before, ${after.size} after, changed or added: ${changed.join(', ') || 'none'}`);
-  check(changed.length === 0, 'the notes are unchanged, byte for byte');
+  check(changed.length === 0, 'the notes are unchanged, byte for byte, apart from the new index.md');
   const pageFile = [...after.keys()].find((name) => name.endsWith('page.json'))!;
   check(readFileSync(join(notes, pageFile), 'utf8').includes(NOTE_TEXT), 'the page still holds its text');
   say(`PASS: ${from} updated itself to ${to}.`);
