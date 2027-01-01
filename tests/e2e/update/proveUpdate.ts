@@ -21,6 +21,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   writeFileSync,
@@ -52,6 +53,7 @@ const profile = join(work, 'profile');
 const notes = join(profile, 'Documents', 'OpenNote');
 const updates = join(profile, 'local', 'updates');
 const logFile = join(profile, 'local', 'logs', 'opennote.log');
+const appOutput = join(OUT, 'app-output.log');
 
 const say = (text: string) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${text}`);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -173,7 +175,8 @@ const running = () => app !== undefined && app.exitCode === null && app.signalCo
 function start(): void {
   const env: NodeJS.ProcessEnv = { ...process.env, OPENNOTE_PROFILE_DIR: profile };
   delete env.GITHUB_TOKEN;
-  app = spawn(exe, [], { env, stdio: 'ignore' });
+  const output = openSync(appOutput, 'a');
+  app = spawn(exe, [], { env, stdio: ['ignore', output, output] });
   app.on('error', (error) => say(`The app didn't start: ${error.message}`));
   say(`Started ${FILE}, process ${app.pid}.`);
 }
@@ -222,8 +225,16 @@ async function showsNotebook(when: string): Promise<void> {
     `$handle = (Get-Process -Id ${app!.pid}).MainWindowHandle; ` +
     '$element = "$ui.AutomationElement" -as [type]; $root = $element::FromHandle($handle); ' +
     '$name = New-Object "$ui.PropertyCondition" $element::NameProperty, \'Biology\'; ' +
-    "if ($root.FindFirst('Descendants', $name)) { 'yes' } else { 'no' }";
-  await waitFor(`the window to show the notebook ${when}`, 60, () => powershell(script) === 'yes');
+    "if ($root.FindFirst('Descendants', $name)) { 'yes' } else { " +
+    "$root.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | " +
+    "ForEach-Object { $_.Current.ControlType.ProgrammaticName + ': ' + $_.Current.Name } }";
+  let seen = '';
+  try {
+    await waitFor(`the window to show the notebook ${when}`, 60, () => (seen = powershell(script)) === 'yes');
+  } catch (error) {
+    say(`--- what the window holds\n${seen.slice(0, 4000)}`);
+    throw error;
+  }
   say(`OK: the window shows the notebook ${when}`);
 }
 
@@ -243,6 +254,7 @@ function keep(): void {
   copy(join(updates, 'state.json'), 'updates-state.json');
   copy(join(profile, 'roaming', 'settings.json'), 'settings.json');
   if (existsSync(notes)) cpSync(notes, join(OUT, 'notes'), { recursive: true });
+  if (existsSync(appOutput)) say(`--- the app's own output\n${readFileSync(appOutput, 'utf8').slice(-3000)}`);
   say(`--- opennote.log\n${log().slice(-6000)}`);
   say(`--- updates/state.json\n${JSON.stringify({ ...readState(), staged: readState().staged?.version })}`);
 }
