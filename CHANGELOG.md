@@ -36,7 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - "Trust the storage as it is" no longer leaves out what other devices synced just before.
 - Sharing to Slack or Teams, and handing in an assignment, send only the page you started from.
 - A course or Readwise sync keeps what you typed in the blocks it made.
-- Task sync keeps a ticked task's time, makes no duplicates after it stops halfway, and removes nothing because a list was lost.
+- Task sync keeps a ticked task's time, makes no duplicates after it stops halfway, and never removes tasks at the service because this device lost its list.
 - WebDAV accounts connect, also on a server with its own port or a local address.
 - Sync with a WebDAV server works when the address has spaces, and makes the folder if it's missing.
 - Large files have enough time to transfer on a slow connection.
@@ -73,7 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 #### Tables
 
 - Deleting, typing, and filling no longer change rows that a filter hides.
-- Totals and formulas count a number you typed in a column that also holds text.
+- Totals, formulas, and charts count a number you typed in a column that also holds text.
 - Dragging the fill handle from a date such as 12/31/2026 counts up the days, not the years.
 - Ctrl+D and other table keys that you press while a table still loads run once it's ready.
 - A click on a cell is no longer lost when the formula bar redraws the table at that moment.
@@ -81,7 +81,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 #### Typing and editing
 
-- A page title or property that couldn't be saved is kept and sent again, and OpenNote stays open until it's saved.
+- A page title or property that couldn't be saved is kept and sent again, also after you switch pages. OpenNote stays open until it's saved.
+- A page title stops at 1,000 characters and says so. Before, a longer one was never saved.
 - A text box that you cut or copy keeps its tags, paragraph formatting, lists, and comments.
 - Closing OpenNote no longer loses the last half second you typed in a Code studio that has its own window.
 - A click in text is no longer lost when the page redraws at that moment.
