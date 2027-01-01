@@ -12,7 +12,7 @@ use std::{collections::BTreeMap, fs, io, path::Path};
 use serde::{Deserialize, Serialize};
 
 use super::secret::Secret;
-use crate::settings::file::write_json;
+use crate::settings::file::{with_suffix, write_json};
 
 pub const CONFIG_FILE: &str = "connectors.json";
 pub const CONNECTIONS_FILE: &str = "connections.json";
@@ -180,16 +180,27 @@ struct ConnectionsFile {
     connections: BTreeMap<String, Connection>,
 }
 
-/// Reads the connections. A missing or damaged file reads as no connections.
-pub fn read_connections(path: &Path) -> BTreeMap<String, Connection> {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<ConnectionsFile>(&text).ok())
-        .map(|file| file.connections)
-        .unwrap_or_default()
+/// Reads the connections. A missing or damaged file reads as no connections; one that can't be read is an error.
+pub fn read_connections(path: &Path) -> io::Result<BTreeMap<String, Connection>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice::<ConnectionsFile>(&bytes)
+            .map(|file| file.connections)
+            .unwrap_or_default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(error) => Err(error),
+    }
 }
 
+/// Replaces the connections file. A damaged one is copied aside first, and one that can't be read isn't replaced.
 pub fn write_connections(path: &Path, connections: &BTreeMap<String, Connection>) -> io::Result<()> {
+    match fs::read(path) {
+        Ok(bytes) if serde_json::from_slice::<ConnectionsFile>(&bytes).is_err() => {
+            fs::write(with_suffix(path, ".damaged"), bytes)?;
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
     let file = ConnectionsFile {
         connections: connections.clone(),
     };
@@ -281,7 +292,7 @@ mod tests {
     fn connections_round_trip_and_hold_only_metadata() {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let path = dir.path().join(CONNECTIONS_FILE);
-        assert!(read_connections(&path).is_empty());
+        assert!(read_connections(&path).expect("reads").is_empty());
         let mut all = BTreeMap::new();
         all.insert(
             "canvas".to_owned(),
@@ -296,7 +307,7 @@ mod tests {
             },
         );
         write_connections(&path, &all).expect("writes");
-        assert_eq!(read_connections(&path), all);
+        assert_eq!(read_connections(&path).expect("reads"), all);
         let text = fs::read_to_string(&path).expect("reads");
         let value: serde_json::Value = serde_json::from_str(&text).expect("json");
         let keys: Vec<&str> = value["connections"]["canvas"]
@@ -317,6 +328,15 @@ mod tests {
     fn a_damaged_connections_file_reads_as_none() {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let path = write(dir.path(), CONNECTIONS_FILE, "{ broken");
-        assert!(read_connections(&path).is_empty());
+        assert!(read_connections(&path).expect("reads").is_empty());
+    }
+
+    #[test]
+    fn a_damaged_connections_file_is_copied_aside_before_it_is_replaced() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let path = write(dir.path(), CONNECTIONS_FILE, "{ broken");
+        write_connections(&path, &BTreeMap::new()).expect("writes");
+        let kept = fs::read_to_string(with_suffix(&path, ".damaged")).expect("kept");
+        assert_eq!(kept, "{ broken");
     }
 }

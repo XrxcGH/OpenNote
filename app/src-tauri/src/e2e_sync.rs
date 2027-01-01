@@ -10,13 +10,15 @@
 //! The passphrase, the recovery key, and a pairing code are taken out of the call's arguments into `Zeroizing`
 //! buffers before anything else runs, used once, and never kept. A new vault's recovery key is not in the setup
 //! reply: the interface asks for it once, with `recoveryKey`, and the reply's buffer is cleared after it is
-//! serialized. Work offline and Pause stop every round. The interface calls one command, `sync_call`, with an
-//! operation name.
+//! serialized. If setup stops after making the vault, the key stays in memory and is given when setting up or joining
+//! that vault succeeds in the same run of the app. Work offline and Pause stop every round. The interface calls one
+//! command, `sync_call`, with an operation name.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use opennote_sync::vault::{self, DeviceSecret};
@@ -104,6 +106,8 @@ struct Inner {
     collected: Mutex<i64>,
     /// A new vault's recovery key, until the interface takes it once.
     recovery: Mutex<Option<Zeroizing<String>>>,
+    /// The recovery keys of vaults made by a setup that hasn't finished yet, by the vault's fingerprint.
+    unshown: Mutex<HashMap<String, Zeroizing<String>>>,
 }
 
 /// The shell's sync state.
@@ -190,8 +194,13 @@ impl SyncService {
                 started: AtomicBool::new(false),
                 collected: Mutex::new(0),
                 recovery: Mutex::new(None),
+                unshown: Mutex::default(),
             }),
         }
+    }
+
+    fn unshown(&self) -> MutexGuard<'_, HashMap<String, Zeroizing<String>>> {
+        self.inner.unshown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn config_path(&self) -> PathBuf {
@@ -338,11 +347,20 @@ impl SyncService {
         let backend: BackendConfig = serde_json::from_value(args.get("backend").cloned().unwrap_or(Value::Null))
             .map_err(|_| bad("Choose where to sync."))?;
         let store = self.open_backend(&backend, Some(password.clone()))?;
-        let mut recovery = None;
         let keys = if create {
-            let (keys, key) = vault::create(store.as_ref(), &passphrase).map_err(fail)?;
-            recovery = Some(Zeroizing::new(key.text().to_owned()));
-            keys
+            match vault::create(store.as_ref(), &passphrase) {
+                Ok((keys, key)) => {
+                    self.unshown()
+                        .insert(keys.fingerprint(), Zeroizing::new(key.text().to_owned()));
+                    keys
+                }
+                // A setup that stopped after making the vault goes on with it, so its recovery key is still shown.
+                Err(SyncError::VaultExists) => vault::unlock_passphrase(store.as_ref(), &passphrase)
+                    .ok()
+                    .filter(|keys| self.unshown().contains_key(&keys.fingerprint()))
+                    .ok_or_else(|| fail(SyncError::VaultExists))?,
+                Err(error) => return Err(fail(error)),
+            }
         } else if !code.is_empty() {
             vault::join_with_code(store.as_ref(), &code, now_ms()).map_err(fail)?
         } else if !recovery_key.is_empty() {
@@ -358,12 +376,19 @@ impl SyncService {
             &secret_name(DEVICE_SECRET, &tag),
             &Secret::new(opennote_sync::crypto::hex(secret.0.as_ref())),
         );
-        if stored.is_err() {
+        // A later failure takes this device's slot and secrets away again.
+        let undo = |error: IpcError| {
             let _ = vault::remove_device(store.as_ref(), &keys, &tag, now_ms());
-            return Err(bad(&format!(
+            for base in [DEVICE_SECRET, WEBDAV_PASSWORD] {
+                let _ = self.inner.secrets.delete(&secret_name(base, &tag));
+            }
+            error
+        };
+        if stored.is_err() {
+            return Err(undo(bad(&format!(
                 "{} didn't keep this device's key, so sync wasn't set up.",
                 self.inner.secrets.place()
-            )));
+            ))));
         }
         if matches!(backend, BackendConfig::Webdav { .. })
             && self
@@ -372,26 +397,31 @@ impl SyncService {
                 .put(&secret_name(WEBDAV_PASSWORD, &tag), &Secret::new(password.as_str()))
                 .is_err()
         {
-            return Err(bad(&format!(
+            return Err(undo(bad(&format!(
                 "{} didn't keep the server password, so sync wasn't set up.",
                 self.inner.secrets.place()
-            )));
+            ))));
         }
         let _ = fs::remove_file(self.state_path());
+        let fingerprint = keys.fingerprint();
+        // A new vault whose key hasn't been shown waits for it, also when this device joined it.
+        let unfinished = self.unshown().contains_key(&fingerprint);
         self.save_config(&Config {
             backend,
-            device: tag,
+            device: tag.clone(),
             device_name: name.to_owned(),
-            paused: create,
-            fingerprint: keys.fingerprint(),
-            unfinished: create,
-        })?;
+            paused: unfinished,
+            fingerprint: fingerprint.clone(),
+            unfinished,
+        })
+        .map_err(undo)?;
         self.set_status(|s| {
             *s = Status {
                 state: "waiting",
                 ..Status::default()
             }
         });
+        let recovery = self.unshown().remove(&fingerprint);
         *self.inner.recovery.lock().unwrap_or_else(PoisonError::into_inner) = recovery;
         Ok(self.view())
     }

@@ -146,6 +146,32 @@ fn cancelling_setup_before_the_key_is_checked_takes_the_new_vault_away() {
 }
 
 #[test]
+fn a_setup_that_stops_after_making_the_vault_still_gives_its_recovery_key_later() {
+    for retry in ["setUp", "join"] {
+        let dir = tempfile::tempdir().expect("temp");
+        let backend = json!({ "kind": "folder", "path": dir.path().join("storage").to_string_lossy() });
+        let setup = json!({ "backend": backend, "passphrase": "correct horse battery", "deviceName": "Laptop" });
+        let laptop = service(dir.path());
+        // A file where the settings folder belongs, so saving the settings fails.
+        fs::write(dir.path().join("sync"), b"").expect("write");
+        assert_eq!(code(&laptop, None, "setUp", setup.clone()), codes::INVALID);
+        assert!(laptop.take_recovery().is_err(), "no key before setup succeeds");
+        fs::remove_file(dir.path().join("sync")).expect("remove");
+
+        let made = ok(&laptop, None, retry, setup);
+        assert_eq!(made["unfinished"], true, "{retry}");
+        assert!(laptop.take_recovery().is_ok(), "{retry} gives the key");
+        assert!(laptop.take_recovery().is_err(), "once");
+        let devices = ok(&laptop, None, "devices", Value::Null);
+        assert_eq!(
+            devices.as_array().map(Vec::len),
+            Some(1),
+            "the failed setup left no device"
+        );
+    }
+}
+
+#[test]
 fn devices_are_listed_and_removed_and_pause_and_turn_off_keep_the_notes() {
     let p = pair();
     let notes_b = p.notes("notes-b");
