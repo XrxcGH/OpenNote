@@ -40,11 +40,15 @@ export function notesToCards(read: AnkiRead): { cards: Card[]; skipped: Skipped[
   const skipped: Skipped[] = [];
   let pictures = 0;
   read.notes.forEach((note, index) => {
-    const [first = '', second = ''] = note.fields;
+    const [first = '', ...others] = note.fields;
     const cloze = /\{\{c\d+::/.test(first);
     const front = htmlToText(cloze ? fromAnkiCloze(first) : first);
-    const back = htmlToText(second);
-    const images = { front: picturesOf(first, read.media), back: picturesOf(second, read.media) };
+    // A note can have any number of fields, such as an example or a hint. Those after the first are the answer's side.
+    const back = others.map(htmlToText).filter(Boolean).join('\n\n');
+    const images = {
+      front: picturesOf(first, read.media),
+      back: others.flatMap((field) => picturesOf(field, read.media)),
+    };
     pictures += images.front.length + images.back.length;
     if (!front && images.front.length === 0) return void skipped.push({ line: index + 1, reason: 'empty' });
     if (!cloze && !back && images.back.length === 0) return void skipped.push({ line: index + 1, reason: 'noAnswer' });

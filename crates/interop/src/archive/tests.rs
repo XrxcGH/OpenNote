@@ -169,3 +169,27 @@ fn a_local_header_offset_near_the_top_of_u64_is_damaged_not_a_panic() {
     let mut reader = Everywhere(reader.into_inner());
     assert!(super::data_start(&mut reader, u64::MAX - 40, "a").is_err());
 }
+
+#[test]
+fn entries_whose_names_clean_to_the_same_file_are_all_kept() {
+    let bytes = archive(&[
+        ("What?.md", b"one"),
+        ("What*.md", b"two"),
+        ("WHAT_.md", b"three"),
+        ("dir/a", b"four"),
+        ("dir/A", b"five"),
+    ]);
+    let mut zip = ZipArchive::new(Cursor::new(bytes), ArchiveLimits::default()).expect("opens");
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut skipped = Vec::new();
+    let written = zip
+        .extract(dir.path(), false, &mut skipped, &Control::none())
+        .expect("extracts");
+    assert!(skipped.is_empty(), "{skipped:?}");
+    let texts: Vec<String> = written
+        .iter()
+        .map(|path| std::fs::read_to_string(path).expect("reads"))
+        .collect();
+    assert_eq!(texts, ["one", "two", "three", "four", "five"]);
+    assert!(dir.path().join("What_ (2).md").is_file() && dir.path().join("dir/A (2)").is_file());
+}

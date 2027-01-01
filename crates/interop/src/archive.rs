@@ -9,6 +9,7 @@ mod names;
 
 pub(crate) use self::names::safe_target;
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -240,6 +241,7 @@ impl<R: Read + Seek> ZipArchive<R> {
             Some(declared.min(self.limits.total_bytes)),
         );
         let mut unpacked = Unpacked::default();
+        let mut taken = HashSet::new();
         for index in 0..self.entries.len() {
             control.checkpoint()?;
             let Some((entry, target)) = self.target(index, root.as_deref(), dir, skipped) else {
@@ -249,6 +251,7 @@ impl<R: Read + Seek> ZipArchive<R> {
             if total > self.limits.total_bytes {
                 return Err(InteropError::TooBig("the archive when unpacked".to_owned()));
             }
+            let target = free_target(target, &mut taken);
             if self.unpack(&entry, &target, skipped, &mut |n| unpacked.add(n, control))? {
                 written.push(target);
             }
@@ -320,6 +323,23 @@ impl<R: Read + Seek> ZipArchive<R> {
             Err(other) => Err(other),
         }
     }
+}
+
+/// `target`, or the same name with a number when an earlier entry has it. Names that differ on a Mac, such as `What?` and
+/// `What*`, or only in their case, can be one file on Windows, and the later entry would replace the earlier one.
+fn free_target(target: PathBuf, taken: &mut HashSet<String>) -> PathBuf {
+    let mut free = target.clone();
+    let mut number = 2;
+    while !taken.insert(free.to_string_lossy().to_lowercase()) {
+        let stem = target.file_stem().unwrap_or_default().to_string_lossy();
+        let name = match target.extension() {
+            Some(ext) => format!("{stem} ({number}).{}", ext.to_string_lossy()),
+            None => format!("{stem} ({number})"),
+        };
+        free = target.with_file_name(name);
+        number += 1;
+    }
+    free
 }
 
 /// The bytes an extraction has unpacked, and how many of them it last reported.

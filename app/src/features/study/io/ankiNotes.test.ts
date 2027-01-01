@@ -19,6 +19,16 @@ describe('Anki notes', () => {
       picturesOf('<img src="a%20b.png"><img src="none.png">', { 'a b.png': 'data:image/png;base64,AA==' }),
     ).toEqual(['data:image/png;base64,AA==']);
   });
+  it('keeps the fields after the second on the back, with their pictures', () => {
+    const media = { 'p.png': 'data:image/png;base64,AA==' };
+    const fields = ['hund', '<b>dog</b>', '', 'der Hund bellt', 'masculine<img src="p.png">[sound:hund.mp3]'];
+    const { cards, media: count } = notesToCards({ name: 'German', media, notes: [{ fields }] });
+    expect(cards[0]).toMatchObject({ front: 'hund', back: 'dog\n\nder Hund bellt\n\nmasculine[sound:hund.mp3]' });
+    expect(cards[0]?.images?.back).toEqual(['data:image/png;base64,AA==']);
+    expect(count).toBe(1);
+    // A note whose answer is in a later field is not one without an answer.
+    expect(notesToCards({ name: 'x', media, notes: [{ fields: ['a', '', 'b'] }] }).cards[0]?.back).toBe('b');
+  });
   it('makes basic and cloze cards and counts what it skips', () => {
     const read = {
       name: 'Deck',
