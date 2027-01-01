@@ -157,6 +157,12 @@ fn a_setup_that_stops_after_making_the_vault_still_gives_its_recovery_key_later(
         assert_eq!(code(&laptop, None, "setUp", setup.clone()), codes::INVALID);
         assert!(laptop.take_recovery().is_err(), "no key before setup succeeds");
         fs::remove_file(dir.path().join("sync")).expect("remove");
+        // Only the right passphrase on the device that made the vault goes on with it.
+        let mut wrong = setup.clone();
+        wrong["passphrase"] = json!("another horse battery");
+        assert_eq!(code(&laptop, None, "setUp", wrong), "vaultExists");
+        let other = service(&dir.path().join("other"));
+        assert_eq!(code(&other, None, "setUp", setup.clone()), "vaultExists");
 
         let made = ok(&laptop, None, retry, setup);
         assert_eq!(made["unfinished"], true, "{retry}");
