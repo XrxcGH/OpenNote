@@ -155,6 +155,10 @@ function seed(): void {
     storage: { notesFolder: notes },
   });
   json(join(profile, 'local', 'state.json'), { stateVersion: 1, setup: { status: 'done' } });
+  // The crash report question, answered, so its dialog doesn't cover the notebook.
+  json(join(profile, 'local', 'privacy.json'), {
+    crashReports: { consent: { decision: 'declined', wordingVersion: 1 } },
+  });
 }
 
 function files(folder: string): Map<string, string> {
