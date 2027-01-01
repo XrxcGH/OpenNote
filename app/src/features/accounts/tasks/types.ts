@@ -46,6 +46,12 @@ export interface LocalTasks {
   has?(id: string): boolean;
   /** Whether nothing at all is stored here, as after the app's data was cleared. A list the person emptied is not lost. */
   isLost?(): boolean;
+  /**
+   * The random mark the list keeps once it has synced, or null. A list that was lost and then written again has none,
+   * which is how the sync tells it from the list its links belong to.
+   */
+  mark?(): string | null;
+  setMark?(mark: string): void;
 }
 
 /** A task changed in both places between two syncs. The newer change was kept. */
@@ -67,6 +73,8 @@ export interface TasksState {
   links: Record<string, Link>;
   /** The list the links belong to. Absent before the first sync, and in a state saved by an older version. */
   list?: string;
+  /** The mark of the list on this device that the links belong to. Absent in a state saved by an older version. */
+  mark?: string;
   /** The links of the lists synced earlier, by list, for when the person goes back to one of those accounts. */
   others?: Record<string, Record<string, Link>>;
   conflicts: Conflict[];

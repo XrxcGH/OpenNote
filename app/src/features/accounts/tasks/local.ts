@@ -1,6 +1,6 @@
 // The person's own tasks in Upcoming, as the sync sees them: the items that are not read from a page, not from a calendar
 // file or a course, not repeating, and not events. Those are the ones the person adds and ticks off themselves.
-import { readUpcoming, updateUpcomingItems } from '../../tools/flags';
+import { markUpcoming, readUpcoming, upcomingMark, updateUpcomingItems } from '../../tools/flags';
 import type { Due, UpcomingItem } from '../../tools';
 import type { LocalTask, LocalTasks } from './types';
 
@@ -46,6 +46,8 @@ export function upcomingTasks(): LocalTasks {
   return {
     read: () => readUpcoming().items.filter(isOwn).map(toLocal),
     isLost,
+    mark: upcomingMark,
+    setMark: markUpcoming,
     has: (id) => readUpcoming().items.some((item) => item.id === id),
     write(put, remove) {
       updateUpcomingItems((items) => {

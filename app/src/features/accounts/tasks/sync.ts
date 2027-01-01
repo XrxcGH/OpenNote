@@ -55,7 +55,17 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
   const result: SyncResult = { pulled: 0, pushed: 0, removed: 0, conflicts: 0 };
   const list = await api.listId();
   const remote = new Map((await api.list()).map((task) => [task.id, task]));
-  const lost = local.isLost?.() ?? false;
+  // Lost: nothing is stored, or what is stored is not the list these links belong to, such as a list that was lost and
+  // then written again. A state from an older version has no mark, and its list counts as the same one.
+  const lost = (local.isLost?.() ?? false) || (state.mark !== undefined && local.mark?.() !== state.mark);
+  const tie = (): void => {
+    if (!local.setMark) return;
+    const mark = local.mark?.() ?? crypto.randomUUID();
+    local.setMark(mark);
+    state.mark = mark;
+  };
+  // Before any link is made. A lost list is tied only at the end, so a sync that stops halfway still counts as lost.
+  if (!lost) tie();
   const here = new Map(local.read().map((task) => [task.id, task]));
   let put: LocalTask[] = [];
   let drop: string[] = [];
@@ -103,6 +113,8 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
     for (const [id, entry] of Object.entries(state.links)) if (!remote.has(entry.remote)) delete state.links[id];
     state.list = list;
   }
+  // The other accounts' tasks went with the list too. Their links would read as tasks deleted here on a return.
+  if (lost) delete state.others;
 
   const linkedRemote = new Set(Object.values(state.links).map((one) => one.remote));
 
@@ -191,6 +203,12 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
   }
 
   state.lastSync = stamp;
+  if (lost) {
+    // The tasks first, then the mark that says they are here.
+    if (put.length > 0) local.write(put, drop);
+    put = [];
+    tie();
+  }
   await keep();
   return { state, result };
 }

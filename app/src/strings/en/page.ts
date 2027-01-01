@@ -13,6 +13,7 @@ export const page = {
   title: {
     label: 'Page title',
     placeholder: 'Untitled page',
+    tooLong: 'A page title can be up to 1,000 characters. The rest was left out.',
   },
   block: {
     text: 'Text box',
