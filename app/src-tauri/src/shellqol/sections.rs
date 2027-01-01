@@ -145,7 +145,13 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
             let id = node_id(args, "id")?;
             let name = version_name(args)?;
             reopening(app, bridge, &id, |b, root, section| {
-                b.core.switch_sealed_conflict(root, section, &name)
+                let copies = attach::protected_copies(b, Some(section));
+                let switched = b.core.switch_sealed_conflict(root, section, &name);
+                // The section locks before its versions change places, so also when that fails.
+                if !matches!(b.core.section_protection(root, section), Ok(Protection::Unlocked)) {
+                    attach::remove_locked_copies(&copies);
+                }
+                switched
             })
         }
         "protect.removeVersion" => {
