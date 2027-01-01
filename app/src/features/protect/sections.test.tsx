@@ -21,6 +21,7 @@ import {
   startSectionLocks,
   unlockSection,
   unlockedSections,
+  unprotectSection,
   switchVersion,
 } from './sections';
 
@@ -234,6 +235,20 @@ describe('a protected section changed on two devices', () => {
     });
     expect(await switchVersion(section, '.sealed-conflict-1a2b3c4d')).toBe(false);
     expect(await screen.findByText(/Nothing was deleted: .* in \.sealed-conflict-1a2b3c4d\./)).toBeTruthy();
+  });
+
+  it('says why protection stays while the other version needs the password', async () => {
+    await renderApp();
+    const section = seed('unlocked');
+    shell((name) => {
+      if (name === 'protect.unprotect') throw Object.assign(new Error('other'), { code: 'otherVersion' });
+      return ok(name);
+    });
+    const done = unprotectSection(section);
+    const dialog = await screen.findByRole('dialog', { name: 'Remove protection from “Diary”?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove protection' }));
+    expect(await done).toBe(false);
+    expect(await notifications().findByText(/remove the version you don’t need/)).toBeTruthy();
   });
 
   it('shows nothing when sync kept no other version', async () => {

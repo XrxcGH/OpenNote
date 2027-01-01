@@ -211,6 +211,9 @@ export const storage = {
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
       'Its pages are written to your notes folder in plain text again, and come back into search. Anyone who can open the folder can read them.',
     unprotectAction: 'Remove protection',
+    unprotectOtherVersion:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      'Sync kept another version of “{title}” that opens only with this section’s password. Switch to it to see what it holds, and remove the version you don’t need. Then remove protection.',
     unprotected: "“{title}” isn't protected anymore.",
     changeTitle: 'Change the password of “{title}”',
     changeAction: 'Change password',

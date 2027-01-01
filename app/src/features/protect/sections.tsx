@@ -387,8 +387,12 @@ export async function unprotectSection(section: NodeSummary): Promise<boolean> {
   if (!sure) return false;
   try {
     await shellCall('protect.unprotect', { id: section.id });
-  } catch {
-    showToast({ message: t('storage.sections.unlockFailed', { title }), tone: 'danger' });
+  } catch (error) {
+    const message =
+      codeOf(error) === 'otherVersion'
+        ? t('storage.sections.unprotectOtherVersion', { title })
+        : t('storage.sections.unlockFailed', { title });
+    showToast({ message, tone: 'danger' });
     return false;
   }
   await refresh(section);

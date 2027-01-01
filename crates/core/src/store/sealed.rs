@@ -410,9 +410,35 @@ impl SealedFs {
         });
     }
 
+    /// Fails when a version of the unlocked section that sync kept opens only with its key, which is in no other file:
+    /// one without a header of its own, or one that the key opens.
+    pub fn check_no_version_needs_key(&self, dir: &Path) -> Result<(), ProtectError> {
+        let open = self.find(dir).ok_or(ProtectError::Locked)?;
+        let versions = self.inner.read_dir(dir)?;
+        for version in versions
+            .iter()
+            .filter(|e| e.is_dir && e.name.starts_with(SEALED_CONFLICT))
+        {
+            let version = dir.join(&version.name);
+            let files = self.inner.read_dir(&version)?;
+            let opens = || {
+                let sealed = self.inner.read(&version.join(MANIFEST), 256 * 1024 * 1024);
+                // One that can't be read now may need the key too.
+                sealed.map_or(true, |bytes| {
+                    crypto::open(&open.key, &crypto::aad(&open.id, MANIFEST), &bytes).is_ok()
+                })
+            };
+            if !files.iter().any(|f| f.name.starts_with(SEALED_HEADER)) || opens() {
+                return Err(ProtectError::OtherVersion);
+            }
+        }
+        Ok(())
+    }
+
     /// Writes the unlocked section in `dir` back as plain files and forgets its key. The notebook is closed.
     pub fn unprotect(&self, dir: &Path) -> Result<(), ProtectError> {
         let open = self.find(dir).ok_or(ProtectError::Locked)?;
+        self.check_no_version_needs_key(dir)?;
         let (dirs, files): (Vec<String>, Vec<String>) = {
             let mut st = open.state();
             open.refresh(self.inner.as_ref(), &mut st)?;

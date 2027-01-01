@@ -211,7 +211,8 @@ impl Core {
         Ok(found)
     }
 
-    /// Writes an unlocked section back as plain files and removes its protection.
+    /// Writes an unlocked section back as plain files and removes its protection. Refuses, before anything closes,
+    /// while a version that sync kept needs the section's key.
     pub fn unprotect_section(&self, notebook: &Path, section: SectionId) -> Result<(), ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
@@ -219,6 +220,7 @@ impl Core {
         if sealed.protection(&dir) != Protection::Unlocked {
             return Err(ProtectError::Locked);
         }
+        sealed.check_no_version_needs_key(&dir)?;
         let mut all = self.unlocked_in(notebook);
         let index = all.iter().position(|p| p.dir() == dir).ok_or(ProtectError::Locked)?;
         let this = all.remove(index);

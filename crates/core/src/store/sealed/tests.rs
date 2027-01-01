@@ -832,3 +832,30 @@ fn a_switch_of_versions_that_stops_anywhere_leaves_a_section_that_opens() {
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
     assert_eq!(listed(&fs, &dir), vec![id]);
 }
+
+#[test]
+fn protection_stays_while_a_kept_version_needs_its_key() {
+    let mem = MemFs::new();
+    let page = page_id();
+    let dir = plain_section(&mem, &page);
+    let fs = sealed_on(&mem);
+    fs.protect(&dir, "S1", pw()).unwrap();
+    let kept = dir.join(format!("{SEALED_CONFLICT}1a2b3c4d"));
+    mem.mkdir_all(&kept);
+    let manifest = mem.get(&dir.join(SEALED_DIR).join(MANIFEST)).unwrap();
+    mem.put(&kept.join(MANIFEST), &manifest);
+    assert!(matches!(fs.unprotect(&dir), Err(ProtectError::OtherVersion)));
+    // Even beside another key's header, as sync writes when it doesn't know which key opens the version.
+    mem.put(&kept.join(format!("{SEALED_HEADER}99aa")), b"{}");
+    assert!(matches!(fs.unprotect(&dir), Err(ProtectError::OtherVersion)));
+    assert_eq!(fs.protection(&dir), Protection::Unlocked);
+    assert_no_plain(&mem, &[SECRET_TEXT]);
+
+    // A version with a key of its own keeps that key beside it, so it doesn't hold protection back.
+    mem.put(
+        &kept.join(MANIFEST),
+        b"sealed with the key of another device, and long enough",
+    );
+    fs.unprotect(&dir).unwrap();
+    assert!(mem.exists(&kept.join(MANIFEST)));
+}
