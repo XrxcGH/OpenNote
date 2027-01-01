@@ -560,3 +560,19 @@ fn lists_code_and_tables_inside_a_cell_keep_their_lines() {
         "{report}"
     );
 }
+
+#[test]
+fn text_with_a_reading_aid_or_a_set_direction_comes_over() {
+    let body = format!(
+        "<w:p>{}<w:r><w:ruby><w:rt>{}</w:rt><w:rubyBase>{}</w:rubyBase></w:ruby></w:r>\
+         <w:bdo w:val=\"ltr\">{}</w:bdo><w:dir w:val=\"ltr\">{}</w:dir></w:p>",
+        plain("In "),
+        plain("\u{3068}\u{3046}"),
+        plain("\u{6771}"),
+        plain(" one"),
+        plain(" two"),
+    );
+    let (sink, report) = import_with_report(&docx(&body, &[]));
+    assert_eq!(markdown_of(&sink), "In \u{6771} one two");
+    assert!(report.contains("1 reading aid"), "{report}");
+}

@@ -102,6 +102,8 @@ pub(super) struct Stats {
     pub text_boxes: usize,
     pub shapes: usize,
     pub objects: usize,
+    /// Small text above other text, as in Japanese.
+    pub reading_aids: usize,
     /// Equations that have no TeX here, so they are left out.
     pub equations: usize,
     /// Equations that came over as TeX.
@@ -583,7 +585,7 @@ impl<'a> Reader<'a> {
                         self.change.pop();
                     }
                 }
-                "w:smarttag" | "w:sdt" | "w:customxml" | "w:sdtcontent" => {
+                "w:smarttag" | "w:sdt" | "w:customxml" | "w:sdtcontent" | "w:bdo" | "w:dir" => {
                     self.inline_content(e, marks, link, out);
                 }
                 "mc:alternatecontent" => {
@@ -716,6 +718,13 @@ impl<'a> Reader<'a> {
                 "w:instrtext" => *link = hyperlink_in_instruction(&text_of(e)).or_else(|| link.take()),
                 "w:fldchar" if e.attr("w:fldchartype") == Some("end") => *link = None,
                 "w:drawing" | "w:pict" => self.drawing(e, out),
+                // The text, without the small reading aid above it.
+                "w:ruby" => {
+                    self.stats.reading_aids += 1;
+                    if let Some(base) = child(e, "w:rubybase") {
+                        self.inline_content(base, outer, link, out);
+                    }
+                }
                 "w:object" => self.stats.objects += 1,
                 "w:footnotereference" => self.note(e, false, out),
                 "w:endnotereference" => self.note(e, true, out),
