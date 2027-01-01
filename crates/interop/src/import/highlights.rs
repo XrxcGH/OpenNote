@@ -54,10 +54,12 @@ impl FileConverter for HighlightConverter {
         let name = path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let entries = if is_readwise(&decoded) {
-            readwise(&decoded)
+        let (entries, unread) = if is_readwise(&decoded) {
+            (readwise(&decoded), 0)
         } else {
-            kindle(&decoded)
+            let entries = kindle(&decoded);
+            let unread = with_text(&decoded).saturating_sub(entries.len());
+            (entries, unread)
         };
         if entries.is_empty() {
             return Err(InteropError::format(
@@ -65,7 +67,15 @@ impl FileConverter for HighlightConverter {
                 "it holds no highlights. OpenNote reads the English My Clippings.txt of a Kindle and the CSV export of Readwise",
             ));
         }
-        books(entries, &name, env)
+        let mut converted = books(entries, &name, env)?;
+        let mut general = PageReport::default();
+        general.skipped_count(
+            unread,
+            ("entry that could not be read", "entries that could not be read"),
+            "OpenNote reads the lines that a Kindle set to English writes.",
+        );
+        converted.general.extend(general.entries);
+        Ok(converted)
     }
 }
 
@@ -151,6 +161,12 @@ fn readwise(text: &str) -> Vec<Entry> {
         })
     })
     .collect()
+}
+
+/// How many entries of a clippings file hold text. A bookmark has none.
+fn with_text(text: &str) -> usize {
+    let filled = |block: &&str| block.lines().filter(|l| !l.trim().is_empty()).count() > 2;
+    text.split(SEPARATOR).filter(filled).count()
 }
 
 fn kindle(text: &str) -> Vec<Entry> {
@@ -437,5 +453,19 @@ mod tests {
         assert_eq!(entries[0].note, "Fear is the mind-killer");
         assert_eq!(entries[0].place, "page 33");
         assert!(meta_line(&entries[0]).contains("Page 33") && meta_line(&entries[0]).contains("Tags: quote,fear"));
+    }
+
+    /// Older Kindles and Kindles in other languages write another line, and one file can hold both.
+    #[test]
+    fn entries_that_cannot_be_read_are_reported() {
+        let text =
+            format!("{CLIPPINGS}Emma (Jane Austen)\r\n- Ihre Markierung auf Seite 5\r\n\r\nEin Satz\r\n==========\r\n");
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let file = dir.path().join("My Clippings.txt");
+        fs::write(&file, text).expect("writes");
+        let world = TestEnv::new();
+        let done = HighlightConverter.convert(&file, &world.env()).expect("converts");
+        let skipped: Vec<&str> = done.general.iter().map(|e| e.what.as_str()).collect();
+        assert!(skipped.contains(&"1 entry that could not be read"), "{skipped:?}");
     }
 }
