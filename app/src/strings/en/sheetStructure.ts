@@ -49,7 +49,7 @@ export const sheetStructure = {
     deleteCellsLeft: 'Delete cells, shift left',
   },
   announce: {
-    mergeBlocked: 'Cannot shift these cells: a merged cell or a rule would be split.',
+    mergeBlocked: 'Cannot shift these cells: a filtered-out row would move, or a merged cell or a rule would be split.',
     rowHeight: 'Row height set.',
     fitRows: 'Row height now fits the content.',
     distributeRows: 'Rows are now the same height.',

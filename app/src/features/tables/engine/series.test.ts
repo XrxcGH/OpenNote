@@ -136,3 +136,18 @@ describe('dates with uneven gaps', () => {
     expect(continueSeries(['2026-01-01'], 2, { step: 0.5, unit: 'day' })).toEqual(['2026-01-02', '2026-01-02']);
   });
 });
+
+describe('dates written in numbers', () => {
+  it('counts the day and keeps the way they are written', () => {
+    expect(continueSeries(['12/31/2026'], 2)).toEqual(['1/1/2027', '1/2/2027']);
+    expect(continueSeries(['01/30/26', '01/31/26'], 1)).toEqual(['02/01/26']);
+    expect(continueSeries(['31.12.2026'], 1, { order: 'dmy' })).toEqual(['1.1.2027']);
+    expect(continueSeries(['2/1/2026'], 1, { order: 'dmy' })).toEqual(['3/1/2026']);
+    expect(continueSeries(['1/15/2026', '2/15/2026'], 1)).toEqual(['3/15/2026']);
+    expect(continueSeries(['31.12.26'], 1, { order: 'dmy' })).toEqual(['1.1.27']);
+  });
+
+  it('counts up a version number, which is no date', () => {
+    expect(continueSeries(['1.2.10'], 2)).toEqual(['1.2.11', '1.2.12']);
+  });
+});

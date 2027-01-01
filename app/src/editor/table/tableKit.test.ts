@@ -2,7 +2,7 @@
 // The table kit's normalizer. Merged cells split unless spans.ts allows them. Rows and cells keep their IDs, and
 // pasted rows get fresh ones. The seams spans.ts and keySeam.ts start empty.
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBlockEditor } from '../extensions/kit';
 import { DEFAULT_EDITING_VIEW } from '../host';
 import type { EditorHost } from '../host';
@@ -11,7 +11,7 @@ import { tableSchema } from '../schema/schema';
 import { extraTableKeys } from './keySeam';
 import { docToTableData, newTableData, tableDataToDoc, tableOf } from './mapping';
 import { allowedSpans } from './spans';
-import { wholeTable } from './tableKit';
+import { isKnownWhole, wholeTable } from './tableKit';
 
 const host: EditorHost = {
   settings: () => DEFAULT_EDITING_VIEW,
@@ -122,5 +122,18 @@ describe('the table seams', () => {
   it('start empty: no spans are allowed and no keys are added', () => {
     expect(allowedSpans(tableOf(tableDataToDoc(newTableData(2, 2, false)))!)).toEqual([]);
     expect(extraTableKeys(host)).toEqual({});
+  });
+});
+
+describe('a new table editor', () => {
+  it('walks its table in idle time, so the first key does not have to', async () => {
+    const data = newTableData(2, 3, false);
+    const editor = createBlockEditor(document.createElement('div'), tableDataToDoc(data), {
+      kind: 'table',
+      block: 'b1',
+      host,
+    });
+    await vi.waitFor(() => expect(isKnownWhole(editor.state.doc)).toBe(true));
+    editor.destroy();
   });
 });

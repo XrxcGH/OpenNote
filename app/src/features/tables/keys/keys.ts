@@ -1,13 +1,14 @@
 // The keys of Grid mode and Edit mode (ADR 0063). Chords a person may change come from the command registry, so
 // rebinding works; the navigation keys that reserved.ts keeps free are fixed here. Typing in Grid mode replaces the
 // active cell.
+import { Fragment } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { isEnabled } from '../../../app/flags';
 import { chordMatches } from '../../../commands/chords';
 import { commandsForChord } from '../../../commands/keymap';
 import type { CommandId } from '../../../commands/types';
-import { cancel, runSheetCommand, typeOver } from './actions';
+import { boxOverHidden, cancel, clearCells, replaceShown, runSheetCommand, typeOver } from './actions';
 import { SHEET_KEYS } from './bindings';
 import type { SheetScope } from './bindings';
 import { boxSize } from './grid';
@@ -134,6 +135,29 @@ function editKey(ctx: Ctx, event: KeyboardEvent): boolean {
     default:
       return false;
   }
+}
+
+/**
+ * Delete and Enter over a cell selection that takes in filtered-out rows, where no command above took the key: the
+ * editor's own keys would change those rows too.
+ */
+export function filteredKey(view: EditorView, event: KeyboardEvent, options: SheetKeysOptions): boolean {
+  if (event.isComposing || event.defaultPrevented) return false;
+  const erase = event.key === 'Delete' || event.key === 'Backspace';
+  if (!erase && event.key !== 'Enter') return false;
+  const box = boxOverHidden(view.state);
+  if (!box) return false;
+  const ctx: Ctx = { view, state: view.state, dispatch: (tr) => view.dispatch(tr), options, texts: [] };
+  if (erase) return clearCells(ctx, box);
+  const hardBreak = view.state.schema.nodes.hardBreak;
+  return replaceShown(ctx, Fragment.from(hardBreak.create()));
+}
+
+/** Runs the command of a key pressed before the keys had loaded (held.ts). */
+export function runHeldKey(view: EditorView, event: KeyboardEvent, options: SheetKeysOptions): void {
+  const mode = modeOf(view.state);
+  const id = mode && commandFor(event, mode);
+  if (id) runSheetCommand(view, options, id);
 }
 
 export function handleKey(view: EditorView, event: KeyboardEvent, options: SheetKeysOptions): boolean {

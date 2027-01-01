@@ -12,7 +12,7 @@ export function columnTotal(table: Table, col: number, rows: readonly number[]):
   if (kind === 'checked') return values.filter((v) => v === true).length;
   const failed = values.find(isError);
   if (failed) return failed;
-  const nums = values.filter(isNumber);
+  const nums = rows.map((r) => table.rows[r].cells[col].number ?? table.rows[r].cells[col].value).filter(isNumber);
   if (nums.length === 0) return null;
   switch (kind) {
     case 'sum':

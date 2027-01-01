@@ -41,6 +41,11 @@ export interface Cell {
   raw: string;
   /** The typed value. For a formula, the last result. */
   value: Value;
+  /**
+   * A number typed in a column that reads as text because of its other cells. Formulas and totals count it. `value`
+   * stays the text, so the cell shows, sorts, and filters as typed.
+   */
+  number?: number;
   /** The formula in stored form when this single cell was entered as "=...". */
   formula?: string;
   /** Set when the value comes from a formula in another cell that spills over this one (ADR 0059). */

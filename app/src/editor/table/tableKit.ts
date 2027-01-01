@@ -9,6 +9,7 @@ import type { Extensions } from '@tiptap/core';
 import type { Node as PMNode, NodeType } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { goToNextCell } from '@tiptap/pm/tables';
 import { Mapping } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -249,10 +250,36 @@ const normalizeKey = new PluginKey('opennote.tableNormalize');
 /** Documents known to be a whole grid with IDs, so a change inside one of their cells keeps them so. */
 const normalized = new WeakSet<PMNode>();
 
+/** Whether the normalizer would leave the table as it is. */
+function isNormal(state: EditorState): boolean {
+  const table = tableOf(state.doc);
+  if (!table) return false;
+  const allowed = allowedSpans(table);
+  return isWhole(table, allowed) && !stampIds(state.tr, allowed, new Map());
+}
+
+/** Whether the normalizer has already walked this document, so a key in one of its cells walks no row. */
+export const isKnownWhole = (doc: PMNode): boolean => normalized.has(doc);
+
+/**
+ * Walks a new editor's table in idle time. Without this, the first key typed in it walks every row, which in a table
+ * of thousands of rows makes that one key slow.
+ */
+function checkWhenIdle(view: EditorView): { destroy(): void } {
+  const check = () => {
+    if (!view.isDestroyed && !isKnownWhole(view.state.doc) && isNormal(view.state)) normalized.add(view.state.doc);
+  };
+  // WebKit, which the macOS and Linux apps draw with, has no requestIdleCallback.
+  const idle = typeof requestIdleCallback === 'function';
+  const waiting = idle ? requestIdleCallback(check, { timeout: 2000 }) : setTimeout(check, 200);
+  return { destroy: () => (idle ? cancelIdleCallback(waiting as number) : clearTimeout(waiting)) };
+}
+
 /** Keeps the table a grid with IDs after any change, such as a paste of cells, in the same undo step. */
 function normalizePlugin(): Plugin {
   return new Plugin({
     key: normalizeKey,
+    view: checkWhenIdle,
     appendTransaction(transactions: readonly Transaction[], old: EditorState, state: EditorState) {
       if (!transactions.some((tr) => tr.docChanged)) return null;
       // Typing in a cell of a table already whole keeps it whole: no walk over every row on each key.

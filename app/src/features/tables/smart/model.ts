@@ -27,6 +27,7 @@ import type {
   TableName,
 } from '../engine';
 import { ITERATE_MAX_PASSES } from '../engine/model';
+import { round15 } from '../engine/values';
 import { namesOf, styleById, tableName } from '../sheet/model';
 import { own, ownObject } from '../sheet/model/json';
 import { t } from '../../../strings/t';
@@ -72,6 +73,18 @@ export function inferType(cells: readonly string[], locale: Locale): ColumnType 
   }
   const dates = plain.filter((cell) => parseDate(cell, locale.dateOrder) !== null);
   return dates.length >= plain.length * NUMBER_SHARE ? 'date' : 'text';
+}
+
+/**
+ * The number a person typed in a column that reads as text, or undefined. A whole number with a leading zero, such as
+ * "007", is a code and stays text.
+ */
+function typedNumber(raw: string, locale: Locale): number | undefined {
+  const text = raw.trim();
+  if (/^\D*0\d/.test(text)) return undefined;
+  const parsed = parseLocaleNumber(text, locale);
+  if (!parsed) return undefined;
+  return parsed.percent ? round15(parsed.value / 100) : parsed.value;
 }
 
 /** The settings of data.sheet the engine reads: the version, the table's name, names, and how it calculates. */
@@ -181,7 +194,9 @@ export function prepareModel(grid: Grid, smart: SmartData, locale: Locale, sheet
   const rules = sheetRules(sheet);
   const version = rules.sheetVersion === undefined ? {} : { sheetVersion: rules.sheetVersion };
   const columns: Column[] = inits.map((init, i) => ({ id: `c${i}`, type: 'text', ...init }));
-  const kept = before && reusable(before, grid, columns, rules) ? before : null;
+  // A person who picks Text for a column turns its typed numbers back into text, so that reads the rows again.
+  const sameKind = before?.inferred.join() === inferred.join();
+  const kept = before && sameKind && reusable(before, grid, columns, rules) ? before : null;
   const keptBody = kept?.grid.texts.slice(offset);
   const textOnly = textOnlyCells(grid, sheet, offset);
   const textKeys = textOnly ? textOnly.map((set) => (set ? [...set].join() : '')) : undefined;
@@ -190,7 +205,12 @@ export function prepareModel(grid: Grid, smart: SmartData, locale: Locale, sheet
     const sameText = (kept?.textKeys?.[r] ?? '') === (textKeys?.[r] ?? '');
     if (old && keptBody && sameText && sameLine(keptBody[r], line)) return old;
     const text = textOnly?.[r];
-    const cells = columns.map((column, c) => makeCell(column, line[c] ?? '', locale, !text?.has(c), version));
+    const cells = columns.map((column, c) => {
+      const cell = makeCell(column, line[c] ?? '', locale, !text?.has(c), version);
+      if (inferred[c] !== 'text' || text?.has(c) || cell.formula !== undefined) return cell;
+      const number = typedNumber(cell.raw, locale);
+      return number === undefined ? cell : { ...cell, number };
+    });
     return { id: `r${r}`, cells };
   });
   return {

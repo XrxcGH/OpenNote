@@ -16,7 +16,7 @@ import type { ErrorCode, Locale } from '../engine';
 import type { SmartData } from './data';
 import { choiceOf, readCell } from './choice';
 import type { ChoiceInfo } from './choice';
-import { displayState } from './displayState';
+import { displayState, displayViews } from './displayState';
 import type { DisplayState } from './displayState';
 import { shownFor } from './model';
 import type { Grid, SmartModel } from './model';
@@ -246,7 +246,8 @@ export function displayPlugin(): Plugin<DisplayState> {
       // In this task, so no click can come between and be lost to the redraw.
       if (view.hasFocus())
         queueMicrotask(() => !view.isDestroyed && view.dispatch(view.state.tr.setMeta(displayState, true)));
-      return {};
+      displayViews.add(view);
+      return { destroy: () => void displayViews.delete(view) };
     },
     props: {
       decorations(state) {

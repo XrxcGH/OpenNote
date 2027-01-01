@@ -116,6 +116,13 @@ describe('the cell format bar', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Italic' }));
     expect(bar.contains(document.activeElement)).toBe(true);
   });
+
+  it('shows when the table is ready only after the bar has drawn', async () => {
+    renderUi(<CellFormatBar block="late" />);
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    mount('late');
+    expect(await screen.findByRole('toolbar', { name: 'Cell format' })).toBeTruthy();
+  });
 });
 
 describe('the cell format bar, layout', () => {

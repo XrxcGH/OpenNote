@@ -3,6 +3,7 @@
 import { settingsSections, shortcutListSections } from '../../../registries';
 import { tableExtras } from '../../page';
 import { registerSheetKeyCommands, SHEET_KEYS_FLAG } from './commands';
+import { holdKeys } from './held';
 import { SheetKeysTable } from './KeysTable';
 
 registerSheetKeyCommands();
@@ -10,7 +11,10 @@ registerSheetKeyCommands();
 tableExtras.register({
   id: 'sheetKeys',
   flag: SHEET_KEYS_FLAG,
-  attach: async (host) => (await import('./attach')).attachSheetKeys(host),
+  attach: async (host) => {
+    const held = holdKeys(host.editor);
+    return (await import('./attach')).attachSheetKeys(host, held);
+  },
 });
 
 shortcutListSections.register({

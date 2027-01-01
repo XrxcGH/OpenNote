@@ -303,30 +303,53 @@ test('typing in a cell of a 10,000-row table keeps the script time per key at or
   await expect(cell).toHaveAttribute('aria-rowindex', '2', { timeout: 30_000 });
   await cell.locator('p').click();
   const { scale, client } = await calibrate(page);
+  const tableTimes = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as { __OPENNOTE_TEST__: { smartTableTimes(): Record<string, number[]> } }
+      ).__OPENNOTE_TEST__.smartTableTimes(),
+    );
+  // Drops what opening the table took.
+  await tableTimes();
   await recordKeys(page, true);
   // Forty keys, 120 ms apart, as the typing benchmark types them.
   for (const key of 'cells divide in the long table of stages.'.slice(0, 40)) {
     await page.keyboard.type(key);
     await page.waitForTimeout(120);
   }
+  // The recalculation runs after the typing pauses, and a large table's results come back from a worker.
+  const took: Record<string, number[]> = { 'smart-table:calculate': [], 'smart-table:draw': [] };
+  await expect
+    .poll(async () => {
+      for (const [name, times] of Object.entries(await tableTimes())) took[name]?.push(...times);
+      return Math.min(...Object.values(took).map((times) => times.length));
+    })
+    .toBeGreaterThan(0);
   await recordKeys(page, false);
   await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const { script, painted, longFrames } = await readKeys(page);
-  const p95 = percentile(script, 95);
+  // The first key, the later keys, and the page's share of a recalculation are judged apart, each by the same limit:
+  // a percentile of all keys would hide a slow first one.
+  const first = script[0];
+  const later = percentile(script.slice(1), 95);
+  const recalculation = Math.max(...Object.values(took).map((times) => percentile(times, 95)));
+  const summary =
+    `first key ${first.toFixed(1)} ms, later keys p95 ${later.toFixed(1)} ms of ${script.length - 1}, ` +
+    `recalculation p95 ${recalculation.toFixed(1)} ms`;
   test
     .info()
     .annotations.push(
-      { type: 'typing script p95', description: `${p95.toFixed(1)} ms of ${script.length} keys` },
+      { type: 'typing script', description: summary },
       { type: 'typing painted p95', description: `${percentile(painted, 95).toFixed(1)} ms` },
       { type: 'frames over 50 ms', description: String(longFrames) },
       { type: 'scale', description: scale.toFixed(2) },
     );
-  console.log(
-    `sheet tables: typing script p95 ${p95.toFixed(1)} ms, ${longFrames} long frames, scale ${scale.toFixed(2)}`,
-  );
+  console.log(`sheet tables: ${summary}, ${longFrames} long frames, scale ${scale.toFixed(2)}`);
   expect(script.length).toBeGreaterThanOrEqual(30);
   await expect(cell).toContainText('cells divide');
-  expect(p95).toBeLessThanOrEqual(TYPING_MS * scale);
+  expect.soft(first, 'first key').toBeLessThanOrEqual(TYPING_MS * scale);
+  expect.soft(later, 'later keys').toBeLessThanOrEqual(TYPING_MS * scale);
+  expect.soft(recalculation, 'recalculation').toBeLessThanOrEqual(TYPING_MS * scale);
 });
 
 test('Ctrl+End in a virtualized table selects the last cell and a screen reader hears row 10,001', async ({ page }) => {

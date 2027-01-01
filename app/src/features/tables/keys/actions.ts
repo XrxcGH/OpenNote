@@ -3,6 +3,7 @@
 import { Fragment } from '@tiptap/pm/model';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
+import type { EditorState } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 import type { CommandId } from '../../../commands/types';
@@ -112,7 +113,7 @@ function fillAlong(ctx: Ctx, down: boolean): boolean {
   return true;
 }
 
-function clearCells(ctx: Ctx, box: Box): boolean {
+export function clearCells(ctx: Ctx, box: Box): boolean {
   const tr = ctx.state.tr;
   const hidden = filteredRows(ctx.state);
   let count = 0;
@@ -125,6 +126,31 @@ function clearCells(ctx: Ctx, box: Box): boolean {
   if (count === 0) return true;
   ctx.dispatch(tr);
   if (count > 1) ctx.options.announce(t('sheetKeys.announce.cleared', { count }));
+  return true;
+}
+
+/** The range of a cell selection that takes in rows a filter hides, or null. */
+export function boxOverHidden(state: EditorState): Box | null {
+  const box = gridOf(state)?.box;
+  if (!box) return null;
+  for (const row of filteredRows(state)) if (row >= box.top && row <= box.bottom) return box;
+  return null;
+}
+
+/**
+ * Typing or Enter over such a range. The editor's own way would empty every selected cell, so this empties the ones
+ * that show, and puts the content where the editor would (the selection's head cell, or the first one that shows).
+ */
+export function replaceShown(ctx: Ctx, content: Fragment | string): boolean {
+  const g = gridOf(ctx.state);
+  if (!g) return false;
+  const hidden = filteredRows(ctx.state);
+  const cells = [...cellsIn(g.box)].filter((at) => !hidden.has(at.row) && !isCovered(ctx.state.doc, at));
+  const target = cells.find((at) => at.row === g.head.row && at.column === g.head.column) ?? cells[0];
+  if (!target) return true;
+  const tr = ctx.state.tr;
+  for (const at of cells) setCellContent(tr, at, at === target ? content : '');
+  ctx.dispatch(caretAtEnd(tr, target));
   return true;
 }
 

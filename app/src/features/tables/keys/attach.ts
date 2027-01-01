@@ -3,12 +3,13 @@
 import type { TableExtraHandle, TableExtraHost } from '../../page';
 import { appLocale } from '../smart/locale';
 import { DOCUMENT_KEYS_COMMAND } from './bindings';
+import { runHeldKey } from './keys';
 import { keysOf, keysPatch, storedKeys } from './mode';
 import { runSheetCommand, setSheetKeys, sheetKeysKey, sheetKeysPlugin, textsOf } from './plugin';
 import type { SheetKeysOptions } from './plugin';
 import { keysTip } from './tip';
 
-export function attachSheetKeys(host: TableExtraHost): TableExtraHandle {
+export function attachSheetKeys(host: TableExtraHost, held?: () => KeyboardEvent[]): TableExtraHandle {
   const { editor } = host;
   const texts = textsOf(editor.state.doc);
   const keys = keysOf(host.data(), texts);
@@ -22,6 +23,8 @@ export function attachSheetKeys(host: TableExtraHost): TableExtraHandle {
   const plugin = sheetKeysPlugin(options);
   // First, so Grid mode's keys come before the table's text keys and the editor's own.
   editor.registerPlugin(plugin, (added, plugins) => [added, ...plugins]);
+  // Keys pressed while this loaded. registerPlugin has read the browser's selection, so a click since then counts.
+  for (const event of held?.() ?? []) runHeldKey(editor.view, event, options);
   keysTip(host.data(), texts, () => {
     // The command switches the keys, so it runs only while the table still has spreadsheet keys.
     if (!editor.isDestroyed && sheetKeysKey.getState(editor.state)?.spreadsheet)
