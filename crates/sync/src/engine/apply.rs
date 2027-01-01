@@ -180,7 +180,7 @@ impl Engine {
         } = moved;
         let acted: BTreeSet<&str> = plan.actions.iter().map(Action::path).collect();
         for (path, entry) in &plan.merged {
-            if files.contains_key(path) || deferred.contains_key(path) {
+            if files.contains_key(path) {
                 continue;
             }
             let agrees = !acted.contains(path.as_str()) && (entry.deleted || plan.prints.contains_key(path));

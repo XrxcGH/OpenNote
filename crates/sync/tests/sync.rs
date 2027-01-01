@@ -1262,6 +1262,12 @@ fn a_notebook_that_became_a_link_is_not_deleted_on_the_other_devices() {
     assert_eq!(fs::read(moved.join("Cells/b.txt")).expect("untouched"), b"two");
     assert_eq!(d[0].read("Art/new.txt").as_deref(), Some(&b"new"[..]));
     assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"edited"[..]));
+    // With the folder back in place, the edit arrives.
+    fs::remove_file(d[0].root().join("Bio")).expect("unlinks");
+    fs::rename(&moved, d[0].root().join("Bio")).expect("moves back");
+    settle(&d, 3);
+    assert_eq!(d[0].read("Bio/a.txt").as_deref(), Some(&b"edited"[..]));
+    assert_eq!(d[0].files(), d[1].files());
 }
 
 #[test]
