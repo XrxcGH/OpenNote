@@ -339,7 +339,8 @@ impl Walker<'_> {
     fn text_paragraph(&mut self, element: &Element, out: &mut Vec<Block>) {
         let style = element.attr("text:style-name").unwrap_or("");
         if self.styles.is_code(style) {
-            let text = element.all_text();
+            let mut text = String::new();
+            self.shown_text(element, &mut text);
             match out.last_mut() {
                 Some(Block::Code { text: last, .. }) => {
                     last.push('\n');
@@ -556,22 +557,46 @@ impl Walker<'_> {
         rows.push(cells);
     }
 
-    /// The items of a list as lines of a cell, which holds only text.
-    fn cell_list(&mut self, list: &Element, out: &mut Vec<Inline>) {
-        let style = list.attr("text:style-name").unwrap_or("");
-        let ordered = self.styles.ordered.get(style).copied().unwrap_or(false);
-        for (n, item) in list.elements("text:list-item").enumerate() {
-            let sign = if ordered {
-                format!("{}. ", n + 1)
-            } else {
-                "\u{2022} ".to_owned()
+    /// All the text below `element` as it shows: comments stay out and are counted.
+    fn shown_text(&mut self, element: &Element, out: &mut String) {
+        for node in &element.children {
+            match node {
+                Node::Text(text) => out.push_str(text),
+                Node::Element(e) if e.name == "office:annotation" => self.stats.comments += 1,
+                Node::Element(e) => self.shown_text(e, out),
+            }
+        }
+    }
+
+    /// The items of a list as lines of a cell, which holds only text. A list without a style of its own is
+    /// numbered as the list around it is.
+    fn cell_list(&mut self, list: &Element, inherited: Option<bool>, out: &mut Vec<Inline>) {
+        let ordered = list
+            .attr("text:style-name")
+            .and_then(|s| self.styles.ordered.get(s).copied())
+            .or(inherited)
+            .unwrap_or(false);
+        let mut n = 0;
+        for item in list.kids() {
+            let sign = match item.name.as_str() {
+                "text:list-item" => {
+                    n += 1;
+                    Some(if ordered {
+                        format!("{n}. ")
+                    } else {
+                        "\u{2022} ".to_owned()
+                    })
+                }
+                "text:list-header" => None,
+                _ => continue,
             };
-            let content = self.cell(item);
+            let mut content = Vec::new();
+            self.cell_content(item, Some(ordered), &mut content);
             if !content.is_empty() {
                 if !out.is_empty() {
                     out.push(Inline::HardBreak);
                 }
-                out.push(Inline::text(sign));
+                out.extend(sign.map(Inline::text));
                 out.extend(content);
             }
         }
@@ -579,20 +604,52 @@ impl Walker<'_> {
 
     fn cell(&mut self, cell: &Element) -> Vec<Inline> {
         let mut out = Vec::new();
-        for child in cell.kids() {
-            if child.name == "text:list" {
-                self.stats.cell_lists += 1;
-                self.cell_list(child, &mut out);
-                continue;
-            }
+        self.cell_content(cell, None, &mut out);
+        out
+    }
+
+    /// Adds the lines of a cell, a text box, or a list item to `out`.
+    fn cell_content(&mut self, parent: &Element, inherited: Option<bool>, out: &mut Vec<Inline>) {
+        for child in parent.kids() {
             let line = match child.name.as_str() {
+                "text:list" => {
+                    self.stats.cell_lists += 1;
+                    self.cell_list(child, inherited, out);
+                    continue;
+                }
                 "text:p" | "text:h" => self.paragraph(child),
                 "table:table" => {
                     self.stats.nested_tables += 1;
-                    let text = child.all_text();
+                    let mut text = String::new();
+                    self.shown_text(child, &mut text);
                     vec![Inline::text(text.split_whitespace().collect::<Vec<_>>().join(" "))]
                 }
-                _ => continue,
+                "draw:frame" => {
+                    let mut content = Vec::new();
+                    self.frame(child, &mut content);
+                    while matches!(content.last(), Some(Inline::HardBreak)) {
+                        content.pop();
+                    }
+                    content
+                }
+                "draw:g" | "draw:custom-shape" => {
+                    self.stats.drawings += 1;
+                    continue;
+                }
+                "text:note" => {
+                    self.stats.notes += 1;
+                    continue;
+                }
+                "office:annotation" => {
+                    self.stats.comments += 1;
+                    continue;
+                }
+                "text:tracked-changes" => continue,
+                // Sections, indexes, and anything else that wraps blocks.
+                _ => {
+                    self.cell_content(child, inherited, out);
+                    continue;
+                }
             };
             if line.is_empty() {
                 continue;
@@ -602,7 +659,6 @@ impl Walker<'_> {
             }
             out.extend(line);
         }
-        out
     }
 }
 
