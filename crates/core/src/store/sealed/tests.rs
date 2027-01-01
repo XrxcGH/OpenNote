@@ -641,6 +641,43 @@ fn a_plain_page_that_is_still_arriving_stays_until_it_is_whole() {
 }
 
 #[test]
+fn ink_without_its_page_is_sealed_and_comes_back_with_the_page_that_lists_it() {
+    let mem = MemFs::new();
+    let fs = sealed_on(&mem);
+    let (dir, id, base) = locked_real_section(&mem, &fs);
+    let folder = dir.join(id.to_string());
+    let segment = SegmentId::generate(&SystemClock::new());
+    let ink = folder.join("ink").join(format!("{segment}.onk"));
+    mem.mkdir_all(&folder.join("ink"));
+    mem.put(&ink, b"inky");
+
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_no_plain(&mem, &[b"inky"]);
+    assert!(!mem.exists(&folder), "the readable folder goes too");
+    // Tidying the page deletes only old files named for a segment that nothing lists, and this isn't one.
+    let names: Vec<String> = fs
+        .read_dir(&folder.join("ink"))
+        .unwrap()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names.len(), 1);
+    assert_ne!(names[0], format!("{segment}.onk"));
+    assert_eq!(fs.read(&folder.join("ink").join(&names[0]), 1 << 20).unwrap(), b"inky");
+
+    // The page.json that lists the ink arrives later.
+    fs.lock(&dir);
+    let theirs = revision();
+    let edited = real_page(id, "Edited elsewhere", theirs, &[base], Some(segment));
+    put_plain(&mem, &dir, id, &edited);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    let kept = folder.join(".conflicts").join(format!("{theirs}.json"));
+    assert_eq!(fs.read(&kept, 1 << 20).unwrap(), edited);
+    assert_eq!(fs.read(&ink, 1 << 20).unwrap(), b"inky");
+    assert!(!mem.exists(&folder.join("page.json")));
+}
+
+#[test]
 fn a_page_that_cannot_be_sealed_stays_plain_and_is_taken_in_next_time() {
     let mem = MemFs::new();
     let (dir, first, _) = locked_real_section(&mem, &sealed_on(&mem));

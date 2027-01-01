@@ -108,6 +108,9 @@ impl SealedFs {
         taken: &mut Taken,
     ) -> Result<(), FsError> {
         let page_rel = format!("{name}/{PAGE_JSON}");
+        if !files.contains(&page_rel) {
+            return self.take_loose(open, name, files, dirs, taken);
+        }
         let path = open.path_of(&page_rel);
         let bytes = self.inner.read(&path, u64::MAX)?;
         taken.insert(page_rel.clone(), digest(&bytes));
@@ -141,6 +144,52 @@ impl SealedFs {
         }
     }
 
+    /// Seals the ink and assets of a page folder that has no `page.json`: what the page no longer lists, or a page
+    /// still on its way. Beside a sealed page, each file it doesn't have gets another name, which tidying the page
+    /// never deletes, and [`Self::own_name`] gives it its own name back once a `page.json` that lists it arrives.
+    fn take_loose(
+        &self,
+        open: &Unlocked,
+        name: &str,
+        files: &[String],
+        dirs: &BTreeSet<String>,
+        taken: &mut Taken,
+    ) -> Result<(), FsError> {
+        let folders = [INK_DIR, ASSETS_DIR].map(|dir| format!("{name}/{dir}/"));
+        if !files.iter().all(|rel| folders.iter().any(|f| rel.starts_with(f))) {
+            return Err(fs_error(FsErrorKind::NotFound, &open.path_of(name)));
+        }
+        let page = self.has(open, &format!("{name}/{PAGE_JSON}"));
+        self.make_dirs(open, dirs)?;
+        for rel in files {
+            let bytes = self.inner.read(&open.path_of(rel), u64::MAX)?;
+            if page && !self.has(open, rel) {
+                self.put(open, &other_name(rel, &bytes), &bytes)?;
+            } else {
+                self.put(open, rel, &bytes)?;
+            }
+            taken.insert(rel.clone(), digest(&bytes));
+        }
+        Ok(())
+    }
+
+    /// Seals under its own name a file that [`Self::take_loose`] sealed under another. Returns its length.
+    fn own_name(&self, open: &Unlocked, rel: &str, len: u64) -> Result<usize, FsError> {
+        let name = conflicted_name(rel, "*");
+        let (start, end) = name.split_once('*').unwrap_or((rel, ""));
+        let other = open
+            .state()
+            .manifest
+            .files
+            .iter()
+            .find(|(path, e)| e.len == len && path.starts_with(start) && path.ends_with(end))
+            .map(|(path, _)| path.clone())
+            .ok_or_else(|| fs_error(FsErrorKind::NotFound, &open.path_of(rel)))?;
+        let bytes = open.read(self.inner.as_ref(), &other)?;
+        self.put(open, rel, &bytes)?;
+        Ok(bytes.len())
+    }
+
     /// Fails unless every ink segment and asset the page lists is whole. It may be sealed already.
     fn complete(&self, open: &Unlocked, name: &str, page: &Page) -> Result<(), FsError> {
         let ink = page.ink.segments().iter();
@@ -154,6 +203,7 @@ impl SealedFs {
                 Err(e) if e.kind == FsErrorKind::NotFound && self.has(open, &rel) => {
                     open.read(self.inner.as_ref(), &rel)?.len()
                 }
+                Err(e) if e.kind == FsErrorKind::NotFound => self.own_name(open, &rel, len)?,
                 Err(e) => return Err(e),
             };
             if u64::try_from(found).ok() != Some(len) {
