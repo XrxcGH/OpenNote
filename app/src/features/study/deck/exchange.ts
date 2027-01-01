@@ -123,13 +123,24 @@ function exportedForms(card: Card): Pick<Card, 'front' | 'back'>[] {
   ];
 }
 
-/** Sorts incoming cards into those to add and those that repeat a card already there. */
-export function planImport(incoming: readonly Card[], existing: readonly Card[]): ImportPlan {
-  const seen = new Set(existing.flatMap((card) => [key(card), ...exportedForms(card).map(key)]));
+/**
+ * Sorts incoming cards into those to add and those that repeat a card already there. `olderBacks` gives, for an Anki
+ * card, the back an earlier version imported it with, so the same package does not add it a second time.
+ */
+export function planImport(
+  incoming: readonly Card[],
+  existing: readonly Card[],
+  olderBacks?: ReadonlyMap<string, string>,
+): ImportPlan {
+  const there = new Set(existing.flatMap((card) => [key(card), ...exportedForms(card).map(key)]));
+  const seen = new Set(there);
   const plan: ImportPlan = { fresh: [], duplicates: [] };
   for (const card of incoming) {
     const id = key(card);
-    if (seen.has(id)) plan.duplicates.push(card);
+    const older = olderBacks?.get(card.id);
+    // Only against the deck: two notes of one file that differ after their second field are both kept.
+    if (seen.has(id) || (older !== undefined && there.has(key({ front: card.front, back: older }))))
+      plan.duplicates.push(card);
     else {
       seen.add(id);
       plan.fresh.push(card);
