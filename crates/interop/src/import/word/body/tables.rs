@@ -44,7 +44,15 @@ impl Reader<'_> {
         for (index, tr) in trs.into_iter().enumerate() {
             let is_header = child(tr, "w:trpr").is_some_and(|p| child(p, "w:tblheader").is_some());
             header |= is_header && index == 0;
-            let mut cells = Vec::new();
+            // A row may start some columns to the right, as a table drawn with a missing corner does.
+            let before = child(tr, "w:trpr")
+                .and_then(|p| val(p, "w:gridbefore"))
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(widest)
+                .min(budget);
+            budget = budget.saturating_sub(before);
+            let mut cells = vec![Vec::new(); before];
             tcs.clear();
             parts(tr, "w:tc", &mut tcs);
             for tc in tcs.iter().copied() {
@@ -63,7 +71,7 @@ impl Reader<'_> {
                 budget = budget.saturating_sub(padding + 1);
                 cells.extend(std::iter::repeat_with(Vec::new).take(padding));
             }
-            if !cells.is_empty() {
+            if !tcs.is_empty() {
                 rows.push(cells);
             }
         }

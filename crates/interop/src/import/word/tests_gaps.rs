@@ -283,6 +283,17 @@ fn hidden_text_comes_in_visible_and_is_counted() {
     assert!(text.contains("1 piece of hidden text"), "{text}");
 }
 
+/// Imports a Word file and gives its report as text too.
+fn import_with_report(bytes: &[u8]) -> (MemorySink, String) {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join("Document.docx");
+    std::fs::write(&path, bytes).expect("writes the file");
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_docx(&path, &world.env(), &mut sink).expect("imports");
+    (sink, report.to_markdown())
+}
+
 /// The Markdown of the cells of the page's first table.
 fn table_of(sink: &MemorySink) -> Vec<Vec<String>> {
     let table = first_page(sink).blocks.iter().find_map(|b| match &b.data {
@@ -481,4 +492,22 @@ fn a_note_on_the_title_stays_on_the_page() {
     let page = first_page(&sink);
     assert_eq!(page.title, "Plan");
     assert!(text_blocks(page).iter().any(|(_, t)| t.extra.contains_key("notes")));
+}
+
+#[test]
+fn cells_keep_their_column_past_merges_and_skipped_columns() {
+    let cell = |props: &str, text: &str| format!("<w:tc><w:tcPr>{props}</w:tcPr><w:p>{}</w:p></w:tc>", plain(text));
+    let body = format!(
+        "<w:tbl><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>\
+         <w:tr>{}{}</w:tr><w:tr>{}{}</w:tr>\
+         <w:tr><w:trPr><w:gridBefore w:val=\"2\"/></w:trPr>{}</w:tr></w:tbl>",
+        cell(r#"<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>"#, "Tall"),
+        cell("", "r1"),
+        cell(r#"<w:gridSpan w:val="2"/><w:vMerge/>"#, ""),
+        cell("", "r2"),
+        cell("", "r3"),
+    );
+    let (sink, report) = import_with_report(&docx(&body, &[]));
+    assert_eq!(table_of(&sink), [["Tall", "", "r1"], ["", "", "r2"], ["", "", "r3"]]);
+    assert!(report.contains("2 merged table cells"), "{report}");
 }
