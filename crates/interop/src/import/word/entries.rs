@@ -128,6 +128,11 @@ pub(super) fn loss_entries<R: Read + Seek>(
         "They are empty, or hold something that OpenNote cannot write as math.",
     );
     report.skipped_count(
+        stats.symbols,
+        ("symbol", "symbols"),
+        "A picture font draws them, and they have no known character.",
+    );
+    report.skipped_count(
         stats.note_marks,
         (
             "footnote, endnote, or comment mark",

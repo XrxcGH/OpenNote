@@ -22,6 +22,7 @@ mod props;
 mod section;
 mod sheet;
 mod styles;
+mod symbol;
 mod theme;
 mod values;
 

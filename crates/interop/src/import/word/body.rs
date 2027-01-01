@@ -104,6 +104,8 @@ pub(super) struct Stats {
     pub equations: usize,
     /// Equations that came over as TeX.
     pub equations_kept: usize,
+    /// Symbols of picture fonts that have no known character.
+    pub symbols: usize,
     pub note_marks: usize,
     pub hidden_runs: usize,
     pub images: usize,
@@ -702,6 +704,10 @@ impl<'a> Reader<'a> {
             match e.name.as_str() {
                 "w:t" | "w:deltext" => push_text(out, &text_of(e), &marks),
                 "w:tab" => push_text(out, " ", &marks),
+                "w:sym" => match super::symbol::character(e) {
+                    Some(c) => push_text(out, c.encode_utf8(&mut [0; 4]), &marks),
+                    None => self.stats.symbols += 1,
+                },
                 "w:nobreakhyphen" => push_text(out, "-", &marks),
                 "w:br" | "w:cr" if e.attr("w:type") == Some("page") => push_text(out, &BREAK_MARK.to_string(), &marks),
                 "w:br" | "w:cr" => out.push(Inline::HardBreak),

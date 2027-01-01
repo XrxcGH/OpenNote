@@ -382,7 +382,7 @@ fn symbols_come_over_as_the_characters_they_show() {
         sym("Wingdings", "F0FE"),
     );
     let sink = import_bytes(&docx(&body, &[]));
-    assert_eq!(markdown_of(&sink), "A \u{2192} B \u{3b1}\u{2122}\u{2612}");
+    assert_eq!(markdown_of(&sink), "A \u{2192} B \u{3b1}\u{2122}\u{2611}");
     assert!(skipped_of(&body).1.is_empty());
 
     let unknown = format!("<w:p>{}{}</w:p>", plain("Box "), sym("Webdings", "F0A5"));
