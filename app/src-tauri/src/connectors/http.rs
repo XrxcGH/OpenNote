@@ -143,6 +143,8 @@ impl Default for UreqHttp {
             .build();
         let config = ureq::Agent::config_builder()
             .tls_config(tls)
+            // WebDAV asks with PROPFIND, which the client refuses to send otherwise.
+            .allow_non_standard_methods(true)
             .https_only(!(cfg!(test) || cfg!(feature = "test-endpoints")))
             .max_redirects(0)
             .max_redirects_will_error(false)
@@ -301,6 +303,17 @@ mod tests {
         assert!(!HostPolicy::new(["graph.microsoft.com"]).allows("http://127.0.0.1:4555/token"));
         assert!(!policy.allows("http://localhost:4555/token"));
         assert!(!policy.allows("http://127.0.0.1.evil.example:4555/token"));
+    }
+
+    #[test]
+    fn a_folder_listing_reaches_the_server() {
+        let request = HttpRequest::new(
+            Method::Propfind,
+            answer_once("HTTP/1.1 207 Multi-Status\r\nContent-Length: 2\r\n\r\nok"),
+        )
+        .header("Depth", "0");
+        let answer = UreqHttp::default().send(&HostPolicy::new(["127.0.0.1"]), &request, 1000);
+        assert_eq!(answer.expect("answers").status, 207);
     }
 
     /// Answers one request on a local port with `answer`, and gives the address.
