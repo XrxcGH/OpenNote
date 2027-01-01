@@ -31,12 +31,15 @@ async function setup() {
         const path = String(args?.path);
         state.favorites = args?.add ? [path] : state.favorites.filter((f) => f !== path);
       }
-      if (op === 'send_record') state.copies = [args as (typeof state.copies)[number]];
+      if (op === 'send_record') {
+        const { replaces, ...copy } = args as (typeof state.copies)[number] & { replaces?: string };
+        state.copies = [copy, ...state.copies.filter((c) => c.path !== copy.path && c.path !== replaces)];
+      }
       return Promise.resolve(state as T);
     },
   };
   const flow = createExportFlow({ interop, notes, target, announce: () => undefined });
-  return { flow, calls, requests, target };
+  return { flow, calls, requests, target, interop };
 }
 
 describe('sending a copy to a folder', () => {
@@ -76,6 +79,23 @@ describe('sending a copy to a folder', () => {
     await flow.start();
     expect(requests).toHaveLength(2);
     expect(requests[1].replace).toBeUndefined();
+  });
+
+  it('drops the old copy from the list when the update was saved under another name', async () => {
+    const { flow, interop } = await setup();
+    flow.useFolder('C:\\Users\\Sample\\Notes');
+    flow.setFormat('docx');
+    await flow.start();
+    const first = flow.extras.get().copies[0];
+    const moved = `${first.path} (2)`;
+    const exportTo = interop.exportTo;
+    interop.exportTo = async (job, request) => {
+      const outcome = await exportTo(job, request);
+      if (outcome.status !== 'done') return outcome;
+      return { ...outcome, result: { ...outcome.result, reveal: moved } };
+    };
+    await flow.update(first);
+    expect(flow.extras.get().copies.map((copy) => copy.path)).toEqual([moved]);
   });
 
   it('finds the folder of a path with either slash', () => {

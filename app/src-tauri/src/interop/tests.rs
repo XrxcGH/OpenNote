@@ -279,6 +279,30 @@ fn a_markdown_export_writes_the_interface_tree_with_its_pages() {
 }
 
 #[test]
+fn updating_a_copy_never_writes_another_kind_of_file_over_it() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (bridge, imported) = imported_bridge(dir.path());
+    let pages = pages_of(&imported.tree);
+    let out = dir.path().join("out");
+    fs::create_dir_all(&out).expect("an output folder");
+    // The copy was a zip, and the pages now make a plain .tex file.
+    let copy = out.join("Essay.zip");
+    fs::write(&copy, "the old zip").expect("a copy");
+    let mut request = request(ExportFormat::Latex, ExportScope::Section, &out, &pages);
+    request.replace = Some(copy.to_string_lossy().into_owned());
+    let exported = bridge
+        .with(|bridge| {
+            let source = TreeSource::build(bridge, &request).expect("the source");
+            Ok(export::run(&source, &request, &NoPdfRenderer, &Control::none()))
+        })
+        .expect("the bridge")
+        .expect("the export");
+    bridge.shutdown();
+    assert_eq!(exported.files, vec![out.join("Essay.tex")]);
+    assert_eq!(fs::read_to_string(&copy).expect("the copy"), "the old zip");
+}
+
+#[test]
 fn a_section_export_and_a_word_export_each_write_their_files() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let (bridge, imported) = imported_bridge(dir.path());

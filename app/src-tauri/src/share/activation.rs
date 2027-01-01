@@ -66,11 +66,19 @@ fn read_data(data: &DataPackageView) -> Shared {
         match read_bitmap(data) {
             Ok(Some(file)) => shared.files.push(file),
             Ok(None) => shared.skipped.push("Shared picture".to_owned()),
-            Err(error) => log::warn!("Couldn't read a shared picture: {error}"),
+            Err(error) => {
+                log::warn!("Couldn't read a shared picture: {error}");
+                shared.skipped.push("Shared picture".to_owned());
+            }
         }
     }
     if has(data, StandardDataFormats::StorageItems()) {
-        if let Ok(items) = data.GetStorageItemsAsync().and_then(|task| task.join()) {
+        let items = data.GetStorageItemsAsync().and_then(|task| task.join());
+        if let Err(error) = &items {
+            log::warn!("Couldn't read the shared files: {error}");
+            shared.skipped.push("Shared files".to_owned());
+        }
+        if let Ok(items) = items {
             for item in items {
                 let Ok(file) = item.cast::<StorageFile>() else {
                     // A folder: only files are added.
@@ -91,7 +99,10 @@ fn read_data(data: &DataPackageView) -> Shared {
                         bytes,
                     }),
                     Ok(None) => shared.skipped.push(name),
-                    Err(error) => log::warn!("Couldn't read a shared file: {error}"),
+                    Err(error) => {
+                        log::warn!("Couldn't read a shared file: {error}");
+                        shared.skipped.push(name);
+                    }
                 }
             }
         }

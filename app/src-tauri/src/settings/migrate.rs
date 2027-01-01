@@ -63,6 +63,11 @@ pub fn update_channel_for(mut raw: Value, build: Channel) -> Value {
     raw
 }
 
+/// Whether migrating `before` into `after` changed the update channel.
+pub fn channel_moved(before: &Value, after: &Value) -> bool {
+    before.pointer("/updates/channel") != after.pointer("/updates/channel")
+}
+
 /// Why a document couldn't be brought up to date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MigrateError {
@@ -187,6 +192,12 @@ mod tests {
             update_channel_for(json!({}), Channel::Beta),
             json!({ "updates": { "channel": "beta" } })
         );
+        // The updater hears of a move, so it drops the back-off of the old channel.
+        assert!(channel_moved(&beta14, &moved));
+        assert!(!channel_moved(
+            &beta14,
+            &update_channel_for(beta14.clone(), Channel::Stable)
+        ));
         // Only the step from version 2 moves it, so a later choice of Stable stays.
         let migrated = migrate(beta14).expect("migrates");
         assert_eq!((version_of(&migrated), min_writer_of(&migrated)), (3, 1));

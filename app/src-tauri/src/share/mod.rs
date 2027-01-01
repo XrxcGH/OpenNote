@@ -292,10 +292,10 @@ fn read_share(folder: &Path) -> Option<Shared> {
     let mut files = Vec::with_capacity(shared.files.len());
     for (index, file) in shared.files.drain(..).take(MAX_FILES).enumerate() {
         let path = folder.join(format!("{index}.bin"));
-        if fs::metadata(&path).is_ok_and(|meta| meta.len() <= MAX_FILE) {
-            if let Ok(bytes) = fs::read(&path) {
-                files.push(SharedFile { bytes, ..file });
-            }
+        let fits = fs::metadata(&path).is_ok_and(|meta| meta.len() <= MAX_FILE);
+        match fits.then(|| fs::read(&path).ok()).flatten() {
+            Some(bytes) => files.push(SharedFile { bytes, ..file }),
+            None => shared.skipped.push(file.name),
         }
     }
     shared.files = files;
