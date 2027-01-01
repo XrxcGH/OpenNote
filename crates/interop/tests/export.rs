@@ -117,6 +117,31 @@ fn a_section_becomes_html_with_an_index() {
 }
 
 #[test]
+fn a_page_titled_index_does_not_share_a_file_with_the_index_page() {
+    let world = TestEnv::new();
+    let env = world.env();
+    let mut sample = sample_notebook(&env);
+    let mut titled = opennote_interop::page_builder::PageBuilder::new(&env, "Index", sample_time(), sample_time());
+    titled.push_blocks(Vec::new());
+    let page = titled.finish().expect("builds").page;
+    let mut section = opennote_interop::tree::SectionBuilder::new(&env, "Back matter", sample_time());
+    section.add_page(&page, None);
+    let key = opennote_interop::tree::section_orders(1).expect("a key").remove(0);
+    let section = section.finish(key).expect("the section builds");
+    let id = section.id;
+    sample.source.add_section(section);
+    let out = tempfile::tempdir().expect("a temp folder");
+    let exported = export_files(&sample.source, Scope::Section(id), Format::Html, out.path()).expect("exports");
+    assert_eq!(exported.files.len(), 2);
+    assert_eq!(exported.files[0], exported.root.join("Index (2).html"));
+    let index = fs::read_to_string(exported.root.join("index.html")).expect("the index is written");
+    assert!(
+        index.contains("Index%20%282%29.html") || index.contains("Index%20(2).html"),
+        "{index}"
+    );
+}
+
+#[test]
 fn a_notebook_becomes_one_well_formed_word_file() {
     let world = TestEnv::new();
     let sample = sample_notebook(&world.env());

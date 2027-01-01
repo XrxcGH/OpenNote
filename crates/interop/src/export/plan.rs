@@ -65,6 +65,7 @@ pub fn build(source: &dyn NoteSource, scope: Scope, extension: &str) -> Result<P
         Scope::Notebook => {
             // The assets of the export live in a folder of this name, so no section may use it.
             files.reserve("assets");
+            reserve_index(&mut files, extension);
             for section in source.sections() {
                 let dir = section_dir(notebook, section, &mut files);
                 add_section(section, &dir, extension, &mut files, &mut pages);
@@ -77,6 +78,7 @@ pub fn build(source: &dyn NoteSource, scope: Scope, extension: &str) -> Result<P
                 .iter()
                 .find(|s| s.id == id)
                 .ok_or_else(|| InteropError::Missing(format!("section {id}")))?;
+            reserve_index(&mut files, extension);
             add_section(section, &[], extension, &mut files, &mut pages);
             section.title.clone()
         }
@@ -99,6 +101,13 @@ pub fn build(source: &dyn NoteSource, scope: Scope, extension: &str) -> Result<P
         }
     };
     Ok(Plan { title, pages })
+}
+
+/// HTML and PDF exports write a list of the pages as `index.html`, so no page or folder may take that name.
+fn reserve_index(files: &mut FileNames, extension: &str) {
+    if matches!(extension, "html" | "pdf") {
+        files.reserve("index.html");
+    }
 }
 
 fn add_section(
