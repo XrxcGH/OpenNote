@@ -5,10 +5,10 @@ import type { NodeId } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
 import { collectRequest, pageCount, resolveTarget } from '../../interop';
 import { shownMounted } from '../../page';
-import { renderShownPage } from '../../pages';
 import type { ExportResult } from '../../../platform/interop';
 import type { AccountsHost } from '../host';
 import { bytesPart } from '../host';
+import { renderPage } from '../shown';
 import { DOCX, OFFICE, officeOf } from './types';
 import type { LocalFile, SendFormat, SendScope } from './types';
 
@@ -57,7 +57,7 @@ export function leftOutPages(result: Pick<ExportResult, 'losses' | 'pages'>, ask
 
 /**
  * The file for what is sent. `node` is the page, section, or notebook; null for the lasso's selection. Answers null when
- * there is nothing to send (an empty section), and 'notShown' for a page's PDF when that page isn't the one on screen.
+ * there is nothing to send (an empty section), and 'notShown' for a page's PDF or its selection when that page isn't the one on screen.
  */
 export async function prepare(
   host: AccountsHost,
@@ -68,9 +68,12 @@ export async function prepare(
 ): Promise<LocalFile | 'notShown' | null> {
   const context = commandContext('palette');
   const office = officeOf(format);
+  // A selection, like a PDF, is drawn from the screen, so this page must be there before and after drawing.
+  const mounted = shownMounted.get();
   if (scope === 'selection') {
-    const picture = await renderShownPage(context, 'png', true);
-    if (!picture) return null;
+    if (mounted?.page.id !== node) return 'notShown';
+    const picture = await renderPage(mounted, 'png', true);
+    if (!picture || picture === 'notShown') return picture;
     if (format === 'png') return stage(host, picture.name, picture.bytes, picture.mime);
     const word = await context.platform.exports.selectionDocx(picture.bytes, {
       title,
@@ -80,11 +83,9 @@ export async function prepare(
     return stage(host, fileNameOf(title, 'docx'), word, DOCX);
   }
   if (scope === 'page' && format === 'pdf') {
-    // The PDF is drawn from the screen, so this page must be there before and after drawing.
-    const mounted = shownMounted.get();
     if (mounted?.page.id !== node) return 'notShown';
-    const pdf = await renderShownPage(context, 'pdf');
-    if (shownMounted.get() !== mounted) return 'notShown';
+    const pdf = await renderPage(mounted, 'pdf');
+    if (pdf === 'notShown') return pdf;
     return pdf ? stage(host, pdf.name, pdf.bytes, pdf.mime) : null;
   }
   if (!node || !office) return null;
