@@ -7,14 +7,16 @@ use std::collections::HashMap;
 
 mod line;
 mod style;
+mod table;
 
 use self::line::{merge_tasks, trim_line, Line, TODO_DONE, TODO_OPEN};
-use self::style::{code, descendants, parse_color};
+use self::style::{code, parse_color};
 use super::xmltree::{Element, Node};
 use crate::dest::{self, ImportLink};
 use crate::doc::html_tags::{decode_entities, mark_name};
 use crate::doc::size_value;
 use crate::doc::{plain_text, Block, Fold, Inline, Item, Marks, Script};
+use crate::report::PageReport;
 
 /// A piece of the converted note.
 #[derive(Debug)]
@@ -42,6 +44,8 @@ pub struct EnmlStats {
     pub internal_links: usize,
     /// Checked and unchecked boxes, in total.
     pub todos: usize,
+    /// Lists, quotes, code blocks, and tables inside table cells, now lines of the cell.
+    pub cell_parts: usize,
     /// HTML only: links to a place in the same page, which OpenNote cannot follow.
     pub anchors: usize,
     /// HTML only: links the converter dropped, such as `javascript:` and `onenote:` links.
@@ -82,6 +86,17 @@ fn has_block(element: &Element) -> bool {
         Node::Element(e) => is_block(&e.name) || has_block(e),
         Node::Text(_) => false,
     })
+}
+
+impl EnmlStats {
+    /// Reports what became of tables, for ENML and HTML alike.
+    pub fn describe_tables(&self, report: &mut PageReport) {
+        report.simplified_count(
+            self.cell_parts,
+            ("part of a table cell", "parts of table cells"),
+            "A table cell holds lines of text, so its lists, quotes, code, and tables became lines.",
+        );
+    }
 }
 
 impl<'a> Converter<'a> {
@@ -241,43 +256,6 @@ impl<'a> Converter<'a> {
             }));
         }
         pieces.extend(files);
-    }
-
-    fn table(&mut self, e: &Element, marks: &Marks, pieces: &mut Vec<Piece>) {
-        let mut rows = Vec::new();
-        let mut header = false;
-        for row in descendants(e, "tr") {
-            let cells: Vec<&Element> = row
-                .children
-                .iter()
-                .filter_map(|n| match n {
-                    Node::Element(c) if c.name == "td" || c.name == "th" => Some(c),
-                    _ => None,
-                })
-                .collect();
-            header |= rows.is_empty() && cells.iter().any(|c| c.name == "th");
-            rows.push(cells.iter().map(|cell| self.cell(cell, marks)).collect());
-        }
-        if !rows.is_empty() {
-            pieces.push(Piece::Block(Block::table(header, rows)));
-        }
-    }
-
-    /// The inlines of a table cell: its lines, joined by breaks.
-    fn cell(&mut self, cell: &Element, marks: &Marks) -> Vec<Inline> {
-        let mut inlines = Vec::new();
-        for piece in self.blocks(&cell.children, marks) {
-            let content = match piece {
-                Piece::Block(Block::Paragraph(content) | Block::Heading { content, .. }) => content,
-                Piece::Task(_, content) => content,
-                _ => continue,
-            };
-            if !inlines.is_empty() {
-                inlines.push(Inline::HardBreak);
-            }
-            inlines.extend(content);
-        }
-        inlines
     }
 
     fn inline(&mut self, e: &Element, marks: &Marks, line: &mut Line) {

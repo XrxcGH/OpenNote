@@ -283,6 +283,7 @@ fn describe_converter(stats: &super::enml::EnmlStats, has_details: bool, report:
         styled,
         "OpenNote keeps bold, italic, underline, and color only.",
     );
+    stats.describe_tables(report);
     let remote = ("image on the web", "images on the web");
     report.simplified_count(
         stats.remote_images,

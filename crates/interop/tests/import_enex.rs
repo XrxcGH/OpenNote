@@ -162,3 +162,48 @@ fn a_folder_imports_the_files_in_its_subfolders_too() {
         assert_eq!(names, expected);
     }
 }
+
+/// An export with one note, whose ENML is `body`.
+fn note_of(body: &str) -> String {
+    format!(
+        "<en-export><note><title>N</title><content><![CDATA[<en-note>{body}</en-note>]]></content></note></en-export>"
+    )
+}
+
+/// The cells of the page's first table, as Markdown, row by row.
+fn cells(page: &Page) -> Vec<Vec<String>> {
+    let table = page.blocks.iter().find_map(|b| match &b.data {
+        BlockData::Table(table) => Some(table.clone()),
+        _ => None,
+    });
+    let table = table.expect("a table block");
+    let cell = |row: usize, column: usize| {
+        let found = table.rows[row].cells.get(&table.columns[column].id);
+        found.map_or_else(String::new, |c| c.markdown.to_string())
+    };
+    (0..table.rows.len())
+        .map(|r| (0..table.columns.len()).map(|c| cell(r, c)).collect())
+        .collect()
+}
+
+#[test]
+fn lists_code_quotes_and_tables_inside_a_cell_keep_their_text() {
+    let (sink, report) = import(&note_of(
+        "<table><tr><td><ul><li>Milk</li><li>Eggs</li></ul></td><td><div><en-todo checked=\"true\"/>Call</div></td></tr>\
+         <tr><td><pre>let x = 1;</pre></td><td><blockquote><div>Quoted</div></blockquote>\
+         <table><tr><td>in</td><td>side</td></tr></table></td></tr></table>",
+    ));
+    let cells = cells(&sink.pages[0].1.page);
+    assert!(
+        cells[0][0].contains("Milk") && cells[0][0].contains("Eggs"),
+        "{cells:?}"
+    );
+    assert!(cells[0][1].contains("\u{2611} Call"), "{cells:?}");
+    assert!(cells[1][0].contains("`let x = 1;`"), "{cells:?}");
+    assert!(
+        cells[1][1].contains("Quoted") && cells[1][1].contains("in \\| side"),
+        "{cells:?}"
+    );
+    let text = report.to_markdown();
+    assert!(text.contains("Simplified: 5 parts of table cells"), "{text}");
+}
