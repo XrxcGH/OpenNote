@@ -233,9 +233,14 @@ fn take_first_line(items: &mut Vec<Item>, test: impl Fn(&Para) -> bool) -> (Opti
     (Some(text), bookmarks)
 }
 
-/// The text of a paragraph, without the descriptions of its pictures.
+/// The text of a paragraph, without the descriptions of its pictures and the TeX of its equations.
 fn words(para: &Para) -> String {
-    let text: Vec<Inline> = para.inlines.iter().filter(|i| !is_picture(i)).cloned().collect();
+    let text: Vec<Inline> = para
+        .inlines
+        .iter()
+        .filter(|i| !is_picture(i) && !is_math(i))
+        .cloned()
+        .collect();
     plain_text(&text).trim().to_owned()
 }
 
@@ -243,16 +248,21 @@ fn is_picture(inline: &Inline) -> bool {
     matches!(inline, Inline::Image { .. })
 }
 
+fn is_math(inline: &Inline) -> bool {
+    matches!(inline, Inline::Text { marks, .. } if marks.math)
+}
+
 /// What stays on the page when a line becomes the title, which holds only text: its pictures, or the whole line when
-/// it has a note, a comment, or a suggestion.
+/// it has an equation, a note, a comment, or a suggestion.
 fn left_by_title(line: &[Inline]) -> Vec<Inline> {
-    let marked = line.iter().any(|i| match i {
-        Inline::Note { .. } => true,
-        Inline::Text { marks, .. } => {
-            !marks.comments.is_empty() || marks.insertion.is_some() || marks.deletion.is_some()
-        }
-        _ => false,
-    });
+    let marked = line.iter().any(is_math)
+        || line.iter().any(|i| match i {
+            Inline::Note { .. } => true,
+            Inline::Text { marks, .. } => {
+                !marks.comments.is_empty() || marks.insertion.is_some() || marks.deletion.is_some()
+            }
+            _ => false,
+        });
     line.iter().filter(|i| marked || is_picture(i)).cloned().collect()
 }
 

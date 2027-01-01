@@ -609,3 +609,15 @@ fn numbered_lists_in_table_cells_count_on() {
     let sink = import_bytes(&docx(&body, &[("numbering.xml", &numbering), ("styles.xml", &styles)]));
     assert_eq!(table_of(&sink)[0], ["1\\. a\\\n2\\. b", "1\\. c\\\n2\\. d"]);
 }
+
+#[test]
+fn an_equation_in_the_title_line_stays_on_the_page() {
+    let body = format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>{}<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath></w:p><w:p>{}</w:p>"#,
+        plain("Area "),
+        plain("Text")
+    );
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(first_page(&sink).title, "Area");
+    assert!(markdown_of(&sink).contains("$x$"), "{}", markdown_of(&sink));
+}
