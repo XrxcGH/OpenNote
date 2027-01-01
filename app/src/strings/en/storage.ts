@@ -170,6 +170,9 @@ export const storage = {
     wrongPassword: "The password isn't right.",
     unlocked: '“{title}” is unlocked.',
     unlockFailed: "Couldn't unlock “{title}”.",
+    unlockDamaged:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      "“{title}” is damaged, so OpenNote can't unlock it. Nothing was deleted: its encrypted files are still in its folder. If you have a backup of this notebook, you can get the section back from it.",
     helloFailed: "Windows Hello didn't unlock the section. Type the password instead.",
     locked: '“{title}” is locked.',
     lockedAll: 'Protected sections are locked.',
@@ -211,6 +214,9 @@ export const storage = {
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
       'Its pages are written to your notes folder in plain text again, and come back into search. Anyone who can open the folder can read them.',
     unprotectAction: 'Remove protection',
+    unprotectOtherVersion:
+      // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
+      'Sync kept another version of “{title}” that opens only with this section’s password. Switch to it to see what it holds, and remove the version you don’t need. Then remove protection.',
     unprotected: "“{title}” isn't protected anymore.",
     changeTitle: 'Change the password of “{title}”',
     changeAction: 'Change password',

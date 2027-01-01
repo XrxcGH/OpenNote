@@ -120,6 +120,12 @@ impl SectionState {
         self.encrypted() && !crate::store::sealed::is_unlocked(self.file.encryption.as_ref())
     }
 
+    /// Whether the store holds this in place of a protected section whose `section.json` is damaged (see
+    /// `add_damaged`). It has neither the section's title nor its key, so it is never written over the file.
+    pub fn damaged(&self) -> bool {
+        self.file.format.access == Access::ReadOnly(ReadOnlyReason::Damaged)
+    }
+
     /// The entry of a page.
     pub fn entry(&self, page: PageId) -> Option<&PageEntry> {
         self.file.pages.iter().find(|e| e.id == page)
@@ -296,12 +302,15 @@ impl NotebookStore {
         Ok(())
     }
 
-    /// Writes a section's `section.json`.
+    /// Writes a section's `section.json`, unless the one on disk is a protected section's damaged one.
     pub fn write_section(&self, id: SectionId) -> Result<(), CoreError> {
         let section = self
             .sections
             .get(&id)
             .ok_or_else(|| not_found(format!("section {id}")))?;
+        if section.damaged() {
+            return Ok(());
+        }
         let bytes = self.env.codec.write_section(&section.file);
         self.env.fs.replace_durable(&section.dir.join(SECTION_JSON), &bytes)?;
         Ok(())

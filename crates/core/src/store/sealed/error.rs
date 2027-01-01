@@ -29,6 +29,9 @@ pub enum ProtectError {
     /// The kept version was sealed with another key than the section's.
     #[error("the other version has a key of its own")]
     OtherKey,
+    /// Another version of the section opens only with the key that removing protection would end.
+    #[error("another version of the section needs its key")]
+    OtherVersion,
     /// The sealed files aren't whole.
     #[error("the protected section's files are damaged")]
     Damaged,

@@ -44,8 +44,12 @@ pub(crate) fn clock() -> Arc<TestClock> {
 }
 
 pub(crate) fn store(fs: &MemFs, codec: &RegistryCodec, clock: Arc<TestClock>) -> PageStore {
+    store_on(Arc::new(fs.clone()), codec, clock)
+}
+
+fn store_on(fs: Arc<dyn Fs>, codec: &RegistryCodec, clock: Arc<TestClock>) -> PageStore {
     PageStore::new(PageStoreConfig {
-        fs: Arc::new(fs.clone()),
+        fs,
         codec: Arc::new(codec.clone()),
         clock,
         device: sample_device(),
@@ -249,7 +253,13 @@ pub(crate) fn txn(at: Timestamp, ops: Vec<Op>) -> Txn {
 
 /// Runs recovery on a file system after a crash, finding the page at `found`.
 pub(crate) fn recover(fs: &MemFs, codec: &RegistryCodec, found: Option<PathBuf>) -> RecoveryOutcome {
-    let store = store(fs, codec, clock());
+    recover_on(Arc::new(fs.clone()), codec, found)
+}
+
+/// [`recover`] on any file system, such as one that seals protected sections.
+fn recover_on(fs: Arc<dyn Fs>, codec: &RegistryCodec, found: Option<PathBuf>) -> RecoveryOutcome {
+    let store = store_on(fs.clone(), codec, clock());
+    let fs = fs.as_ref();
     let generations: Vec<PathBuf> = list_journals(fs, Path::new(JOURNALS))
         .unwrap()
         .into_iter()

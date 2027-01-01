@@ -70,10 +70,11 @@ impl NotebookStore {
     }
 
     /// Reads every section again (spec 18.3, step 1): merges sync-tool copies of `section.json`, and rebuilds a
-    /// damaged one from the section's page folders.
+    /// damaged one from the section's page folders, unless the section is protected.
     pub(super) fn rescan_sections(&mut self, report: &mut ScanReport) -> Result<(), CoreError> {
         let entries = self.env.fs.read_dir(&self.layout.root)?;
         let mut sections: BTreeMap<SectionId, SectionState> = BTreeMap::new();
+        let mut damaged = Vec::new();
         for entry in entries.iter().filter(|e| e.is_dir && !skipped_name(&e.name)) {
             let dir = self.layout.root.join(&entry.name);
             let Ok(listing) = self.env.fs.read_dir(&dir) else {
@@ -88,6 +89,10 @@ impl NotebookStore {
                 Err(CoreError::Format(e)) if matches!(e.kind, FormatErrorKind::NewerVersion(_)) => {
                     self.notices
                         .push(Warning::new("tree.newerSection", dir.display().to_string()));
+                    continue;
+                }
+                Err(CoreError::Format(_)) if has_sealed_files(self.env.fs.as_ref(), &dir) => {
+                    damaged.push(dir);
                     continue;
                 }
                 Err(CoreError::Format(_)) => match self.rebuild_section(&entry.name, &dir, &listing, report)? {
@@ -110,7 +115,7 @@ impl NotebookStore {
             );
         }
         self.sections = sections;
-        Ok(())
+        self.add_damaged(damaged)
     }
 
     /// Merges sync-tool copies of a `section.json` into it.

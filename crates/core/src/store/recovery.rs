@@ -21,9 +21,10 @@ use crate::session::events::{DeferReason, RecoveryOutcome};
 use crate::store::fs::{FolderIdentity, Fs};
 use crate::store::journal::format::HeaderMeta;
 use crate::store::journal::reader::{JournalGen, JournalRecord};
-use crate::store::layout::{NotebookLayout, SECTION_JSON};
-use crate::store::page_store::{ensure_dir, LoadError, LoadedPage, PageStore};
-use crate::store::sealed::is_unlocked;
+use crate::store::layout::{NotebookLayout, DAMAGED_DIR, SECTION_JSON};
+use crate::store::lock::ensure_dir_all;
+use crate::store::page_store::{LoadError, LoadedPage, PageStore};
+use crate::store::sealed::{is_unlocked, Protection};
 use crate::time::Clock;
 
 mod finish;
@@ -55,7 +56,7 @@ pub struct RecoverCtx<'a> {
     pub clock: &'a dyn Clock,
     /// Finds a page folder by ID, in any section or in Trash.
     pub locate: &'a dyn Fn(PageId) -> Option<PathBuf>,
-    /// Where changes that couldn't be applied go.
+    /// Where changes that couldn't be applied go, unless the page is protected.
     pub recovery_dir: &'a Path,
 }
 
@@ -155,9 +156,19 @@ fn recover(
     drop(locks);
     // A protected section's pages are written only while it is unlocked, or they would land as plain files.
     let home = located.clone().or_else(|| read.section_dir(ctx.layout, page));
-    if home.as_deref().and_then(Path::parent).is_some_and(|s| shut(ctx, s)) {
+    let section = home.as_deref().and_then(Path::parent);
+    if section.is_some_and(|s| shut(ctx, s)) {
         return Err(defer(DeferReason::PageUnavailable));
     }
+    // What can't be applied to a protected page goes into the page's own folder, which seals it: `recovery/` is
+    // readable.
+    let sealed = ctx.fs.sealed().zip(section);
+    let protected = sealed.is_some_and(|(fs, dir)| fs.protection(dir) == Protection::Unlocked);
+    let kept = home.as_deref().filter(|_| protected).map(|dir| dir.join(DAMAGED_DIR));
+    let ctx = &RecoverCtx {
+        recovery_dir: kept.as_deref().unwrap_or(ctx.recovery_dir),
+        ..*ctx
+    };
     for (path, bytes, move_file) in &read.quarantine {
         quarantine(ctx, path, bytes, *move_file)?;
     }
@@ -206,7 +217,7 @@ fn quarantine(ctx: &RecoverCtx<'_>, path: &Path, bytes: &[u8], move_file: bool) 
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let suffix = if move_file { "" } else { ".tail" };
-    ensure_dir(ctx.fs, ctx.recovery_dir)?;
+    ensure_dir_all(ctx.fs, ctx.recovery_dir)?;
     match ctx
         .fs
         .create_durable(&ctx.recovery_dir.join(format!("{name}{suffix}")), bytes)

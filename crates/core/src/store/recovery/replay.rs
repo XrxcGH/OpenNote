@@ -154,7 +154,7 @@ fn recovery_txn(ctx: &RecoverCtx<'_>, ops: Vec<Op>) -> Option<Txn> {
     })
 }
 
-/// Writes the transactions that couldn't be applied to `recovery/<page ID>-<time>.json` as readable JSON.
+/// Writes the transactions that couldn't be applied to `<page ID>-<time>.json` in the recovery folder as JSON.
 pub fn write_recovery_file(
     ctx: &RecoverCtx<'_>,
     page: PageId,

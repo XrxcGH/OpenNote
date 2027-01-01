@@ -336,6 +336,7 @@ export async function unlockSection(section: NodeSummary): Promise<boolean> {
     try {
       await shellCall('protect.unlock', viaHello ? { id: section.id, hello: true } : { id: section.id, password });
     } catch (error) {
+      if (codeOf(error) === 'damaged') return t('storage.sections.unlockDamaged', { title });
       if (viaHello) return t('storage.sections.helloFailed');
       return codeOf(error) === 'wrongPassword'
         ? t('storage.sections.wrongPassword')
@@ -387,8 +388,12 @@ export async function unprotectSection(section: NodeSummary): Promise<boolean> {
   if (!sure) return false;
   try {
     await shellCall('protect.unprotect', { id: section.id });
-  } catch {
-    showToast({ message: t('storage.sections.unlockFailed', { title }), tone: 'danger' });
+  } catch (error) {
+    const message =
+      codeOf(error) === 'otherVersion'
+        ? t('storage.sections.unprotectOtherVersion', { title })
+        : t('storage.sections.unlockFailed', { title });
+    showToast({ message, tone: 'danger' });
     return false;
   }
   await refresh(section);

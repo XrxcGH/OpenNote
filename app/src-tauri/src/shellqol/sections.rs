@@ -42,6 +42,7 @@ fn error_of(error: ProtectError) -> IpcError {
         ProtectError::Locked => IpcError::new("locked", "Unlock the section first."),
         ProtectError::Waiting => IpcError::new("waiting", "Changes to a page still wait to be recovered."),
         ProtectError::OtherKey => IpcError::new("otherKey", "The other version has a key of its own."),
+        ProtectError::OtherVersion => IpcError::new("otherVersion", "Another version of the section needs its key."),
         ProtectError::Damaged => IpcError::new("damaged", "The protected section's files are damaged."),
         ProtectError::Fs(e) => IpcError::new("io", format!("{:?}", e.kind)),
         ProtectError::Core(e) => from_core(e),
@@ -145,7 +146,13 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
             let id = node_id(args, "id")?;
             let name = version_name(args)?;
             reopening(app, bridge, &id, |b, root, section| {
-                b.core.switch_sealed_conflict(root, section, &name)
+                let copies = attach::protected_copies(b, Some(section));
+                let switched = b.core.switch_sealed_conflict(root, section, &name);
+                // The section locks before its versions change places, so also when that fails.
+                if !matches!(b.core.section_protection(root, section), Ok(Protection::Unlocked)) {
+                    attach::remove_locked_copies(&copies);
+                }
+                switched
             })
         }
         "protect.removeVersion" => {

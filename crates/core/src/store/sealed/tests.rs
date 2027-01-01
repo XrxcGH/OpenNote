@@ -10,10 +10,13 @@ use crate::id::{DeviceId, Id, RevisionId, SectionId, SegmentId};
 use crate::limits::Limits;
 use crate::model::{DeviceRef, Page, PageEntry, Revision, SectionFile, SegmentRef};
 use crate::order::OrderKey;
-use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule};
+use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule, FsCall, SyncAction};
 use crate::testing::mem_fs::MemFs;
 use crate::time::{SystemClock, Timestamp};
 use serde_json::json;
+
+mod protecting;
+mod versions;
 
 const SECRET_TEXT: &[u8] = b"The combination is 42-17-8";
 
@@ -434,7 +437,11 @@ fn protecting_names_the_readable_files_it_could_not_remove() {
     let photo = dir.join(&page).join("assets").join("photo.png");
     faults.hold_open(&photo, false, 10_000);
     let left = fs.protect(&dir, "S1", pw()).unwrap();
-    assert!(!left.is_empty());
+    assert_eq!(
+        left,
+        vec![photo.clone()],
+        "the page's text doesn't stay readable with it"
+    );
     assert!(faults.exists(&photo));
     assert!(!faults.exists(&dir.join(&page).join("page.md")), "the rest is removed");
 }
@@ -454,6 +461,36 @@ fn removing_protection_that_fails_leaves_no_readable_file_it_wrote() {
     assert!(!faults.exists(&dir.join(&page).join("assets").join("photo.png")));
     fs.unprotect(&dir).unwrap();
     assert_eq!(faults.get(&dir.join(&page).join("page.json")).unwrap(), SECRET_TEXT);
+}
+
+#[test]
+fn a_password_change_that_fails_keeps_the_old_password_after_a_later_save() {
+    for file in ["S1/section.json", "S1/.sealed/manifest"] {
+        let page = page_id();
+        let (faults, dir, fs) = faulty_section(&page);
+        fs.protect(&dir, "S1", pw()).unwrap();
+        faults.inject(FaultRule {
+            pattern: file.into(),
+            kind: FsErrorKind::DiskFull,
+            times: Some(1),
+        });
+        let other = format!("{}-other", pw());
+        assert!(fs.set_slot(&dir, Secret::Password(&other), None).is_err(), "{file}");
+
+        // Any later save of section.json, such as for a new page, writes the header in memory.
+        let section_json = dir.join("section.json");
+        let bytes = fs.read(&section_json, 1 << 20).unwrap();
+        fs.replace_durable(&section_json, &bytes).unwrap();
+        fs.lock(&dir);
+        assert!(
+            matches!(
+                fs.unlock(&dir, "S1", Secret::Password(&other)),
+                Err(ProtectError::Wrong)
+            ),
+            "{file}"
+        );
+        fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    }
 }
 
 fn revision() -> RevisionId {
@@ -611,6 +648,43 @@ fn a_plain_page_that_is_still_arriving_stays_until_it_is_whole() {
 }
 
 #[test]
+fn ink_without_its_page_is_sealed_and_comes_back_with_the_page_that_lists_it() {
+    let mem = MemFs::new();
+    let fs = sealed_on(&mem);
+    let (dir, id, base) = locked_real_section(&mem, &fs);
+    let folder = dir.join(id.to_string());
+    let segment = SegmentId::generate(&SystemClock::new());
+    let ink = folder.join("ink").join(format!("{segment}.onk"));
+    mem.mkdir_all(&folder.join("ink"));
+    mem.put(&ink, b"inky");
+
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_no_plain(&mem, &[b"inky"]);
+    assert!(!mem.exists(&folder), "the readable folder goes too");
+    // Tidying the page deletes only old files named for a segment that nothing lists, and this isn't one.
+    let names: Vec<String> = fs
+        .read_dir(&folder.join("ink"))
+        .unwrap()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names.len(), 1);
+    assert_ne!(names[0], format!("{segment}.onk"));
+    assert_eq!(fs.read(&folder.join("ink").join(&names[0]), 1 << 20).unwrap(), b"inky");
+
+    // The page.json that lists the ink arrives later.
+    fs.lock(&dir);
+    let theirs = revision();
+    let edited = real_page(id, "Edited elsewhere", theirs, &[base], Some(segment));
+    put_plain(&mem, &dir, id, &edited);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    let kept = folder.join(".conflicts").join(format!("{theirs}.json"));
+    assert_eq!(fs.read(&kept, 1 << 20).unwrap(), edited);
+    assert_eq!(fs.read(&ink, 1 << 20).unwrap(), b"inky");
+    assert!(!mem.exists(&folder.join("page.json")));
+}
+
+#[test]
 fn a_page_that_cannot_be_sealed_stays_plain_and_is_taken_in_next_time() {
     let mem = MemFs::new();
     let (dir, first, _) = locked_real_section(&mem, &sealed_on(&mem));
@@ -637,6 +711,61 @@ fn a_page_that_cannot_be_sealed_stays_plain_and_is_taken_in_next_time() {
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
     assert!(!faults.exists(&folder.join("page.json")));
     assert_eq!(listed(&fs, &dir), vec![first, new]);
+}
+
+/// [`locked_real_section`] on a file system that can fail, with its folder and its page's ID.
+fn faulty_real_section() -> (FaultFs, PathBuf, PageId) {
+    let mem = MemFs::new();
+    let (dir, id, _) = locked_real_section(&mem, &sealed_on(&mem));
+    let faults = FaultFs::new(DurabilityModel::Ntfs);
+    for file in mem.files() {
+        faults.put(&file, &mem.get(&file).unwrap());
+    }
+    (faults, dir, id)
+}
+
+fn sealed_on_faults(faults: &FaultFs) -> SealedFs {
+    SealedFs::new(Arc::new(faults.clone()), p("/data/journal"))
+}
+
+#[test]
+fn a_plain_file_that_changes_while_it_is_taken_in_is_not_deleted() {
+    let (faults, dir, _) = faulty_real_section();
+    let list = dir.join("list.txt");
+    faults.put(&list, b"first");
+    // A run on a copy finds the call that removes the file, and the one before it.
+    let copy = faults.fork();
+    sealed_on_faults(&copy)
+        .unlock(&dir, "S1", Secret::Password(pw()))
+        .unwrap();
+    let removes = |c: &&FsCall| c.op == "remove_file" && c.path == list;
+    let removed = copy.log().iter().find(removes).unwrap().index;
+    faults.sync_tool().before_call(
+        removed.saturating_sub(1),
+        SyncAction::Write {
+            path: list.clone(),
+            bytes: b"second".to_vec(),
+        },
+    );
+
+    let fs = sealed_on_faults(&faults);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(
+        faults.get(&list).unwrap(),
+        b"second",
+        "the change stays until it is sealed"
+    );
+    fs.lock(&dir);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert!(!faults.exists(&list));
+    let texts: Vec<Vec<u8>> = fs
+        .read_dir(&dir)
+        .unwrap()
+        .iter()
+        .filter(|e| e.name.starts_with("list"))
+        .map(|e| fs.read(&dir.join(&e.name), 1 << 20).unwrap())
+        .collect();
+    assert!(texts.contains(&b"first".to_vec()) && texts.contains(&b"second".to_vec()));
 }
 
 #[test]
