@@ -105,7 +105,20 @@ pub(super) fn loss_entries<R: Read + Seek>(
         "Each merged cell became one cell and empty cells.",
     );
     let nested = ("table inside a table", "tables inside tables");
-    report.simplified_count(stats.nested_tables, nested, "Each became a line of text in its cell.");
+    report.simplified_count(
+        stats.nested_tables,
+        nested,
+        "Each row became a line of text in its cell.",
+    );
+    let cell_blocks = (
+        "list item, quote, or line of code in a table cell",
+        "list items, quotes, and lines of code in table cells",
+    );
+    report.simplified_count(
+        stats.cell_blocks,
+        cell_blocks,
+        "A cell holds only text, so each became a line of text with its number, bullet, or code look.",
+    );
     let boxes = ("text box", "text boxes");
     report.simplified_count(
         stats.text_boxes,

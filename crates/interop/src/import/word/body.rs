@@ -97,6 +97,8 @@ pub(super) enum Item {
 pub(super) struct Stats {
     pub merged_cells: usize,
     pub nested_tables: usize,
+    /// List items, quotes, and lines of code inside table cells.
+    pub cell_blocks: usize,
     pub text_boxes: usize,
     pub shapes: usize,
     pub objects: usize,

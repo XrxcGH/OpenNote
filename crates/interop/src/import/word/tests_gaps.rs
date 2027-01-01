@@ -511,3 +511,52 @@ fn cells_keep_their_column_past_merges_and_skipped_columns() {
     assert_eq!(table_of(&sink), [["Tall", "", "r1"], ["", "", "r2"], ["", "", "r3"]]);
     assert!(report.contains("2 merged table cells"), "{report}");
 }
+
+#[test]
+fn lists_code_and_tables_inside_a_cell_keep_their_lines() {
+    let item = |num: u32, level: u32, text: &str| {
+        format!(
+            r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num}"/></w:numPr></w:pPr>{}</w:p>"#,
+            plain(text)
+        )
+    };
+    let code = |text: &str| format!(r#"<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>{}</w:p>"#, plain(text));
+    let small = |text: &str| format!("<w:tc><w:p>{}</w:p></w:tc>", plain(text));
+    let nested = format!(
+        "<w:tbl><w:tr>{}{}</w:tr><w:tr>{}{}</w:tr></w:tbl>",
+        small("a"),
+        small("b"),
+        small("c"),
+        small("d")
+    );
+    let body = format!(
+        "<w:tbl><w:tr><w:tc>{}{}{}{}</w:tc><w:tc>{}</w:tc><w:tc>{nested}<w:p/></w:tc></w:tr></w:tbl>",
+        item(1, 0, "first"),
+        item(1, 0, "second"),
+        item(1, 1, "inner"),
+        item(2, 0, "dot"),
+        code("if x:") + &code("    go()"),
+    );
+    let numbering = format!(
+        r#"<w:numbering {W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+        <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum>
+        <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl></w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#
+    );
+    let styles = format!(
+        r#"<w:styles {W}><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/></w:style></w:styles>"#
+    );
+    let (sink, report) = import_with_report(&docx(&body, &[("numbering.xml", &numbering), ("styles.xml", &styles)]));
+    let cells = table_of(&sink);
+    let want = [
+        "1\\. first\\\n2\\. second\\\n\u{2003}1. inner\\\n\u{2022} dot",
+        "`if x:`\\\n`    go()`",
+        "a \\| b\\\nc \\| d",
+    ];
+    assert_eq!(cells[0], want);
+    assert!(report.contains("1 table inside a table"), "{report}");
+    assert!(
+        report.contains("6 list items, quotes, and lines of code in table cells"),
+        "{report}"
+    );
+}
