@@ -164,6 +164,7 @@ fn as_code(inline: Inline) -> Inline {
             text,
             Marks {
                 code: true,
+                link: marks.link,
                 ..Marks::none()
             },
         ),

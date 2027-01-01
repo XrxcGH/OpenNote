@@ -621,3 +621,21 @@ fn an_equation_in_the_title_line_stays_on_the_page() {
     assert_eq!(first_page(&sink).title, "Area");
     assert!(markdown_of(&sink).contains("$x$"), "{}", markdown_of(&sink));
 }
+
+#[test]
+fn a_link_in_a_code_line_of_a_cell_keeps_its_address() {
+    let styles = format!(
+        r#"<w:styles {W}><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/></w:style></w:styles>"#
+    );
+    let body = format!(
+        r#"<w:tbl><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>
+        <w:fldSimple w:instr='HYPERLINK "https://example.org/"'>{}</w:fldSimple></w:p></w:tc></w:tr></w:tbl>"#,
+        plain("docs")
+    );
+    let sink = import_bytes(&docx(&body, &[("styles.xml", &styles)]));
+    let cell = &table_of(&sink)[0][0];
+    assert!(
+        cell.contains("`docs`") && cell.contains("](https://example.org/)"),
+        "{cell}"
+    );
+}
