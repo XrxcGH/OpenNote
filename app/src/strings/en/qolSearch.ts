@@ -91,6 +91,7 @@ export const qolSearch = {
       '{count, plural, one {# card is cut short} other {# cards are cut short}}. A card holds 5,000 characters.',
     full: 'This canvas is full. It holds 500 cards.',
     tooLong: 'A card holds 5,000 characters. The rest was left out.',
+    addTooLong: 'A card holds 5,000 characters. Split this text into more cards.',
   },
   graph: {
     title: 'Graph',

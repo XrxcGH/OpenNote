@@ -160,7 +160,7 @@ export default function CanvasView({ onClose }: OverlayProps) {
     if (canvas.nodes.length >= MAX_NODES) return showToast({ message: t('qolSearch.canvas.full'), tone: 'danger' });
     const long = [node.text, node.label, node.url, node.file].some((value) => (value?.length ?? 0) > MAX_TEXT);
     // The entry keeps the text, so it can be split into cards.
-    if (long) return showToast({ message: t('qolSearch.canvas.tooLong'), tone: 'danger' });
+    if (long) return showToast({ message: t('qolSearch.canvas.addTooLong'), tone: 'danger' });
     const created: CanvasNode = { id: newId(), ...place(canvas), ...CARD_SIZE, ...node };
     change({ ...canvas, nodes: [...canvas.nodes, created] });
     setEntry('');

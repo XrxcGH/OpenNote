@@ -225,7 +225,7 @@ export function remoteSource(block: string, channel: Channel, waitMs = RELAY_WAI
     function listener(event: MessageEvent) {
       const message = readRelay(event.data);
       if (!message || message.block !== block) return;
-      if (message?.kind === 'flush') {
+      if (message.kind === 'flush') {
         // The patches it sends arrive before the answer.
         for (const one of [...leaving]) one();
         channel.postMessage({ kind: 'flushed', block });
