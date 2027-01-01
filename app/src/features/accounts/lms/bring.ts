@@ -8,7 +8,7 @@ import { t } from '../../../strings/t';
 import { dueAt } from '../../tools/flags';
 import type { UpcomingItem } from '../../tools';
 import type { AccountsHost } from '../host';
-import { cleanTitle, findOrCreate, replaceHeader, appendMarkdown, createPage } from '../notebook';
+import { cleanTitle, findOrCreate, updateHeader, createPage } from '../notebook';
 import { loadState, saveState } from '../state';
 import type { Assignment, Course } from './types';
 import { currentLocale } from '../../../state/language';
@@ -19,6 +19,8 @@ interface AssignmentState {
   page: string;
   /** The blocks the sync wrote at the top of the page. */
   header: string[];
+  /** The mark of the text written in each, so what the person adds to one is seen. */
+  marks?: string[];
 }
 
 interface CourseState {
@@ -94,7 +96,9 @@ export async function bringCourse(
     const earlier = courseState.assignments[assignment.id];
     const existing = earlier ? await deps.notes.get(earlier.page as NodeId) : null;
     if (existing && earlier) {
-      earlier.header = await replaceHeader(deps.pages, earlier.page, earlier.header, blocks);
+      const written = { blocks: earlier.header, marks: earlier.marks };
+      const now = await updateHeader(deps.pages, earlier.page, written, blocks);
+      Object.assign(earlier, { header: now.blocks, marks: now.marks } satisfies Partial<AssignmentState>);
       // The heading stays in step with the school when the assignment is renamed.
       if (existing.title !== cleanTitle(assignment.title, assignment.title)) {
         await deps.notes.rename(existing.id, cleanTitle(assignment.title, t('accounts.lms.untitled')));
@@ -107,8 +111,8 @@ export async function bringCourse(
         assignment.title || t('accounts.lms.untitled'),
         [],
       );
-      const made = await appendMarkdown(deps.pages, page.id, blocks);
-      courseState.assignments[assignment.id] = { page: page.id, header: made };
+      const made = await updateHeader(deps.pages, page.id, { blocks: [] }, blocks);
+      courseState.assignments[assignment.id] = { page: page.id, header: made.blocks, marks: made.marks };
     }
     await saveState(STATE_NAME, state, deps.host);
   }

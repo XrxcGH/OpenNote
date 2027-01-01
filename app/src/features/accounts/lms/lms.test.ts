@@ -262,5 +262,21 @@ describe('bringing a course in', () => {
     expect(blocks?.[0]).toMatch(/^Due Fri, Oct 16/);
     expect(blocks).toContain('My plan.');
     expect(blocks?.filter((one) => one.startsWith('Due '))).toHaveLength(1);
+
+    // An answer written in the block with the instructions stays, whether or not the school changes them.
+    const again = await pages.open(lab?.id ?? '', { viewport: null });
+    const given = again.initial.blocks.find((block) => block.data.markdown === 'Write up the results.');
+    const answer = 'Write up the results.\n\nThe cells divided.';
+    await again.send({ edits: [{ edit: 'setText', block: given?.id ?? '', markdown: answer }] });
+    await again.close();
+    const texts = () => pages.held(lab?.id ?? '')?.blocks.map((block) => String(block.data.markdown)) ?? [];
+    await bringCourse(bring, notebook.id, course, 'Canvas', changed);
+    expect(texts().filter((one) => one.startsWith('Write up the results.'))).toEqual([answer]);
+    const rewritten = changed.map((one) => (one.id === '1' ? { ...one, text: 'Write up two pages.' } : one));
+    await bringCourse(bring, notebook.id, course, 'Canvas', rewritten);
+    await bringCourse(bring, notebook.id, course, 'Canvas', rewritten);
+    expect(texts().filter((one) => one === answer)).toHaveLength(1);
+    expect(texts().filter((one) => one === 'Write up two pages.')).toHaveLength(1);
+    expect(texts().filter((one) => one.startsWith('Due '))).toHaveLength(1);
   });
 });

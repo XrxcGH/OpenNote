@@ -5,7 +5,7 @@
 // one Microsoft account to another without mixing their notebooks.
 import { describe, expect, it } from 'vitest';
 import { addOneNote } from '../../../../../tests/mock-servers/onenote';
-import type { MockOneNotebook } from '../../../../../tests/mock-servers/onenote';
+import type { MockOneGroup, MockOneNotebook } from '../../../../../tests/mock-servers/onenote';
 import { MockServer } from '../../../../../tests/mock-servers/server';
 import { createMemoryNotesService } from '../../../services/notes/memory';
 import { createMemoryPageService } from '../../../services/pages/memory';
@@ -80,6 +80,12 @@ describe('OneNote HTML', () => {
     expect(second?.points[1]?.x).toBeCloseTo(100, 0);
   });
 
+  it('brings over every stroke of a page full of handwriting', () => {
+    const trace = '<inkml:trace>10 10, 20 20</inkml:trace>';
+    const page = convertPage(`<body><inkml:ink>${trace.repeat(5_050)}</inkml:ink></body>`);
+    expect(page.losses.ink).toBe(5_050);
+  });
+
   it('survives stray and unclosed tags, and takes only addresses on Graph for pictures', () => {
     const page = convertPage('<body><div><p>One<p>Two</div></body></div></p>');
     expect(page.blocks).toEqual([
@@ -90,6 +96,42 @@ describe('OneNote HTML', () => {
     expect(isGraphResource('https://evil.example/x.png')).toBe(false);
     expect(isGraphResource('http://graph.microsoft.com/x')).toBe(false);
     expect(isGraphResource('https://graph.microsoft.com.evil.example/x')).toBe(false);
+  });
+});
+
+describe('what sits inside a table, a list, or another page', () => {
+  const src = 'https://graph.microsoft.com/v1.0/me/onenote/resources/big/$value';
+  const picture = `<img src="${src}" alt="A cell" width="80">`;
+  const image = { kind: 'image', src, alt: 'A cell', width: 80 };
+
+  it('keeps a picture in a table cell, a list, and a line of text', () => {
+    const table = convertPage(`<body><table><tr><td>Name</td><td><p>${picture}</p></td></tr></table></body>`).blocks;
+    expect(table).toEqual([{ kind: 'text', markdown: '| Name |  |\n| --- | --- |' }, image]);
+    const list = convertPage(`<body><ul><li>One ${picture}</li><li>Two</li></ul></body>`).blocks;
+    expect(list).toEqual([{ kind: 'text', markdown: '- One\n- Two' }, image]);
+    const line = convertPage(`<body><p><span>See ${picture}</span></p></body>`).blocks;
+    expect(line).toEqual([{ kind: 'text', markdown: 'See' }, image]);
+    expect(convertPage(`<body><p><span>${picture}</span></p></body>`).blocks).toEqual([image]);
+  });
+
+  it('keeps the lines of a cell and a list item apart', () => {
+    const cell = '<td><p>One</p><p>Two</p><ul><li>Three</li><li>Four</li></ul></td>';
+    expect(convertPage(`<body><table><tr>${cell}</tr></table></body>`).blocks).toEqual([
+      { kind: 'text', markdown: '| One Two Three Four |\n| --- |' },
+    ]);
+    expect(convertPage('<body><ol><li><p>One</p><p>Two</p></li></ol></body>').blocks).toEqual([
+      { kind: 'text', markdown: '1. One  \nTwo' },
+    ]);
+  });
+
+  it('keeps the address of an embedded video', () => {
+    const video = '<iframe width="340" data-original-src="https://www.youtube.com/watch?v=3LPJfIKxwWc"></iframe>';
+    const address = 'https://www.youtube.com/watch?v=3LPJfIKxwWc';
+    for (const html of [`<div>${video}</div>`, `<p>${video}</p>`, video]) {
+      expect(convertPage(`<body>${html}</body>`).blocks).toEqual([
+        { kind: 'text', markdown: `[${address}](${address})` },
+      ]);
+    }
   });
 });
 
@@ -149,6 +191,26 @@ const pictures = {
 };
 
 describe('Graph lists', () => {
+  it('finds sections however deep their groups are, and says so when a list does not end', async () => {
+    let group: MockOneGroup = {
+      id: 'g9',
+      name: '9',
+      sections: [{ id: 'deep', name: 'Deep', pages: [] }],
+    };
+    for (let at = 8; at > 0; at -= 1) group = { id: `g${at}`, name: String(at), sections: [], groups: [group] };
+    const server = new MockServer();
+    addOneNote(server, [{ id: 'nb1', name: 'Biology', sections: [], groups: [group] }]);
+    const { client } = rig('alice@example.com', server);
+    expect((await listSections(client, 'nb1')).map((one) => one.id)).toEqual(['deep']);
+
+    const endless = new MockServer();
+    const url = 'https://graph.microsoft.com/v1.0/me/onenote/notebooks';
+    endless.route('GET graph.microsoft.com/v1.0/me/onenote/notebooks', () => ({
+      json: { value: [{ id: 'x' }], '@odata.nextLink': url },
+    }));
+    await expect(listNotebooks(rig('alice@example.com', endless).client)).rejects.toThrow();
+  });
+
   it('follows result pages and finds the sections inside section groups', async () => {
     const server = new MockServer();
     addOneNote(server, notebooks(), pictures, { pageSize: 1 });
@@ -227,6 +289,39 @@ describe('importing notebooks', () => {
     expect(types).toContain('ink');
     expect((await open.ink?.readAll())?.length ?? 0).toBeGreaterThan(0);
     await open.close();
+  });
+
+  it('leaves no half of a page behind when one fails, so the next import makes it once', async () => {
+    const server = new MockServer();
+    addOneNote(server, notebooks(), pictures);
+    const { client, host } = rig('alice@example.com', server);
+    const { notes, pages } = storage();
+    let fail = true;
+    const broken: typeof pages = {
+      ...pages,
+      open: async (id, options) => {
+        const open = await pages.open(id, options);
+        const send = open.send.bind(open);
+        open.send = (batch) => {
+          if (fail && JSON.stringify(batch.edits).includes('Focus first'))
+            return Promise.reject(new Error('disk full'));
+          return send(batch);
+        };
+        return open;
+      },
+    };
+    const deps = { client, host, notes, pages: broken, account: 'alice@example.com' };
+    const week = async () => {
+      const sections = await notes.listChildren((await notes.listNotebooks())[0]?.id as never);
+      const section = sections.find((one) => one.title === 'Labs - Week 1');
+      return (await notes.listChildren(section?.id as never)).map((one) => one.title);
+    };
+    const [first] = await importNotebooks(deps, [{ id: 'nb1', name: 'Biology' }]);
+    expect(first?.failedPages).toEqual([{ page: 'Microscope', why: 'disk full' }]);
+    expect(await week()).toEqual([]);
+    fail = false;
+    await importNotebooks(deps, [{ id: 'nb1', name: 'Biology' }]);
+    expect(await week()).toEqual(['Microscope']);
   });
 
   it('adds only new pages the second time and leaves changed pages alone', async () => {
