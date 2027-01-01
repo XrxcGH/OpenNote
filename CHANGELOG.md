@@ -19,13 +19,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- You can't remove a section's protection while another version that sync kept still needs its password. OpenNote asks you to switch to that version or remove it first.
+- While a filter hides rows that would change or move, OpenNote no longer merges, inserts, or deletes cells. Clear the filter first.
+
+### Fixed
+
+#### Protected sections
+
+- A section opens again after OpenNote stopped while it was switching to the section's other version.
+- A password or Windows Hello change that fails no longer takes effect later, so the old password keeps opening the section.
+- A section whose section file is damaged stays protected and says so. Before, it could turn into an empty, readable section.
+- A note that another program changes while you protect or unlock its section is kept and encrypted too, instead of being lost.
+- Handwriting and attachments left readable without their page are encrypted at the next unlock.
+- Changes that can't be applied to a protected page after a crash are kept encrypted, not in a readable file.
+- Switching to a section's other version removes the readable copies of attachments you opened.
+
+#### Tables
+
+- Deleting, typing, and filling no longer change rows that a filter hides.
+- Totals and formulas count a number you typed in a column that also holds text.
+- Dragging the fill handle from a date such as 12/31/2026 counts up the days, not the years.
+- Ctrl+D and other table keys that you press while a table still loads run once it's ready.
+- A click on a cell is no longer lost when the formula bar redraws the table at that moment.
+- The first key you type in a very large table is no longer slower than the rest.
+
+#### Typing and editing
+
+- A page title or property that couldn't be saved is kept and sent again, and OpenNote stays open until it's saved.
+- A text box that you cut or copy keeps its tags, paragraph formatting, lists, and comments.
+- Closing OpenNote no longer loses the last half second you typed in a Code studio that has its own window.
+- A click in text is no longer lost when the page redraws at that moment.
+- The question about crash reports waits for a pause in your typing.
+- A code block no longer stays without colors after a slow moment.
+
+#### Exporting, sharing, and updates
+
+- Updating a LaTeX copy no longer replaces the .tex file with a ZIP file once the page has pictures.
+- "Update the copy" follows a copy that was saved under a new name.
+- A web export no longer loses a page titled "index".
+- When you share files to OpenNote, it names the ones it left out.
+- Importing a canvas asks before it replaces yours, and says what doesn't fit.
+- After the move to the Beta channel, OpenNote looks for updates soon, not up to six hours later.
 
 ## 0.1.0-beta.16 - 2026-12-31
 
 Beta 16 fixes the serious problems in beta 14 and earlier that could lose or change notes. Update every device you use OpenNote on.
 
-Beta 13 and beta 14 don't find this update on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. Beta 15 wasn't released, so its [changes](https://github.com/XrxcGH/OpenNote/blob/main/CHANGELOG.md#010-beta15---2026-12-20) come with this beta: the 64-bit Windows exe starts without the Visual C++ Redistributable, and Apple silicon Macs no longer call the app damaged.
+Beta 13 and beta 14 don't find this update on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. Then choose **Check for updates**. Beta 15 wasn't released, so its [changes](https://github.com/XrxcGH/OpenNote/blob/main/CHANGELOG.md#010-beta15---2026-12-20) come with this beta: the 64-bit Windows exe starts without the Visual C++ Redistributable, and Apple silicon Macs no longer call the app damaged.
 
 ### Before you use it
 
