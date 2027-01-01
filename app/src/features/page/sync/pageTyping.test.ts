@@ -33,11 +33,11 @@ it('sends a waiting title with the flush before a page switch or an exit, once',
 it('holds a refused title and properties, and sends them again with the next flush', async () => {
   const rig = await syncRig(syncPage(['One']));
   const send = rig.page.send.bind(rig.page);
-  const refuse = vi.spyOn(rig.page, 'send').mockRejectedValue(new PageServiceError('io', 'Disk full', false));
+  const refuse = vi.spyOn(rig.page, 'send').mockRejectedValue(new PageServiceError('coreBusy', 'Busy'));
   const title: EditBatch = { edits: [{ edit: 'setPage', title: 'Kept' }] };
   const properties: EditBatch = { edits: [{ edit: 'setPage', view: { properties: { fields: [] } } }] };
-  await expect(rig.queue.send(title)).rejects.toThrow('Disk full');
-  await expect(rig.queue.send(properties)).rejects.toThrow('Disk full');
+  await expect(rig.queue.send(title)).rejects.toThrow('Busy');
+  await expect(rig.queue.send(properties)).rejects.toThrow('Busy');
   await rig.queue.flushAll('exit');
   expect(rig.queue.hasUnsent()).toBe(true);
   refuse.mockImplementation(send);
@@ -50,9 +50,9 @@ it('holds a refused title and properties, and sends them again with the next flu
 it('drops a refused title when a newer one is sent', async () => {
   const rig = await syncRig(syncPage(['One']));
   const refuse = vi.spyOn(rig.page, 'send');
-  refuse.mockRejectedValueOnce(new PageServiceError('io', 'Disk full', false));
+  refuse.mockRejectedValueOnce(new PageServiceError('coreBusy', 'Busy'));
   await expect(rig.queue.send({ edits: [{ edit: 'setPage', title: 'Old' }] })).rejects.toThrow();
-  refuse.mockRejectedValueOnce(new PageServiceError('io', 'Disk full', false));
+  refuse.mockRejectedValueOnce(new PageServiceError('coreBusy', 'Busy'));
   await rig.queue.send({ edits: [{ edit: 'setPage', title: 'New' }] });
   await rig.queue.flushAll('exit');
   expect((await rig.held()).title).toBe('New');
