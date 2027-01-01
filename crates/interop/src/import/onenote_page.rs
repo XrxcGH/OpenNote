@@ -19,6 +19,8 @@ use opennote_core::AssetId;
 #[derive(Default)]
 struct Counts {
     tables: usize,
+    nested_tables: usize,
+    in_cells: usize,
     pictures: usize,
     files: usize,
     odd_pictures: usize,
@@ -79,6 +81,7 @@ pub(super) fn convert_page(
     let mut labels = Vec::new();
     let mut blocks = Vec::new();
     for item in &page.items {
+        let mut attached: Vec<&Item<'_>> = Vec::new();
         match item {
             Item::Text(para) => {
                 for tag in &para.tags {
@@ -91,11 +94,19 @@ pub(super) fn convert_page(
             }
             Item::Table(rows) => {
                 counts.tables += 1;
-                blocks.push(table(rows, &mut counts));
+                let mut inside = Vec::new();
+                blocks.push(table(rows, &mut counts, &mut inside));
+                counts.in_cells += inside.len();
+                attached.extend(inside);
             }
-            Item::Picture(picture) | Item::File(picture) => {
-                builder.push_blocks(std::mem::take(&mut blocks));
-                let is_picture = matches!(item, Item::Picture(_));
+            Item::Picture(_) | Item::File(_) => attached.push(item),
+        }
+        if attached.is_empty() {
+            continue;
+        }
+        builder.push_blocks(std::mem::take(&mut blocks));
+        for item in attached {
+            if let Item::Picture(a) | Item::File(a) = item {
                 let mut sink = Attach {
                     builder: &mut builder,
                     onefiles,
@@ -103,7 +114,7 @@ pub(super) fn convert_page(
                     added: &mut added,
                     budget,
                 };
-                sink.attach(picture, is_picture);
+                sink.attach(a, matches!(item, Item::Picture(_)));
             }
         }
     }
@@ -123,6 +134,19 @@ pub(super) fn convert_page(
         counts.odd_pictures,
         ("picture", "pictures"),
         "It is in a format screens cannot show, such as EMF or TIFF, so it is attached as a file.",
+    );
+    report.simplified_count(
+        counts.in_cells,
+        (
+            "picture or file inside a table cell",
+            "pictures and files inside table cells",
+        ),
+        "It follows the table, and the cell holds its name.",
+    );
+    report.simplified_count(
+        counts.nested_tables,
+        ("table inside a table cell", "tables inside table cells"),
+        "Each became lines of the cell.",
     );
     report.simplified_count(
         counts.bare_links,
@@ -243,30 +267,48 @@ fn inlines(runs: &[Run], counts: &mut Counts) -> Vec<Inline> {
     out
 }
 
-/// A table of text. Pictures and files inside cells come over as their names.
-fn table(rows: &[Vec<Vec<Item<'_>>>], counts: &mut Counts) -> Block {
+/// A table of text. A picture or file inside a cell leaves its name there, and goes to `attached` to follow the
+/// table.
+fn table<'p, 'd>(rows: &'p [Vec<Vec<Item<'d>>>], counts: &mut Counts, attached: &mut Vec<&'p Item<'d>>) -> Block {
     let rows = rows
         .iter()
-        .map(|row| {
-            row.iter()
-                .map(|cell| {
-                    let mut out = Vec::new();
-                    for item in cell {
-                        if !out.is_empty() {
-                            out.push(Inline::HardBreak);
-                        }
-                        match item {
-                            Item::Text(para) => out.extend(inlines(&para.runs, counts)),
-                            Item::Picture(a) | Item::File(a) => out.push(Inline::text(format!("[{}]", a.name))),
-                            Item::Table(_) => out.push(Inline::text("[table]")),
-                        }
-                    }
-                    out
-                })
-                .collect()
-        })
+        .map(|row| row.iter().map(|cell| cell_lines(cell, counts, attached)).collect())
         .collect();
     Block::table(false, rows)
+}
+
+/// The content of a cell as lines: a table inside it gives one line for each of its rows.
+fn cell_lines<'p, 'd>(cell: &'p [Item<'d>], counts: &mut Counts, attached: &mut Vec<&'p Item<'d>>) -> Vec<Inline> {
+    let mut out = Vec::new();
+    for item in cell {
+        if !out.is_empty() {
+            out.push(Inline::HardBreak);
+        }
+        match item {
+            Item::Text(para) => {
+                if let Some(tag) = para.tags.iter().find(|t| t.checkable) {
+                    out.push(Inline::text(if tag.done { "\u{2611} " } else { "\u{2610} " }));
+                }
+                out.extend(inlines(&para.runs, counts));
+            }
+            Item::Picture(a) | Item::File(a) => {
+                let name = if a.name.trim().is_empty() { "picture" } else { &a.name };
+                out.push(Inline::text(format!("[{name}]")));
+                attached.push(item);
+            }
+            Item::Table(rows) => {
+                counts.nested_tables += 1;
+                for (r, row) in rows.iter().enumerate() {
+                    out.extend((r > 0).then_some(Inline::HardBreak));
+                    for (c, cell) in row.iter().enumerate() {
+                        out.extend((c > 0).then(|| Inline::text(" | ")));
+                        out.extend(cell_lines(cell, counts, attached));
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Where a page's pictures and files go, and what it has added so far.
@@ -377,6 +419,7 @@ fn image_type(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
 mod budget_tests {
     use super::*;
     use crate::testing::{png_bytes, TestEnv};
+    use opennote_core::model::BlockData;
 
     fn page_of(bytes: &[u8], times: usize) -> Page<'_> {
         let picture = Attached {
@@ -422,5 +465,52 @@ mod budget_tests {
             .why
             .as_deref()
             .is_some_and(|w| w.contains("more picture and file data"))));
+    }
+
+    /// What a cell holds besides plain lines comes over too: pictures after the table, and the rest as lines.
+    #[test]
+    fn pictures_and_tables_inside_a_cell_are_not_lost() {
+        let test = TestEnv::new();
+        let png = png_bytes();
+        let line = |text: &str| {
+            Item::Text(Paragraph {
+                runs: vec![Run {
+                    text: text.to_owned(),
+                    ..Run::default()
+                }],
+                ..Paragraph::default()
+            })
+        };
+        let picture = Item::Picture(Attached {
+            name: "leaf.png".into(),
+            alt: String::new(),
+            data: Blob::Inside(&png),
+        });
+        let inner = Item::Table(vec![vec![vec![line("in")], vec![line("side")]]]);
+        let page = Page {
+            title: "T".into(),
+            items: vec![Item::Table(vec![vec![vec![line("Leaf"), picture], vec![inner]]])],
+            ..Page::default()
+        };
+        let mut budget = Budget::new(1 << 20);
+        let (page, report) =
+            convert_page(&page, "S", Path::new("."), &test.env(), &mut budget).expect("the page converts");
+        assert_eq!(page.asset_bytes.len(), 1, "{:?}", report.entries);
+        let kinds: Vec<&str> = page.page.blocks.iter().map(|b| b.type_name()).collect();
+        assert_eq!(kinds, ["table", "image"]);
+        let BlockData::Table(table) = &page.page.blocks.iter().next().expect("a block").data else {
+            panic!("a table");
+        };
+        let cell = |c: usize| table.rows[0].cells[&table.columns[c].id].markdown.to_string();
+        assert!(cell(0).contains("Leaf") && cell(0).contains("leaf.png"), "{}", cell(0));
+        assert!(cell(1).contains("in \\| side"), "{}", cell(1));
+        assert!(
+            report
+                .entries
+                .iter()
+                .any(|e| e.what == "1 picture or file inside a table cell"),
+            "{:?}",
+            report.entries
+        );
     }
 }
