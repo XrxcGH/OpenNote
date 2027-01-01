@@ -14,7 +14,7 @@ import { targetOf } from './fill';
 import type { FillMode } from './fill';
 import styles from './pointer.module.css';
 
-const seriesOptions = () => ({ names: namesFor(appLocale().tag) });
+const seriesOptions = () => ({ names: namesFor(appLocale().tag), order: appLocale().dateOrder });
 
 const MODES: readonly (readonly [FillMode, MessageKey])[] = [
   ['copy', 'sheetPointer.fill.copy'],
