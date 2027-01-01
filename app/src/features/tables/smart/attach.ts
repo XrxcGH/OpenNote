@@ -249,6 +249,10 @@ class SmartTable implements SmartInstance, TableExtraHandle, BookMember {
   /** The page's results for this table: draw them. Display only, so no undo step. */
   calculated(table: Table, busy: boolean, raw: Table): void {
     if (this.gone || this.editor.isDestroyed) return;
+    timed('smart-table:draw', () => this.draw(table, busy, raw));
+  }
+
+  private draw(table: Table, busy: boolean, raw: Table): void {
     // A redraw writes the editor's selection into the page, so a click it has not read yet would be lost.
     readBrowserSelection(this.editor.view);
     const prepared = this.prepare();
