@@ -10,10 +10,20 @@ use url::Url;
 use super::registry::Method;
 
 /// The hosts a connector may talk to, as the client reads them. A user name before the host
-/// (`graph.microsoft.com@evil.example`), a backslash, and any port but the default don't pass for a pinned host.
+/// (`graph.microsoft.com@evil.example`), a backslash, and any port but the default don't pass for a pinned host. A
+/// person's own server may be listed with its port (`nas.example.org:5006`), and then only that port passes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostPolicy {
     hosts: Vec<String>,
+}
+
+/// The host of an address in lowercase, with the port when it isn't the default one.
+pub fn host_and_port(url: &Url) -> Option<String> {
+    let host = url.host_str()?.to_ascii_lowercase();
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host,
+    })
 }
 
 impl HostPolicy {
@@ -43,10 +53,10 @@ impl HostPolicy {
         };
         let local_test =
             (cfg!(test) || cfg!(feature = "test-endpoints")) && url.scheme() == "http" && host == "127.0.0.1";
-        if !local_test && (url.scheme() != "https" || url.port().is_some()) {
-            return false;
+        if local_test {
+            return self.hosts.contains(&host);
         }
-        self.hosts.contains(&host)
+        url.scheme() == "https" && host_and_port(&url).is_some_and(|host| self.hosts.contains(&host))
     }
 }
 
@@ -314,6 +324,20 @@ mod tests {
         .header("Depth", "0");
         let answer = UreqHttp::default().send(&HostPolicy::new(["127.0.0.1"]), &request, 1000);
         assert_eq!(answer.expect("answers").status, 207);
+    }
+
+    #[test]
+    fn a_port_passes_only_for_the_address_it_was_given_with() {
+        let policy = HostPolicy::new(["nas.example.org:5006"]);
+        assert!(policy.allows("https://NAS.example.org:5006/dav/"));
+        for url in [
+            "https://nas.example.org/dav/",
+            "https://nas.example.org:5007/dav/",
+            "http://nas.example.org:5006/dav/",
+            "https://nas.example.org:5006@evil.example/",
+        ] {
+            assert!(!policy.allows(url), "{url}");
+        }
     }
 
     /// Answers one request on a local port with `answer`, and gives the address.

@@ -166,7 +166,7 @@ impl Connectors {
     pub(super) fn policy(&self, def: &ConnectorDef, base_url: Option<&str>) -> HostPolicy {
         let school = base_url
             .and_then(|base| url::Url::parse(base).ok())
-            .and_then(|base| base.host_str().map(str::to_owned));
+            .and_then(|base| super::http::host_and_port(&base));
         HostPolicy::new(def.hosts.iter().map(|host| (*host).to_owned()).chain(school))
     }
 

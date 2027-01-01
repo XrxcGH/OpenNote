@@ -84,7 +84,7 @@ pub fn view_of(def: &ConnectorDef, connection: Option<&Connection>, needs_setup:
     let school_host = connection
         .and_then(|connection| connection.base_url.as_deref())
         .and_then(|base| url::Url::parse(base).ok())
-        .and_then(|base| base.host_str().map(str::to_owned));
+        .and_then(|base| super::http::host_and_port(&base));
     ConnectorView {
         id: def.id,
         name: def.name,
