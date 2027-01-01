@@ -78,12 +78,19 @@ export function installKeySelection(target: Window = window): () => void {
   };
   // A press reads the editor that has focus, before the press can move focus or run a command on its selection.
   const onPress = () => readAt(target.document.activeElement);
+  // A click focuses the editor and then moves the selection. 20 ms after focus, ProseMirror writes its own selection
+  // back into the page if it has not read that move yet, and the click is lost. So it reads the move before then.
+  // "focus", captured here, comes before the editor's own handler, so this timer is always due before that one.
+  // "focusin" comes after it, and after the toolbar has drawn, which on a slow computer takes longer than 20 ms.
+  const onFocus = (event: FocusEvent) => setTimeout(() => readAt(event.target));
   target.addEventListener('keydown', onKeyDown, true);
   target.addEventListener('pointerdown', onPress, true);
   target.addEventListener('contextmenu', onPress, true);
+  target.addEventListener('focus', onFocus, true);
   return () => {
     target.removeEventListener('keydown', onKeyDown, true);
     target.removeEventListener('pointerdown', onPress, true);
     target.removeEventListener('contextmenu', onPress, true);
+    target.removeEventListener('focus', onFocus, true);
   };
 }

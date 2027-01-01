@@ -190,6 +190,19 @@ describe('a press after the browser moved the selection', () => {
   });
 });
 
+describe('a click that focuses the editor', () => {
+  it('is kept when the browser has not told the editor about it 20 ms later', () => {
+    stops.push(installKeySelection(window));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    stops.push(() => vi.useRealTimers());
+    const page = mount();
+    selectInBrowser(page, 3);
+    vi.advanceTimersByTime(50);
+    expect(document.getSelection()?.toString()).toBe('one');
+    expect(selected(page)).toBe('one');
+  });
+});
+
 describe('which editor reads', () => {
   it('only the focused one, for a key in it and for a press anywhere', () => {
     stops.push(installKeySelection(window));
