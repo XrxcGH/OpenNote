@@ -25,7 +25,7 @@ use crate::text::{self, Decoded};
 use crate::tree::{section_orders, SectionBuilder};
 
 /// The biggest note that is read. A text file bigger than this is not a note.
-const MAX_NOTE_BYTES: u64 = 64 << 20;
+pub(super) const MAX_NOTE_BYTES: u64 = 64 << 20;
 
 /// What a reader found in one note.
 #[derive(Debug, Default)]
@@ -68,6 +68,11 @@ pub(super) trait NoteReader {
         &[]
     }
 
+    /// Why the import leaves out a file or a whole folder, for the report. The path is below the root, with `/`.
+    fn left_out(&self, _path: &str) -> Option<&'static str> {
+        None
+    }
+
     /// The folder whose section a note belongs to. A format that wraps each note in a folder of its own, such
     /// as a TextBundle, puts the notes in the section of the folder around the wrappers.
     fn section_dir<'a>(&self, dir: &'a [String]) -> &'a [String] {
@@ -77,6 +82,11 @@ pub(super) trait NoteReader {
     /// The name of a note, folder, or notebook as the person should see it.
     fn clean_name(&self, raw: &str) -> String {
         raw.to_owned()
+    }
+
+    /// The text of a note's bytes.
+    fn decode(&self, bytes: &[u8]) -> Decoded {
+        text::decode(bytes)
     }
 
     /// Reads one note.
@@ -106,9 +116,14 @@ pub(super) fn import_folder(
 
 fn run(root: &Path, reader: &dyn NoteReader, env: &ImportEnv<'_>, sink: &mut dyn ImportSink) -> Result<Report> {
     env.control.begin(Phase::Scanning, Unit::Items, None);
-    let scan = Scan::new(root, reader.extensions(), reader.ignored_extensions(), || {
-        PageId::generate(env.clock)
-    })?;
+    let left_out = |path: &str| reader.left_out(path);
+    let scan = Scan::new(
+        root,
+        reader.extensions(),
+        reader.ignored_extensions(),
+        &left_out,
+        || PageId::generate(env.clock),
+    )?;
     let mut scan = scan;
     register_aliases(&mut scan, reader);
     env.control
@@ -287,7 +302,7 @@ fn import_note(
         return Err(InteropError::TooBig(format!("the note {}", note.stem)));
     }
     let raw = fs::read(&note.path).map_err(|e| InteropError::io(&note.path, e))?;
-    let decoded = text::decode(&raw);
+    let decoded = reader.decode(&raw);
     let mut content = reader.read(&decoded.text, note);
     if let Some(why) = content.skip.take() {
         return Ok(Imported::Skipped(why));
@@ -334,7 +349,7 @@ fn import_note(
     Ok(Imported::Page(Box::new((builder.finish()?, report))))
 }
 
-fn describe_encoding(decoded: &Decoded, report: &mut PageReport) {
+pub(super) fn describe_encoding(decoded: &Decoded, report: &mut PageReport) {
     if decoded.guessed {
         report.simplified(
             "text encoding",

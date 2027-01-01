@@ -13,11 +13,15 @@ use super::scan::NoteFile;
 use crate::error::Result;
 use crate::report::{PageReport, Report};
 use crate::sink::{ImportEnv, ImportSink};
+use crate::text::{self, Decoded};
 
 /// Imports a folder of HTML pages into a new notebook, and reports what came over.
 pub fn import_html_folder(root: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink) -> Result<Report> {
     import_folder(root, &HtmlReader, env, sink)
 }
+
+/// How far into a page its encoding is looked for.
+const META_BYTES: usize = 4096;
 
 /// Reads HTML pages.
 pub(super) struct HtmlReader;
@@ -29,6 +33,24 @@ impl NoteReader for HtmlReader {
 
     fn extensions(&self) -> &'static [&'static str] {
         &["html", "htm"]
+    }
+
+    /// A page may name its encoding in a `meta` tag near its start, which counts when its bytes do not show one.
+    fn decode(&self, bytes: &[u8]) -> Decoded {
+        let decoded = text::decode(bytes);
+        if !decoded.guessed {
+            return decoded;
+        }
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(META_BYTES)]).to_ascii_lowercase();
+        let named = head.split("<meta").skip(1).find_map(|tag| {
+            let (_, label) = tag.split_once('>')?.0.split_once("charset=")?;
+            let label = label.trim_start_matches(['"', '\'', ' ']);
+            label
+                .split(|c: char| !c.is_ascii_alphanumeric() && !"-_:".contains(c))
+                .next()
+        });
+        let as_named = named.map(|label| text::decode_labelled(bytes, label));
+        as_named.filter(|d| !d.lossy).unwrap_or(decoded)
     }
 
     fn read(&self, text: &str, _note: &NoteFile) -> NoteContent {
@@ -64,6 +86,13 @@ pub(super) fn describe(stats: &EnmlStats, report: &mut PageReport) {
         stats.styled,
         styled,
         "OpenNote keeps bold, italic, underline, and color only.",
+    );
+    stats.describe_tables(report);
+    let remote = ("image on the web", "images on the web");
+    report.simplified_count(
+        stats.remote_images,
+        remote,
+        "Imports do not go online, so each became a link.",
     );
     let anchors = ("link to a place in the same page", "links to places in the same page");
     report.simplified_count(stats.anchors, anchors, "Only the link text was kept.");

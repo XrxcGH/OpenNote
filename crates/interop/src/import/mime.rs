@@ -5,8 +5,12 @@
 //! The reader splits the parts and decodes their transfer encoding, which is base64 or quoted-printable. It also
 //! flattens nested multiparts.
 
-use base64::engine::general_purpose::STANDARD;
+use base64::alphabet;
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, STANDARD};
+use base64::engine::DecodePaddingMode;
 use base64::Engine as _;
+
+use super::scan::percent_bytes;
 
 /// A part of a message, decoded.
 #[derive(Clone, Debug, Default)]
@@ -21,9 +25,19 @@ pub struct Part {
     pub id: Option<String>,
     /// A file name from `Content-Disposition` or the type's `name` parameter.
     pub file_name: Option<String>,
+    /// Whether the message marks the part as an attachment, and not as something to show in its text.
+    pub attached: bool,
+    /// The `multipart/alternative` containers around the part, outermost first: which one, and which of its versions
+    /// of the same content the part belongs to.
+    pub versions: Vec<(Container, usize)>,
+    /// Whether the body could not be decoded to its end.
+    pub damaged: bool,
     /// The decoded body.
     pub body: Vec<u8>,
 }
+
+/// Which container of a message: how deep it is, and how many parts come before it.
+pub type Container = (usize, usize);
 
 /// A parsed message.
 #[derive(Clone, Debug, Default)]
@@ -59,7 +73,7 @@ pub fn parse(bytes: &[u8]) -> Message {
     if let Some(start) = header(&headers, "content-type").and_then(|ct| param(&ct, "start")) {
         message.start = Some(start.trim_matches(['<', '>']).to_owned());
     }
-    read_entity(&headers, body, &mut message.parts, 0);
+    read_entity(&headers, body, &mut message.parts, &mut Vec::new(), 0);
     message
 }
 
@@ -123,14 +137,70 @@ fn param(value: &str, name: &str) -> Option<String> {
     None
 }
 
-fn read_entity(headers: &Headers, body: &[u8], parts: &mut Vec<Part>, depth: usize) {
+/// A file name parameter, in the plain form or in the forms of RFC 2231: `filename*=UTF-8''r%C3%A9sum%C3%A9.pdf`, and
+/// a long name cut into `filename*0`, `filename*1`, and so on.
+fn name_param(value: &str, name: &str) -> Option<String> {
+    if let Some(whole) = param(value, &format!("{name}*")) {
+        let (charset, text) = split_charset(&whole);
+        return Some(crate::text::decode_labelled(&percent_bytes(text), charset).text);
+    }
+    let mut charset = "utf-8".to_owned();
+    let mut bytes = Vec::new();
+    for n in 0.. {
+        if let Some(piece) = param(value, &format!("{name}*{n}*")) {
+            let (label, text) = if n == 0 {
+                split_charset(&piece)
+            } else {
+                ("", piece.as_str())
+            };
+            if n == 0 {
+                charset = label.to_owned();
+            }
+            bytes.extend(percent_bytes(text));
+        } else if let Some(piece) = param(value, &format!("{name}*{n}")) {
+            bytes.extend(piece.bytes());
+        } else {
+            break;
+        }
+    }
+    if bytes.is_empty() {
+        return param(value, name).map(|n| decode_words(&n));
+    }
+    Some(crate::text::decode_labelled(&bytes, &charset).text)
+}
+
+/// Splits `charset'language'text`. Text without the two marks is all text, in UTF-8.
+fn split_charset(value: &str) -> (&str, &str) {
+    let mut parts = value.splitn(3, '\'');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(charset), Some(_), Some(text)) => (charset, text),
+        _ => ("utf-8", value),
+    }
+}
+
+fn read_entity(
+    headers: &Headers,
+    body: &[u8],
+    parts: &mut Vec<Part>,
+    versions: &mut Vec<(Container, usize)>,
+    depth: usize,
+) {
     let content_type = header(headers, "content-type").unwrap_or_else(|| "text/plain".to_owned());
     let base = content_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     if base.starts_with("multipart/") && depth < MAX_DEPTH {
         if let Some(boundary) = param(&content_type, "boundary") {
-            for piece in split_multipart(body, &boundary) {
-                let (inner_headers, inner_body) = split_headers(piece);
-                read_entity(&inner_headers, inner_body, parts, depth + 1);
+            let container = (depth, parts.len());
+            let outside = versions.len();
+            for (n, piece) in split_multipart(body, &boundary).into_iter().enumerate() {
+                // A part may start with a blank line, and then it has no headers.
+                let (inner_headers, inner_body) = if piece.starts_with(b"\r\n") || piece.starts_with(b"\n") {
+                    (Headers::new(), trim_line_ends(piece))
+                } else {
+                    split_headers(piece)
+                };
+                versions.extend((base == "multipart/alternative").then_some((container, n)));
+                read_entity(&inner_headers, inner_body, parts, versions, depth + 1);
+                versions.truncate(outside);
             }
             return;
         }
@@ -138,10 +208,12 @@ fn read_entity(headers: &Headers, body: &[u8], parts: &mut Vec<Part>, depth: usi
     let encoding = header(headers, "content-transfer-encoding")
         .unwrap_or_default()
         .to_ascii_lowercase();
+    let mut damaged = false;
     let decoded = match encoding.as_str() {
         "base64" => {
-            let packed: Vec<u8> = body.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
-            STANDARD.decode(packed).unwrap_or_default()
+            let (bytes, whole) = decode_base64(body);
+            damaged = !whole;
+            bytes
         }
         "quoted-printable" => decode_quoted_printable(body),
         _ => body.to_vec(),
@@ -152,12 +224,45 @@ fn read_entity(headers: &Headers, body: &[u8], parts: &mut Vec<Part>, depth: usi
         charset: param(&content_type, "charset"),
         location: header(headers, "content-location").map(|l| l.trim().to_owned()),
         id: header(headers, "content-id").map(|i| i.trim().trim_matches(['<', '>']).to_owned()),
-        file_name: param(&disposition, "filename")
-            .or_else(|| param(&content_type, "name"))
-            .map(|n| decode_words(&n)),
+        file_name: name_param(&disposition, "filename").or_else(|| name_param(&content_type, "name")),
+        attached: disposition.trim_start().to_ascii_lowercase().starts_with("attachment"),
+        versions: versions.clone(),
+        damaged,
         body: decoded,
     });
 }
+
+/// Decodes base64, up to the first character that cannot be in it: some mailing lists add a footer in plain text.
+/// Returns the bytes, and whether everything could be decoded.
+fn decode_base64(body: &[u8]) -> (Vec<u8>, bool) {
+    let known = |b: &u8| b.is_ascii_alphanumeric() || b.is_ascii_whitespace() || b"+/=".contains(b);
+    let end = body.iter().position(|b| !known(b)).unwrap_or(body.len());
+    let packed: Vec<u8> = body[..end]
+        .iter()
+        .copied()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    let mut whole = body[end..].iter().all(u8::is_ascii_whitespace);
+    let mut out = Vec::with_capacity(packed.len() / 4 * 3);
+    for run in packed.split(|b| *b == b'=') {
+        // One letter holds less than a byte, so it is what is left of a group that was cut.
+        let cut = usize::from(run.len() % 4 == 1);
+        match LENIENT.decode(&run[..run.len() - cut]) {
+            Ok(bytes) => out.extend(bytes),
+            Err(_) => whole = false,
+        }
+        whole &= cut == 0;
+    }
+    (out, whole)
+}
+
+/// Base64 without its padding, which also takes a last letter with more bits than it needs.
+const LENIENT: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new()
+        .with_decode_padding_mode(DecodePaddingMode::RequireNone)
+        .with_decode_allow_trailing_bits(true),
+);
 
 /// The bodies between the boundary lines of a multipart body.
 fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
@@ -168,13 +273,15 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
     let mut at = 0;
     while at + marker.len() <= body.len() {
         let line_start = at == 0 || body[at - 1] == b'\n';
-        if line_start && body[at..].starts_with(marker) {
+        if line_start && is_boundary(&body[at..], marker) {
             starts.push(at);
             at += marker.len();
         } else {
             at += 1;
         }
     }
+    // A message that was cut short has no last boundary, so its last part ends with it.
+    starts.push(body.len());
     for pair in starts.windows(2) {
         let (from, to) = (pair[0] + marker.len(), pair[1]);
         let piece = &body[from..to];
@@ -184,6 +291,14 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
         pieces.push(trim_line_ends(piece));
     }
     pieces
+}
+
+/// Whether a line is this boundary, and not a longer one that starts the same way.
+fn is_boundary(line: &[u8], marker: &[u8]) -> bool {
+    line.strip_prefix(marker).is_some_and(|rest| {
+        let rest = rest.strip_prefix(b"--").unwrap_or(rest);
+        rest.first().is_none_or(u8::is_ascii_whitespace)
+    })
 }
 
 /// Removes the line break after a boundary and the one before the next.
@@ -233,7 +348,10 @@ pub fn decode_words(text: &str) -> String {
     while let Some(start) = rest.find("=?") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 2..];
-        let Some(word_end) = after.find("?=") else {
+        // The data starts after the second `?`, and may itself start with `=`, which is not the end of the word.
+        let data = after.match_indices('?').nth(1).map(|(at, _)| at + 1);
+        let end = data.and_then(|at| after[at..].find("?=").map(|end| at + end));
+        let Some(word_end) = end else {
             out.push_str(&rest[start..]);
             return out;
         };
@@ -316,5 +434,14 @@ mod tests {
         assert_eq!(decode_words("=?iso-8859-1?Q?caf=E9_noir?="), "caf\u{e9} noir");
         assert_eq!(decode_words("plain =? broken"), "plain =? broken");
         assert_eq!(decode_words("=?utf-8?B?QQ==?= =?utf-8?B?Qg==?="), "AB");
+    }
+
+    #[test]
+    fn an_encoded_word_may_start_with_an_encoded_letter() {
+        assert_eq!(
+            decode_words("=?UTF-8?Q?=C3=89t=C3=A9_2026?= plans"),
+            "\u{c9}t\u{e9} 2026 plans"
+        );
+        assert_eq!(decode_words("=?utf-8?q?=E2=82=AC?="), "\u{20ac}");
     }
 }

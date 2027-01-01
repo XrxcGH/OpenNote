@@ -214,25 +214,11 @@ impl<'a, 'b> Links<'a, 'b> {
 
     /// A picture written into the text as a `data:image/...;base64,` address becomes an asset of the page.
     fn data_image(&mut self, dest: &str, alt: &str) -> Option<Vec<Inline>> {
-        dest.get(..11).filter(|p| p.eq_ignore_ascii_case("data:image/"))?;
-        let (head, data) = dest.split_once(',')?;
-        let kind = head.get(11..)?.split(';').next()?.to_ascii_lowercase();
-        if !head.to_ascii_lowercase().ends_with(";base64") {
-            return None;
-        }
-        let extension = match kind.as_str() {
-            "jpeg" => "jpg",
-            "svg+xml" => "svg",
-            other => other,
-        };
-        let packed: String = data.chars().filter(|c| !c.is_whitespace()).collect();
-        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(packed) else {
+        let Some((name, mime, bytes)) = read_data_image(dest)? else {
             self.stats.images_missing += 1;
             return Some(vec![Inline::text("[image]")]);
         };
-        let id = self
-            .page
-            .add_asset(&format!("image.{extension}"), Some(&format!("image/{kind}")), bytes);
+        let id = self.page.add_asset(&name, Some(&mime), bytes);
         self.stats.images += 1;
         Some(vec![Inline::Image {
             dest: format!("asset:{id}"),
@@ -306,6 +292,25 @@ impl<'a, 'b> Links<'a, 'b> {
         self.loaded.insert(path.to_path_buf(), id);
         id
     }
+}
+
+/// Reads a `data:image/...;base64,` address as a file name, a media type, and the bytes. `None` when it is another kind
+/// of address, and `Some(None)` when its data is damaged.
+pub(super) fn read_data_image(dest: &str) -> Option<Option<(String, String, Vec<u8>)>> {
+    dest.get(..11).filter(|p| p.eq_ignore_ascii_case("data:image/"))?;
+    let (head, data) = dest.split_once(',')?;
+    let kind = head.get(11..)?.split(';').next()?.to_ascii_lowercase();
+    if !head.to_ascii_lowercase().ends_with(";base64") {
+        return None;
+    }
+    let extension = match kind.as_str() {
+        "jpeg" => "jpg",
+        "svg+xml" => "svg",
+        other => other,
+    };
+    let packed: String = data.chars().filter(|c| !c.is_whitespace()).collect();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(packed).ok();
+    Some(bytes.map(|bytes| (format!("image.{extension}"), format!("image/{kind}"), bytes)))
 }
 
 fn page_link(page: PageId) -> String {

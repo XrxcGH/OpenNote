@@ -90,6 +90,14 @@ impl NoteReader for LogseqReader {
         &["edn"]
     }
 
+    fn left_out(&self, path: &str) -> Option<&'static str> {
+        if path == "logseq" {
+            return Some("It holds Logseq's settings, and its backups of older versions of pages.");
+        }
+        let whiteboard = path.starts_with("whiteboards/") && path.ends_with(".edn");
+        whiteboard.then_some("OpenNote cannot read Logseq's whiteboards.")
+    }
+
     fn alias_names(&self, head: &str) -> Vec<String> {
         let (properties, _) = split_properties(head);
         let mut names = Vec::new();

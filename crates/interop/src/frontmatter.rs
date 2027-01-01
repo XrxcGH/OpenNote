@@ -83,29 +83,38 @@ impl FrontMatter {
         }
     }
 
-    /// Keys that a note does not use, for the report.
+    /// The date the note was created, from the first of its usual keys that holds one.
+    pub fn created(&self) -> Option<Timestamp> {
+        self.date(&CREATED)
+    }
+
+    /// The date the note last changed, from the first of its usual keys that holds one.
+    pub fn modified(&self) -> Option<Timestamp> {
+        self.date(&MODIFIED)
+    }
+
+    /// Keys that a note does not use, for the report. A date that cannot be read is one of them, and so is a second
+    /// date of the same kind.
     pub fn unused_keys(&self) -> Vec<&str> {
-        const USED: [&str; 10] = [
-            "title",
-            "created",
-            "updated",
-            "modified",
-            "date",
-            "tags",
-            "tag",
-            "created_time",
-            "aliases",
-            "alias",
-        ];
+        let read = |keys: &[&'static str]| keys.iter().copied().find(|key| self.date(&[key]).is_some());
+        let mut used = vec!["title", "tags", "tag", "aliases", "alias"];
+        used.extend(read(&CREATED));
+        used.extend(read(&MODIFIED));
         self.fields
             .iter()
             .map(|(key, _)| key.as_str())
-            .filter(|key| !USED.iter().any(|used| used.eq_ignore_ascii_case(key)))
+            .filter(|key| !used.iter().any(|used| used.eq_ignore_ascii_case(key)))
             .collect()
     }
 }
 
-/// Splits a note into its front matter and its body. Text with no front matter comes back whole.
+/// The keys that hold when a note was created, in the order they are tried.
+const CREATED: [&str; 4] = ["created", "created_time", "created_at", "date"];
+/// The keys that hold when a note last changed.
+const MODIFIED: [&str; 5] = ["updated", "updated_time", "updated_at", "modified", "last_modified"];
+
+/// Splits a note into its front matter and its body. Text with no front matter comes back whole, and so does a note
+/// that only starts with a rule (`---`) and has another one further down.
 pub fn split(text: &str) -> (Option<FrontMatter>, &str) {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let Some(rest) = text.strip_prefix("---") else {
@@ -118,6 +127,9 @@ pub fn split(text: &str) -> (Option<FrontMatter>, &str) {
     for line in rest.split_inclusive('\n') {
         let trimmed = line.trim_end();
         if trimmed == "---" || trimmed == "..." {
+            if !is_yaml(&rest[..offset]) {
+                return (None, text);
+            }
             let body = &rest[offset + line.len()..];
             return (
                 Some(parse_block(&rest[..offset])),
@@ -127,6 +139,32 @@ pub fn split(text: &str) -> (Option<FrontMatter>, &str) {
         offset += line.len();
     }
     (None, text)
+}
+
+/// Whether every line is one that front matter can hold, so text between two rules is not taken for it and lost.
+fn is_yaml(block: &str) -> bool {
+    let mut has_key = false;
+    let mut has_text = false;
+    for line in block.lines().filter(|l| !l.trim().is_empty()) {
+        has_text = true;
+        let inside = line.starts_with([' ', '\t', '-', ']', '}']);
+        if is_key_line(line) {
+            has_key = true;
+        } else if !line.starts_with('#') && !(inside && has_key) {
+            return false;
+        }
+    }
+    has_key || !has_text
+}
+
+/// Whether a line starts with a key: `title: Name`, `tags:`, or `title:Name`, but not a web address or a sentence.
+fn is_key_line(line: &str) -> bool {
+    line.split_once(':').is_some_and(|(key, value)| {
+        !key.is_empty()
+            && !key.starts_with([' ', '\t', '-', '#'])
+            && !key.contains([',', ';', '!', '?'])
+            && !value.starts_with("//")
+    })
 }
 
 fn parse_block(block: &str) -> FrontMatter {
@@ -288,6 +326,20 @@ mod tests {
         let (front, body) = split("# Title\n\n---\nnot front matter\n---");
         assert!(front.is_none());
         assert!(body.starts_with("# Title"));
+    }
+
+    #[test]
+    fn text_between_two_rules_is_not_front_matter() {
+        for note in [
+            "---\nAn opening line.\n\n---\n\nBody",
+            "---\n\n# Heading\n\nTime: nine.\nThen we met\n\n---\nBody",
+            "---\n- a list\n- of things\n---\nBody",
+            "---\nNote to self, and a rule: be kind\n---\nBody",
+        ] {
+            assert_eq!(split(note), (None, note));
+        }
+        let empty = split("---\n---\nBody");
+        assert_eq!(empty, (Some(FrontMatter::default()), "Body"));
     }
 
     #[test]

@@ -150,3 +150,24 @@ fn a_database_becomes_a_smart_table_with_column_types() {
         "the report names the types: {markdown}"
     );
 }
+
+/// A database's own file holds only what one view shows. The `_all` file holds every row.
+#[test]
+fn rows_that_a_view_hides_come_over() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let name = "Tasks 0123456789abcdef0123456789abcdef";
+    let write = |name: String, text: &str| std::fs::write(dir.path().join(name), text).expect("writes");
+    write(format!("{name}.csv"), "Name,Status\nOne,Done\n");
+    write(
+        format!("{name}_all.csv"),
+        "Name,Status,Owner\nOne,Done,Ann\nTwo,Open,Bob\n",
+    );
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    import_markdown_folder(dir.path(), &world.env(), &mut sink).expect("imports");
+    assert_eq!(sink.pages.len(), 1);
+    let BlockData::Table(table) = &page(&sink, "Tasks").blocks.iter().next().expect("a block").data else {
+        panic!("a table");
+    };
+    assert_eq!((table.rows.len(), table.columns.len()), (3, 3));
+}

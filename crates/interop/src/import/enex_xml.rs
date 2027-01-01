@@ -52,6 +52,10 @@ pub struct RawNote {
     pub source_url: String,
     /// Whether the note has an author, a location, or other details that OpenNote does not keep.
     pub has_details: bool,
+    /// The tasks of Evernote 10, which the file keeps beside the text: whether each is done, and its title.
+    pub tasks: Vec<(bool, String)>,
+    /// Whether a task has a due date, a reminder, or other details that OpenNote does not keep.
+    pub has_task_details: bool,
     /// The attachments.
     pub resources: Vec<RawResource>,
     /// The ENML text was past [`MAX_ELEMENT_TEXT`], so it was not kept.
@@ -130,6 +134,11 @@ impl Scanner {
         match name.as_str() {
             "note" => self.note = Some(RawNote::default()),
             "resource" => self.resource = Some(RawResource::default()),
+            "task" => {
+                if let Some(note) = self.note.as_mut() {
+                    note.tasks.push((false, String::new()));
+                }
+            }
             _ => {}
         }
         self.path.push(name);
@@ -182,6 +191,19 @@ impl Scanner {
             ("note", "content") => {
                 note.content = text;
                 note.too_big |= overflow;
+            }
+            ("task", "title") => {
+                if let Some(task) = note.tasks.last_mut() {
+                    task.1 = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                }
+            }
+            ("task", "taskstatus") => {
+                if let Some(task) = note.tasks.last_mut() {
+                    task.0 = text.trim().eq_ignore_ascii_case("completed");
+                }
+            }
+            ("task", "duedate" | "recurrence" | "taskflag") | ("reminder", _) => {
+                note.has_task_details |= !matches!(text.trim(), "" | "false");
             }
             ("note-attributes", "source-url") => note.source_url = text.trim().to_owned(),
             ("note-attributes", "author" | "latitude" | "longitude" | "altitude" | "reminder-order") => {

@@ -190,3 +190,54 @@ fn the_entry_point_runs_each_of_them_from_detection_alone() {
         assert_eq!(sink.pages.len(), pages, "{path}");
     }
 }
+
+fn write(root: &std::path::Path, name: &str, text: &[u8]) {
+    let path = root.join(name);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("creates");
+    std::fs::write(path, text).expect("writes");
+}
+
+#[test]
+fn logseq_backups_stay_behind_and_whiteboards_are_reported() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let root = dir.path().join("Graph");
+    write(&root, "pages/Plan.md", b"- See [[Old name]]");
+    write(&root, "pages/Named.md", b"alias:: Old name\n\n- Now");
+    write(
+        &root,
+        "logseq/bak/pages/Plan/2026-10-01T10_00_00.000Z.Desktop.md",
+        b"alias:: Old name\n\n- Old plan",
+    );
+    write(&root, "logseq/config.edn", b"{}");
+    write(&root, "whiteboards/Map.edn", b"{}");
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_logseq_folder(&root, &world.env(), &mut sink).expect("imports");
+    let mut titles: Vec<&str> = sink.pages.iter().map(|(_, p)| p.page.title.as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Named", "Plan"]);
+    let named = page(&sink, "Named").id;
+    assert!(
+        text(page(&sink, "Plan")).contains(&named.to_string()),
+        "the link finds the page, not its backup"
+    );
+    let report = report.to_markdown();
+    assert!(
+        report.contains("whiteboards/Map.edn") && report.contains("Skipped: logseq. "),
+        "{report}"
+    );
+}
+
+/// Takeout names a picture `.jpeg` in the note, and writes the file as `.jpg`.
+#[test]
+fn keep_pictures_are_found_under_the_ending_takeout_gives_them() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let note = br#"{"isTrashed":false,"title":"Photo","textContent":"",
+        "attachments":[{"filePath":"18a.b2.jpeg","mimetype":"image/jpeg"}]}"#;
+    write(dir.path(), "Keep/Photo.json", note);
+    write(dir.path(), "Keep/18a.b2.jpg", &opennote_interop::testing::png_bytes());
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_keep_folder(dir.path(), &world.env(), &mut sink).expect("imports");
+    assert_eq!(page(&sink, "Photo").assets.len(), 1, "{}", report.to_markdown());
+}

@@ -224,12 +224,17 @@ impl Builder {
                 link_type, dest_url, ..
             } => {
                 let dest = match link_type {
-                    LinkType::WikiLink { .. } => format!("{WIKI_PREFIX}{dest_url}"),
+                    LinkType::WikiLink { .. } => format!("{WIKI_PREFIX}{}", wiki_target(&dest_url)),
                     LinkType::Email => format!("mailto:{dest_url}"),
                     _ => dest_url.to_string(),
                 };
                 self.push_marks(|m| m.link = Some(dest));
             }
+            Tag::Image {
+                link_type: LinkType::WikiLink { .. },
+                dest_url,
+                ..
+            } => self.image = Some((wiki_target(&dest_url).to_owned(), String::new())),
             Tag::Image { dest_url, .. } => self.image = Some((dest_url.to_string(), String::new())),
             Tag::TableHead | Tag::TableRow => self.row.clear(),
             other => self.start_block(other),
@@ -481,4 +486,9 @@ impl Builder {
             notes: self.notes,
         }
     }
+}
+
+/// The target of a wiki link. In a table, Obsidian writes `[[Note\|label]]`, and the parser leaves the backslash on it.
+fn wiki_target(dest: &str) -> &str {
+    dest.strip_suffix('\\').unwrap_or(dest)
 }

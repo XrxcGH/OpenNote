@@ -49,8 +49,8 @@ impl NoteReader for MarkdownReader {
         let (front, body) = frontmatter::split(text);
         let front = front.unwrap_or_default();
         let title = front.text(&["title"]).unwrap_or(&note.stem).to_owned();
-        let created = front.date(&["created", "created_time", "created_at", "date"]);
-        let modified = front.date(&["updated", "updated_time", "updated_at", "modified", "last_modified"]);
+        let created = front.created();
+        let modified = front.modified();
         let mut parsed = parse(body, SoftBreaks::Hard);
         drop_leading_title(&mut parsed.blocks, &title);
         let mut report = PageReport::default();

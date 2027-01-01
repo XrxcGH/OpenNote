@@ -8,11 +8,12 @@
 
 use std::path::Path;
 
-use super::folder::{import_folder, NoteContent, NoteReader};
+use super::database::one_date;
+use super::folder::{import_folder, NoteContent, NoteReader, MAX_NOTE_BYTES};
 use super::markdown::{describe_parse, drop_leading_title};
 use super::scan::{has_notion_id, NoteFile};
 use super::sheet::{cell, typed_table_content};
-use crate::dates::parse_long_date;
+use crate::csv;
 use crate::doc::parse::{parse, SoftBreaks};
 use crate::doc::{Block, Inline};
 use crate::error::Result;
@@ -99,7 +100,24 @@ fn read_database(text: &str, note: &NoteFile) -> NoteContent {
         "database",
         "A Notion database became a smart table with its column types. Its views, filters, formulas, and          relations were not kept.",
     );
-    typed_table_content(text, strip_id(&note.stem), Some(simplified), true)
+    let all = every_row(text, note);
+    typed_table_content(
+        all.as_deref().unwrap_or(text),
+        strip_id(&note.stem),
+        Some(simplified),
+        true,
+    )
+}
+
+/// The text of the `_all` file beside a database's own file, when it has more rows: the own file holds only the rows
+/// that the filters of one view let through.
+fn every_row(text: &str, note: &NoteFile) -> Option<String> {
+    let path = note.path.with_file_name(format!("{}_all.csv", note.stem));
+    let size = std::fs::symlink_metadata(&path).ok().filter(|m| m.is_file())?.len();
+    let bytes = (size <= MAX_NOTE_BYTES).then(|| std::fs::read(&path).ok())??;
+    let all = crate::text::decode(&bytes).text;
+    let count = |text: &str| csv::rows(text, 1).count();
+    (count(&all) > count(text)).then_some(all)
 }
 
 /// Whether the database's own CSV sits beside an `_all` file.
@@ -174,10 +192,11 @@ fn split_properties(text: &str) -> (Vec<(String, String)>, &str) {
 fn apply_properties(properties: &[(String, String)], content: &mut NoteContent, report: &mut PageReport) {
     let mut table: Vec<Vec<Vec<Inline>>> = Vec::new();
     for (key, value) in properties {
+        let date = one_date(value);
         match key.to_lowercase().as_str() {
-            "created" | "created time" | "created at" => content.created = parse_long_date(value),
-            "last edited" | "last edited time" | "updated" | "last updated" => {
-                content.modified = parse_long_date(value)
+            "created" | "created time" | "created at" if date.is_some() => content.created = date,
+            "last edited" | "last edited time" | "updated" | "last updated" if date.is_some() => {
+                content.modified = date
             }
             "tags" | "tag" => content
                 .tags
@@ -249,6 +268,7 @@ fn callout_kind(line: &str) -> (&'static str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dates::parse_long_date;
 
     #[test]
     fn ids_come_off_names_and_extensions_stay_out_of_it() {
@@ -269,6 +289,25 @@ mod tests {
         assert!(rest.starts_with("Note"));
         let (props, _) = split_properties("Status: Done\n\nBody");
         assert_eq!(props.len(), 1, "a known key is enough");
+    }
+
+    #[test]
+    fn a_date_property_that_is_not_one_date_stays_in_the_table() {
+        let mut content = NoteContent::default();
+        let property = |k: &str, v: &str| (k.to_owned(), v.to_owned());
+        let properties = [
+            property("Created", "Ann Lee"),
+            property("Updated", "October 1, 2026 \u{2192} October 5, 2026"),
+            property("Last edited time", "October 1, 2026 9:30 AM"),
+        ];
+        let mut report = PageReport::default();
+        apply_properties(&properties, &mut content, &mut report);
+        assert!(content.created.is_none());
+        assert_eq!(content.modified, parse_long_date("October 1, 2026 9:30 AM"));
+        let Some(Block::Table { rows, .. }) = content.blocks.first() else {
+            panic!("a table of properties");
+        };
+        assert_eq!(rows.len(), 3, "the heading and both properties: {rows:?}");
     }
 
     #[test]
