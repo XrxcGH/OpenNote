@@ -62,11 +62,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 #### Protected sections
 
-- A section opens again after OpenNote stopped while it was switching to the section's other version.
+- A section opens again after OpenNote stopped while it was switching to the section's other version. Another device that opens the notebook during the switch changes nothing.
 - A password or Windows Hello change that fails no longer takes effect later, so the old password keeps opening the section.
 - A section whose section file is damaged stays protected and says so. Before, it could turn into an empty, readable section.
 - A note that another program changes while you protect or unlock its section is kept and encrypted too, instead of being lost.
-- Handwriting and attachments left readable without their page are encrypted at the next unlock.
+- Handwriting and attachments left readable without their page, and pages left by a copy or move that stopped halfway, are encrypted at the next unlock.
 - Changes that can't be applied to a protected page after a crash are kept encrypted, not in a readable file.
 - Switching to a section's other version removes the readable copies of attachments you opened.
 
