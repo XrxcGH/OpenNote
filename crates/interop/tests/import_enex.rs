@@ -240,3 +240,12 @@ fn every_check_box_of_a_note_keeps_its_state() {
     assert!(text.contains("- [x] New one\n- [ ] New two"), "{text}");
     assert!(!text.contains(['\u{e000}', '\u{e001}']), "{text}");
 }
+
+#[test]
+fn a_list_directly_inside_a_list_stays_a_list_under_the_item_above_it() {
+    let (sink, _) = import(&note_of(
+        "<ul><li><div>Top</div></li><ul><li><div>Under</div></li><li><div>Under too</div></li></ul><li><div>Next</div></li></ul>",
+    ));
+    let text = texts(&sink.pages[0].1.page);
+    assert_eq!(text.trim(), "- Top\n\n  - Under\n  - Under too\n\n- Next");
+}

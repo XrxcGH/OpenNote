@@ -235,6 +235,10 @@ impl<'a> Converter<'a> {
             let Node::Element(li) = child else {
                 continue;
             };
+            if matches!(li.name.as_str(), "ul" | "ol") {
+                self.list_in_list(li, marks, &mut items, &mut files);
+                continue;
+            }
             let mut inner = self.blocks_raw(&li.children, marks);
             let box_first = match inner.first() {
                 Some(Piece::Task(done, _)) => Some(*done),
@@ -265,6 +269,25 @@ impl<'a> Converter<'a> {
             }));
         }
         pieces.extend(files);
+    }
+
+    /// A list directly inside a list, which Evernote and OneNote write for a deeper level: it goes under the item
+    /// before it.
+    fn list_in_list(&mut self, e: &Element, marks: &Marks, items: &mut Vec<Item>, files: &mut Vec<Piece>) {
+        let mut inner = Vec::new();
+        self.list(e, marks, &mut inner);
+        if items.is_empty() {
+            items.push(Item {
+                task: None,
+                blocks: Vec::new(),
+            });
+        }
+        for piece in inner {
+            match (piece, items.last_mut()) {
+                (Piece::Block(block), Some(item)) => item.blocks.push(block),
+                (other, _) => files.push(other),
+            }
+        }
     }
 
     fn inline(&mut self, e: &Element, marks: &Marks, line: &mut Line) {
