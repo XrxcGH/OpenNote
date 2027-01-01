@@ -8,7 +8,15 @@ import type { MarkdownCache } from '../../../editor/markdown';
 import type { BeforeExitAnswer } from '../../../registries/types';
 import { sendingPage } from '../../../services/pages/saveHealth';
 import { PageServiceError } from '../../../services/pages/types';
-import type { AppliedFrame, BlockId, Edit, EditBatch, JsonPatch, OpenPage, TxnAck } from '../../../services/pages/types';
+import type {
+  AppliedFrame,
+  BlockId,
+  Edit,
+  EditBatch,
+  JsonPatch,
+  OpenPage,
+  TxnAck,
+} from '../../../services/pages/types';
 import { t } from '../../../strings/t';
 import { showToast } from '../../../ui/toast';
 import { describeStep } from './describe';
