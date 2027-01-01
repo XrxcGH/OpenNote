@@ -222,3 +222,21 @@ fn cells_that_span_rows_and_columns_keep_the_others_in_their_columns() {
         report.to_markdown()
     );
 }
+
+#[test]
+fn every_check_box_of_a_note_keeps_its_state() {
+    let (sink, _) = import(&note_of(
+        "<div><en-todo checked=\"true\"/>One<br/><en-todo/>Two<br/>plain</div>\
+         <div>Maybe <en-todo/>three</div>\
+         <ul style=\"--en-todo:true;\"><li style=\"--en-checked:true;\"><div>New one</div></li>\
+         <li style=\"--en-checked:false;\"><div>New two</div></li></ul>",
+    ));
+    let text = texts(&sink.pages[0].1.page);
+    assert!(text.contains("- [x] One\n- [ ] Two\n"), "{text}");
+    assert!(
+        text.contains("plain") && text.contains("Maybe \u{2610} three"),
+        "{text}"
+    );
+    assert!(text.contains("- [x] New one\n- [ ] New two"), "{text}");
+    assert!(!text.contains(['\u{e000}', '\u{e001}']), "{text}");
+}

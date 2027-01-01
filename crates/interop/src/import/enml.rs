@@ -9,7 +9,7 @@ mod line;
 mod style;
 mod table;
 
-use self::line::{merge_tasks, trim_line, Line, TODO_DONE, TODO_OPEN};
+use self::line::{merge_tasks, show_boxes, trim_line, Line, TODO_DONE, TODO_OPEN};
 use self::style::{code, parse_color};
 use super::xmltree::{Element, Node};
 use crate::dest::{self, ImportLink};
@@ -224,6 +224,7 @@ impl<'a> Converter<'a> {
         }
         let mut inlines = std::mem::take(&mut line.inlines);
         trim_line(&mut inlines);
+        show_boxes(&mut inlines);
         inlines
     }
 
@@ -235,11 +236,12 @@ impl<'a> Converter<'a> {
                 continue;
             };
             let mut inner = self.blocks_raw(&li.children, marks);
-            let task = match inner.first() {
+            let box_first = match inner.first() {
                 Some(Piece::Task(done, _)) => Some(*done),
                 _ => None,
             };
-            if task.is_some() {
+            let task = box_first.or_else(|| checklist_state(e, li));
+            if box_first.is_some() {
                 if let Piece::Task(_, inlines) = inner.remove(0) {
                     inner.insert(0, Piece::Block(Block::Paragraph(inlines)));
                 }
@@ -422,6 +424,13 @@ impl<'a> Converter<'a> {
             }
         }
     }
+}
+
+/// Whether an item of an Evernote 10 checklist is checked, which only the styles of the list and the item say.
+fn checklist_state(list: &Element, item: &Element) -> Option<bool> {
+    let says = |e: &Element, what: &str| e.attr("style").is_some_and(|s| s.replace(' ', "").contains(what));
+    let checked = says(item, "--en-checked:true");
+    (checked || says(item, "--en-checked:false") || says(list, "--en-todo:true")).then_some(checked)
 }
 
 fn has_class(e: &Element, class: &str) -> bool {
