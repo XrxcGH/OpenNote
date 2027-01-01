@@ -46,7 +46,7 @@ OneNote files come over without a Microsoft account. Pick a section file (`.one`
 
 Text, headings, lists, to-do tags, tables, pictures, and attached files come over. Other tags become page tags. Ink and other content that Microsoft does not describe in its published format are listed in the review. A password-protected section is skipped; unlock it in OneNote first. To make a package, in OneNote choose File, then Export, then OneNote Package.
 
-A Word file keeps its styles, lists, paper size and margins, headers and footers, footnotes, and endnotes. Its comments come over with their replies, and its tracked changes become suggestions with their authors and times. Hidden text comes in visible, so nothing is lost. The review counts each of them. Word equations aren't imported yet, and the review lists them.
+A Word file keeps its styles, lists, paper size and margins, headers and footers, footnotes, and endnotes. Its comments come over with their replies, and its tracked changes become suggestions with their authors and times. Hidden text comes in visible, so nothing is lost. The review counts each of them. Equations come in as math, and the review counts the ones that can't.
 
 Charts and clip art that Word and PowerPoint save as EMF or WMF pictures come over as sharp SVG pictures. If one is damaged, it becomes its description in brackets and the review counts it.
 
@@ -160,7 +160,7 @@ A name that is already taken is never overwritten. The new file gets a number af
 
 To keep every copy current, press Ctrl+K and choose Sync Dropbox, Box, and WebDAV copies. OpenNote sends again each page you changed since it was sent, and each section or notebook copy, over the file that is already there. It runs when you choose it. To have it done for you, choose Keep Dropbox, Box, and WebDAV copies up to date automatically. While OpenNote is open, a few minutes after start and then every 15 minutes, any copy whose page changed is sent again, quietly. A page's PDF is made from the screen, so its PDF copy is sent only while that page is open. Choose Stop keeping Dropbox, Box, and WebDAV copies up to date automatically to turn it off.
 
-An update replaces the file in the cloud, including any changes made to it there. A copy is only updated in the account it was sent from. If you switched accounts, or sent the copy with an older version of OpenNote, send it again. Protected sections are no longer sent automatically, and the old copy stays readable. If some pages can't be exported, the copy is left as it was.
+If someone changed the file in the cloud since you sent it, OpenNote asks before an update replaces their changes. An automatic update leaves that file alone and tells you once. A copy is only updated in the account it was sent from. If you switched accounts, or sent the copy with an older version of OpenNote, send it again. Protected sections are no longer sent automatically, and the old copy stays readable. If some pages can't be exported, the copy is left as it was.
 
 iCloud has no sign-in that an app can use. Send a copy to the `iCloud Drive` folder on this PC instead, and iCloud for Windows uploads it.
 

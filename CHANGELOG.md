@@ -24,7 +24,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - You can't remove a section's protection while another version that sync kept still needs its password. OpenNote asks you to switch to that version or remove it first.
 - While a filter hides rows that would change or move, OpenNote no longer merges, inserts, or deletes cells. Clear the filter first.
 
+- When you update a copy on a cloud service and someone else changed it there, OpenNote asks before it replaces their changes. Automatic updates leave such a copy alone and tell you.
+
 ### Fixed
+
+#### Sync, tasks, and connected services
+
+- A notebook whose folder you replaced with a link is no longer deleted on your other devices.
+- A page you restore more than a week after you deleted it reaches your other devices.
+- "Trust the storage as it is" no longer leaves out what other devices synced just before.
+- Sharing to Slack or Teams, and handing in an assignment, send only the page you started from.
+- A course or Readwise sync keeps what you typed in the blocks it made.
+- Task sync keeps a ticked task's time, makes no duplicates after it stops halfway, and removes nothing because a list was lost.
+- WebDAV accounts connect, also on a server with its own port or a local address.
+- Sync with a WebDAV server works when the address has spaces, and makes the folder if it's missing.
+- Large files have enough time to transfer on a slow connection.
+- If you change accounts while OpenNote renews a sign-in, it no longer uses the old account.
+- A damaged or locked connections file no longer makes OpenNote forget your accounts.
+- If sync setup stops halfway, OpenNote still shows the new recovery key when you try again before you close the app.
+
+#### Importing
+
+- Word: equations, symbols, a picture at the start of a page, and rows in content controls come over.
+- Lists, code, quotes, and tables inside table cells come over from Evernote, web pages, and Word. Cells after a merged cell stay in their column.
+- Markdown: a note that starts with a line of three hyphens keeps its text.
+- Email: every part of the text comes over, and attachments keep their names.
+- Notion: rows that a view hides and date ranges come over, and a large export in several ZIP files imports as one notebook.
+- OneNote: pictures, files, and tables inside a table come over. A page that fails halfway leaves no half page behind.
+- Anki: every field of a note comes over, not only the first two.
+- Spreadsheets: very small numbers no longer become 0, and times no longer become dates.
+- OpenDocument: deleted text and comments no longer come in as ordinary text.
+- Files in a ZIP file whose names differ only in capitals or special characters all come over.
+- One file that is too big, or a folder that can't be read, no longer stops an import. The report names what was left out.
+- Encrypted Evernote text no longer leaves unreadable characters in code blocks.
 
 #### Protected sections
 
