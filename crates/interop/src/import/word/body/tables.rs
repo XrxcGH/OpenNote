@@ -4,11 +4,25 @@ use super::{Item, Kind, Reader};
 use crate::doc::{Block, Inline};
 use crate::import::sheet::MAX_TABLE_CELLS;
 use crate::import::word::styles::{child, children, val};
-use crate::import::xmltree::Element;
+use crate::import::xmltree::{Element, Node};
 
 /// The most grid columns one table cell may span when the table names no grid. Word itself makes tables of at most
 /// 63 columns.
 const MAX_SPAN: usize = 64;
+
+/// The rows of a table or the cells of a row, in order, with those inside content controls and custom XML.
+fn parts<'e>(parent: &'e Element, name: &str, found: &mut Vec<&'e Element>) {
+    for node in &parent.children {
+        let Node::Element(e) = node else {
+            continue;
+        };
+        match e.name.as_str() {
+            part if part == name => found.push(e),
+            "w:sdt" | "w:sdtcontent" | "w:customxml" => parts(e, name, found),
+            _ => {}
+        }
+    }
+}
 
 impl Reader<'_> {
     pub(super) fn table(&mut self, tbl: &Element) -> Option<Block> {
@@ -25,11 +39,15 @@ impl Reader<'_> {
         let grid = child(tbl, "w:tblgrid").map_or(0, |g| children(g, "w:gridcol").count());
         let widest = if grid == 0 { MAX_SPAN } else { grid.min(MAX_SPAN) };
         let mut budget = MAX_TABLE_CELLS;
-        for (index, tr) in children(tbl, "w:tr").enumerate() {
+        let (mut trs, mut tcs) = (Vec::new(), Vec::new());
+        parts(tbl, "w:tr", &mut trs);
+        for (index, tr) in trs.into_iter().enumerate() {
             let is_header = child(tr, "w:trpr").is_some_and(|p| child(p, "w:tblheader").is_some());
             header |= is_header && index == 0;
             let mut cells = Vec::new();
-            for tc in children(tr, "w:tc") {
+            tcs.clear();
+            parts(tr, "w:tc", &mut tcs);
+            for tc in tcs.iter().copied() {
                 let props = child(tc, "w:tcpr");
                 let span: usize = props
                     .and_then(|p| val(p, "w:gridspan"))

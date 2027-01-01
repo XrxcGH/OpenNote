@@ -389,3 +389,20 @@ fn symbols_come_over_as_the_characters_they_show() {
     let (_, general, _) = skipped_of(&unknown);
     assert_eq!(general, ["1 symbol"]);
 }
+
+#[test]
+fn rows_and_cells_inside_content_controls_come_over() {
+    let cell = |text: &str| format!("<w:tc><w:p>{}</w:p></w:tc>", plain(text));
+    let control = |inner: &str| format!("<w:sdt><w:sdtPr/><w:sdtContent>{inner}</w:sdtContent></w:sdt>");
+    let row = |cells: &str| format!("<w:tr>{cells}</w:tr>");
+    let body = format!(
+        "<w:tbl>{}{}{}</w:tbl>",
+        row(&(cell("Name") + &cell("City"))),
+        row(&(control(&cell("Ann")) + &cell("Oslo"))),
+        control(&(control(&row(&(cell("Bob") + &cell("Rome")))) + &row(&(cell("Cy") + &cell("Bern"))))),
+    );
+    assert_eq!(
+        table_of(&import_bytes(&docx(&body, &[]))),
+        [["Name", "City"], ["Ann", "Oslo"], ["Bob", "Rome"], ["Cy", "Bern"]]
+    );
+}
