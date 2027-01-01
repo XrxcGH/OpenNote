@@ -10,6 +10,7 @@ import { AttrStep } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import type { EditorHost } from '../host';
+import { readBrowserSelection } from '../keySelection';
 import { META_HIGHLIGHT } from '../meta';
 import type { Token, TokenKind } from './engine';
 import styles from './code.module.css';
@@ -195,6 +196,8 @@ class IdleHighlighter {
 
   private work(deadline: Deadline): void {
     if (this.destroyed) return;
+    // The new colors redraw the text with the editor's selection, so read a click it has not read yet.
+    readBrowserSelection(this.view);
     const state = key.getState(this.view.state);
     const pos = state?.dirty[0];
     if (state === undefined || pos === undefined) return;

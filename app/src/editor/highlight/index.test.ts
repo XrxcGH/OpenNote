@@ -205,3 +205,15 @@ describe('the grammar map', () => {
     expect(grammarReady(python.grammar)).toBe(true);
   });
 });
+
+describe('a click the editor has not read yet', () => {
+  it('is kept when colors arrive', () => {
+    const editor = highlighted('Text\n\n```js\nconst a = 1;\n```');
+    editor.view.focus();
+    // A click moves the browser's selection at once. The event that tells the editor comes in a later task.
+    document.getSelection()!.collapse(editor.view.dom.querySelector('p')!.firstChild, 2);
+    runIdle();
+    expect(colored(editor, 'keyword')).toEqual(['const']);
+    expect(editor.state.selection.head).toBe(3);
+  });
+});

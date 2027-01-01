@@ -14,6 +14,7 @@ import { getLocation } from '../../../app/location';
 import type { EditorHost } from '../../../editor/host';
 import { LISTS_META } from '../../../editor/extensions/listItem';
 import { newId } from '../../../editor/ids';
+import { readBrowserSelection } from '../../../editor/keySelection';
 import { META_ELEMENT_DATA, META_HIGHLIGHT, META_REMOTE } from '../../../editor/meta';
 import { t } from '../../../strings/t';
 import { queueInternals, shownMounted } from '../../page';
@@ -259,6 +260,8 @@ class ElementLayer {
   /** Sets the elements' data, and gives the editor the block's list definitions for its numbering. */
   private apply(data: LineData, lists: unknown): void {
     if (this.view.isDestroyed) return;
+    // A redraw puts the editor's selection back, so it reads a click it has not read yet.
+    readBrowserSelection(this.view);
     const tr = this.view.state.tr;
     const changed = applyLineData(tr, data);
     if (lists !== undefined) tr.setMeta(LISTS_META, lists);
@@ -311,6 +314,7 @@ class ElementLayer {
     const mounted = this.mounted ?? shownMounted.get();
     const page = pageOf(mounted);
     if (this.dead || this.view.isDestroyed || !block || !page || !this.tracked) return;
+    readBrowserSelection(this.view);
     const tr = this.view.state.tr;
     if (ensureIds(tr, newId)) {
       // The new IDs are part of this write, so they must not start another delay.

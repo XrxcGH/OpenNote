@@ -9,6 +9,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { getLocation } from '../../../app/location';
+import { readBrowserSelection } from '../../../editor/keySelection';
 import { parseLinks } from '../../../services/search/text';
 import type { LinkRef } from '../../../services/search/types';
 import { t } from '../../../strings/t';
@@ -149,7 +150,10 @@ function linkPlugin(): Plugin<LinkState> {
       const wanted = () => requestResolutions(pageLinkKey.getState(view.state)?.links ?? []);
       wanted();
       const stop = onResolutions(() => {
-        if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(REFRESH, true).setMeta('addToHistory', false));
+        if (view.isDestroyed) return;
+        // A redraw puts the editor's selection back, so it reads a click it has not read yet.
+        readBrowserSelection(view);
+        view.dispatch(view.state.tr.setMeta(REFRESH, true).setMeta('addToHistory', false));
       });
       return {
         update() {
