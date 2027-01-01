@@ -196,6 +196,11 @@ fn convert_message(bytes: &[u8], name: &str, env: &ImportEnv<'_>) -> Result<Conv
         ),
         "The message refers to a picture that the file does not hold.",
     );
+    report.simplified_count(
+        message.parts.iter().filter(|p| p.damaged).count(),
+        ("damaged part of the message", "damaged parts of the message"),
+        "The part could be read only up to the damage.",
+    );
     report.skipped_count(
         too_big,
         ("attachment past the size limit", "attachments past the size limit"),
@@ -357,5 +362,27 @@ mod tests {
             "{text}"
         );
         assert_eq!(files(&page), ["a.pdf", "attachment-2"], "{report}");
+    }
+
+    #[test]
+    fn a_part_that_is_cut_short_keeps_what_can_be_read_and_is_reported() {
+        let (page, report) = page_of(
+            "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\nNo headers here\r\n\
+             --b\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n\
+             JVBERi0xLjQKJVBERi0xLjQK!\r\n\
+             --b\r\nContent-Type: application/zip; name=last.zip\r\nContent-Transfer-Encoding: base64\r\n\r\nUEsDBAo",
+        );
+        assert!(text_of(&page).contains("No headers here"), "{}", text_of(&page));
+        assert_eq!(files(&page), ["a.pdf", "last.zip"], "{report}");
+        assert!(report.contains("1 damaged part"), "{report}");
+    }
+
+    #[test]
+    fn a_boundary_that_starts_like_another_does_not_end_it() {
+        let (page, _) = page_of(
+            "Content-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: multipart/alternative; boundary=b2\n\n\
+             --b2\nContent-Type: text/plain\n\nplain\n--b2\nContent-Type: text/html\n\n<p>Rich</p>\n--b2--\n\n--b--\n",
+        );
+        assert_eq!(text_of(&page), "Rich");
     }
 }

@@ -5,7 +5,9 @@
 //! The reader splits the parts and decodes their transfer encoding, which is base64 or quoted-printable. It also
 //! flattens nested multiparts.
 
-use base64::engine::general_purpose::STANDARD;
+use base64::alphabet;
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, STANDARD};
+use base64::engine::DecodePaddingMode;
 use base64::Engine as _;
 
 use super::scan::percent_bytes;
@@ -28,6 +30,8 @@ pub struct Part {
     /// The `multipart/alternative` containers around the part, outermost first: which one, and which of its versions
     /// of the same content the part belongs to.
     pub versions: Vec<(Container, usize)>,
+    /// Whether the body could not be decoded to its end.
+    pub damaged: bool,
     /// The decoded body.
     pub body: Vec<u8>,
 }
@@ -188,7 +192,12 @@ fn read_entity(
             let container = (depth, parts.len());
             let outside = versions.len();
             for (n, piece) in split_multipart(body, &boundary).into_iter().enumerate() {
-                let (inner_headers, inner_body) = split_headers(piece);
+                // A part may start with a blank line, and then it has no headers.
+                let (inner_headers, inner_body) = if piece.starts_with(b"\r\n") || piece.starts_with(b"\n") {
+                    (Headers::new(), trim_line_ends(piece))
+                } else {
+                    split_headers(piece)
+                };
                 versions.extend((base == "multipart/alternative").then_some((container, n)));
                 read_entity(&inner_headers, inner_body, parts, versions, depth + 1);
                 versions.truncate(outside);
@@ -199,10 +208,12 @@ fn read_entity(
     let encoding = header(headers, "content-transfer-encoding")
         .unwrap_or_default()
         .to_ascii_lowercase();
+    let mut damaged = false;
     let decoded = match encoding.as_str() {
         "base64" => {
-            let packed: Vec<u8> = body.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
-            STANDARD.decode(packed).unwrap_or_default()
+            let (bytes, whole) = decode_base64(body);
+            damaged = !whole;
+            bytes
         }
         "quoted-printable" => decode_quoted_printable(body),
         _ => body.to_vec(),
@@ -216,9 +227,42 @@ fn read_entity(
         file_name: name_param(&disposition, "filename").or_else(|| name_param(&content_type, "name")),
         attached: disposition.trim_start().to_ascii_lowercase().starts_with("attachment"),
         versions: versions.clone(),
+        damaged,
         body: decoded,
     });
 }
+
+/// Decodes base64, up to the first character that cannot be in it: some mailing lists add a footer in plain text.
+/// Returns the bytes, and whether everything could be decoded.
+fn decode_base64(body: &[u8]) -> (Vec<u8>, bool) {
+    let known = |b: &u8| b.is_ascii_alphanumeric() || b.is_ascii_whitespace() || b"+/=".contains(b);
+    let end = body.iter().position(|b| !known(b)).unwrap_or(body.len());
+    let packed: Vec<u8> = body[..end]
+        .iter()
+        .copied()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    let mut whole = body[end..].iter().all(u8::is_ascii_whitespace);
+    let mut out = Vec::with_capacity(packed.len() / 4 * 3);
+    for run in packed.split(|b| *b == b'=') {
+        // One letter holds less than a byte, so it is what is left of a group that was cut.
+        let cut = usize::from(run.len() % 4 == 1);
+        match LENIENT.decode(&run[..run.len() - cut]) {
+            Ok(bytes) => out.extend(bytes),
+            Err(_) => whole = false,
+        }
+        whole &= cut == 0;
+    }
+    (out, whole)
+}
+
+/// Base64 without its padding, which also takes a last letter with more bits than it needs.
+const LENIENT: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new()
+        .with_decode_padding_mode(DecodePaddingMode::RequireNone)
+        .with_decode_allow_trailing_bits(true),
+);
 
 /// The bodies between the boundary lines of a multipart body.
 fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
@@ -229,13 +273,15 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
     let mut at = 0;
     while at + marker.len() <= body.len() {
         let line_start = at == 0 || body[at - 1] == b'\n';
-        if line_start && body[at..].starts_with(marker) {
+        if line_start && is_boundary(&body[at..], marker) {
             starts.push(at);
             at += marker.len();
         } else {
             at += 1;
         }
     }
+    // A message that was cut short has no last boundary, so its last part ends with it.
+    starts.push(body.len());
     for pair in starts.windows(2) {
         let (from, to) = (pair[0] + marker.len(), pair[1]);
         let piece = &body[from..to];
@@ -245,6 +291,14 @@ fn split_multipart<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
         pieces.push(trim_line_ends(piece));
     }
     pieces
+}
+
+/// Whether a line is this boundary, and not a longer one that starts the same way.
+fn is_boundary(line: &[u8], marker: &[u8]) -> bool {
+    line.strip_prefix(marker).is_some_and(|rest| {
+        let rest = rest.strip_prefix(b"--").unwrap_or(rest);
+        rest.first().is_none_or(u8::is_ascii_whitespace)
+    })
 }
 
 /// Removes the line break after a boundary and the one before the next.
