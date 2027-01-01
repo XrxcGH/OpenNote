@@ -90,6 +90,14 @@ pub(super) fn convert_parts<R: Read + Seek>(
         "Each became a line of text in its cell.",
     );
     report.simplified_count(
+        stats.cell_lists,
+        (
+            "list in a table cell or text box",
+            "lists in table cells and text boxes",
+        ),
+        "Each item became a line of text with its number or bullet.",
+    );
+    report.simplified_count(
         stats.text_boxes,
         ("text box", "text boxes"),
         "Each became ordinary paragraphs after its place in the text.",
@@ -156,6 +164,7 @@ struct Stats {
     text_boxes: usize,
     notes: usize,
     drawings: usize,
+    cell_lists: usize,
     deletions: usize,
     comments: usize,
 }
@@ -291,7 +300,18 @@ impl Walker<'_> {
                     self.stats.deletions += regions.filter(|r| r.first("text:deletion").is_some()).count();
                 }
                 "office:annotation" => self.stats.comments += 1,
-                "draw:frame" | "draw:g" | "draw:custom-shape" => self.stats.drawings += 1,
+                // A picture or text box that is tied to the page instead of a paragraph.
+                "draw:frame" => {
+                    let mut content = Vec::new();
+                    self.frame(child, &mut content);
+                    while matches!(content.last(), Some(Inline::HardBreak)) {
+                        content.pop();
+                    }
+                    if !content.is_empty() {
+                        out.push(Block::Paragraph(content));
+                    }
+                }
+                "draw:g" | "draw:custom-shape" => self.stats.drawings += 1,
                 // Sections, tables of contents, and anything else that wraps blocks.
                 _ => self.blocks(child, out),
             }
@@ -337,6 +357,9 @@ impl Walker<'_> {
     fn paragraph_with(&mut self, element: &Element, marks: &Marks) -> Vec<Inline> {
         let mut out = Vec::new();
         self.inlines(element, marks, &mut out);
+        while matches!(out.last(), Some(Inline::HardBreak)) {
+            out.pop();
+        }
         // Trailing and leading spaces make a paragraph look empty, so they go.
         trim(&mut out);
         out
@@ -400,8 +423,14 @@ impl Walker<'_> {
         }
         if let Some(text_box) = frame.first("draw:text-box") {
             self.stats.text_boxes += 1;
-            let text = text_box.all_text();
-            push_text(out, text.trim(), &Marks::none());
+            let lines = self.cell(text_box);
+            if !lines.is_empty() {
+                if !out.is_empty() {
+                    out.push(Inline::HardBreak);
+                }
+                out.extend(lines);
+                out.push(Inline::HardBreak);
+            }
             return;
         }
         self.stats.drawings += 1;
@@ -509,9 +538,35 @@ impl Walker<'_> {
         rows.push(cells);
     }
 
+    /// The items of a list as lines of a cell, which holds only text.
+    fn cell_list(&mut self, list: &Element, out: &mut Vec<Inline>) {
+        let style = list.attr("text:style-name").unwrap_or("");
+        let ordered = self.styles.ordered.get(style).copied().unwrap_or(false);
+        for (n, item) in list.elements("text:list-item").enumerate() {
+            let sign = if ordered {
+                format!("{}. ", n + 1)
+            } else {
+                "\u{2022} ".to_owned()
+            };
+            let content = self.cell(item);
+            if !content.is_empty() {
+                if !out.is_empty() {
+                    out.push(Inline::HardBreak);
+                }
+                out.push(Inline::text(sign));
+                out.extend(content);
+            }
+        }
+    }
+
     fn cell(&mut self, cell: &Element) -> Vec<Inline> {
         let mut out = Vec::new();
         for child in cell.kids() {
+            if child.name == "text:list" {
+                self.stats.cell_lists += 1;
+                self.cell_list(child, &mut out);
+                continue;
+            }
             let line = match child.name.as_str() {
                 "text:p" | "text:h" => self.paragraph(child),
                 "table:table" => {
@@ -779,5 +834,25 @@ mod tests {
         assert_eq!(blocks, ["The price is 5."]);
         assert!(report.contains(&"1 tracked deletion".to_owned()), "{report:?}");
         assert!(report.contains(&"1 comment".to_owned()), "{report:?}");
+    }
+
+    #[test]
+    fn text_boxes_and_lists_in_cells_keep_their_pictures_and_lines() {
+        // LibreOffice puts a picture with a caption into a text box, and a picture tied to the page outside the text.
+        let picture = r#"<draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame>"#;
+        let (blocks, _) = shown(&format!(
+            "<text:p>See<draw:frame><draw:text-box><text:p>{picture}Figure 1</text:p><text:p>By Ann</text:p>\
+             </draw:text-box></draw:frame></text:p>"
+        ));
+        assert!(blocks[0].starts_with("See\\\n![](asset:"), "{blocks:?}");
+        assert!(blocks[0].ends_with(")Figure 1\\\nBy Ann"), "{blocks:?}");
+        let (blocks, _) = shown(&format!("{picture}<text:p>Text</text:p>"));
+        assert_eq!(blocks, ["picture", "Text"]);
+        let (blocks, _) = shown(
+            "<table:table><table:table-row><table:table-cell><text:p>To do</text:p><text:list>\
+             <text:list-item><text:p>Milk</text:p></text:list-item><text:list-item><text:p>Eggs</text:p>\
+             </text:list-item></text:list></table:table-cell></table:table-row></table:table>",
+        );
+        assert_eq!(blocks, ["To do\\\n\u{2022} Milk\\\n\u{2022} Eggs"]);
     }
 }
