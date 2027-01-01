@@ -53,6 +53,7 @@ pub struct SettingsStore {
     document: Mutex<Document>,
     read_only: bool,
     writer: Option<Writer>,
+    channel_moved: bool,
 }
 
 /// The store and what the interface learns about the load.
@@ -73,7 +74,8 @@ impl SettingsStore {
     pub fn load(paths: &Paths) -> Loaded {
         let read = load::read(paths);
         let writer = Writer::spawn(paths.settings_file.clone(), SAVE_DELAY, "settings");
-        let store = Self::from_raw(read.raw, read.read_only, Some(writer));
+        let mut store = Self::from_raw(read.raw, read.read_only, Some(writer));
+        store.channel_moved = read.channel_moved;
         if read.needs_write {
             store.save(&store.document().raw, true);
         }
@@ -96,7 +98,13 @@ impl SettingsStore {
             }),
             read_only,
             writer,
+            channel_moved: false,
         }
+    }
+
+    /// This start's migration moved the update channel.
+    pub fn channel_moved(&self) -> bool {
+        self.channel_moved
     }
 
     /// The typed view of the current settings.

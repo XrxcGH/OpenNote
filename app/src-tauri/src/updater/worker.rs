@@ -49,6 +49,9 @@ pub fn run(service: &Service, receiver: &Receiver<Message>) {
         match receiver.recv_timeout(wait) {
             Ok(Message::Start) => {
                 started = true;
+                if service.channel_moved() {
+                    forget_backoff(service);
+                }
                 plan(service, &mut scheduler);
             }
             Ok(Message::Check) => check(service, &mut scheduler, Trigger::Person),

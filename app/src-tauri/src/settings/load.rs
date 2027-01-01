@@ -29,6 +29,8 @@ pub struct Read {
     pub read_only: bool,
     /// The document changed on the way in (restored or migrated), so it should be written.
     pub needs_write: bool,
+    /// Migrating moved the update channel.
+    pub channel_moved: bool,
     pub notices: Vec<Notice>,
 }
 
@@ -39,6 +41,7 @@ impl Read {
             first_run: false,
             read_only: false,
             needs_write: false,
+            channel_moved: false,
             notices: Vec::new(),
         }
     }
@@ -123,6 +126,7 @@ fn prepare(mut read: Read, source: &Path, paths: &Paths) -> Read {
     let files = (source, paths.backups.as_path());
     match migrate_with_backup(&read.raw, files, migrate::MIGRATIONS, SCHEMA_VERSION) {
         Ok(migrated) => {
+            read.channel_moved = migrate::channel_moved(&read.raw, &migrated);
             read.raw = migrated;
             read.needs_write = true;
         }
