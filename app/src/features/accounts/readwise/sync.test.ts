@@ -90,6 +90,43 @@ describe('syncReadwise', () => {
     expect((await notes.listNotebooks()).length).toBe(1);
   });
 
+  it('keeps what the person wrote in a block that the sync made', async () => {
+    const { deps, mock, host, pages } = rig([
+      book(1, 'One', 'books', [
+        { id: 1, text: 'A', updated: '2026-10-01T00:00:00Z' },
+        { id: 2, text: 'B', updated: '2026-10-01T00:00:00Z' },
+      ]),
+    ]);
+    await syncReadwise(deps);
+    const saved = (await host.stateGet<ReadwiseState>(STATE_NAME)) as ReadwiseState;
+    const pageId = saved.books['1']?.page ?? '';
+    const open = await pages.open(pageId, { viewport: null });
+    const edits = open.initial.blocks.map((block) => ({
+      edit: 'setText' as const,
+      block: block.id,
+      markdown: `${String(block.data.markdown)}\n\nMine`,
+    }));
+    await open.send({ edits });
+    await open.close();
+    const [header, a, b] = textOf(pages, pageId);
+    const book1 = mock.state.books[0];
+    if (!book1) throw new Error('no book');
+    book1.highlights = [
+      { id: 1, text: 'A, corrected', updated: '2026-10-08T00:00:00Z' },
+      { id: 2, text: 'B', updated: '2026-10-08T00:00:00Z', is_deleted: true },
+    ];
+    await syncReadwise(deps);
+    await syncReadwise(deps);
+    expect(textOf(pages, pageId)).toEqual([header, a, '> A, corrected', b]);
+  });
+
+  it('brings everything again after the person deleted the notebook', async () => {
+    const { deps, notes } = rig([book(1, 'One', 'books', [{ id: 1, text: 'A', updated: '2026-10-01T00:00:00Z' }])]);
+    const first = await syncReadwise(deps);
+    await notes.trash([first.notebook]);
+    expect(await syncReadwise(deps)).toMatchObject({ books: 1, added: 1 });
+  });
+
   it('keeps going from where it stopped when the service stops answering', async () => {
     const { deps, mock, host, pages } = rig([
       book(1, 'One', 'books', [{ id: 1, text: 'A', updated: '2026-10-01T00:00:00Z' }]),

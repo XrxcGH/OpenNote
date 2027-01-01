@@ -2,7 +2,7 @@
 // the host's; this code only asks. `includeDeleted` lets a highlight deleted at Readwise leave the notebook too.
 
 import type { ConnectorReply, ConnectorsClient } from '../../connectors';
-import { requestConnector } from '../../connectors';
+import { ConnectorHttpError, requestConnector } from '../../connectors';
 
 export interface ExportHighlight {
   id: number;
@@ -55,4 +55,6 @@ export async function readExport(
     cursor = reply.data?.nextPageCursor ?? null;
     if (!cursor) return;
   }
+  // Ending as if all was read would move the time of the last sync on, and the rest would never come.
+  throw new ConnectorHttpError(413, JSON.stringify({ detail: 'The export does not end.' }));
 }
