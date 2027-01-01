@@ -31,6 +31,10 @@ export const fieldsOf = (task: TaskFields): TaskFields => ({
 export const sameFields = (a: TaskFields, b: TaskFields): boolean =>
   a.title === b.title && a.done === b.done && a.date === b.date && a.time === b.time;
 
+/** To Do turns the reminder of a finished task off, and may forget when it was. The time it had still stands. */
+const withTime = (theirs: RemoteTask | undefined, base: TaskFields): RemoteTask | undefined =>
+  theirs?.done && theirs.time === null && theirs.date === base.date ? { ...theirs, time: base.time } : theirs;
+
 /** The local ID of a task that came from the service. */
 export const localIdFor = (service: string, remote: string): string => `${service}:${remote}`;
 
@@ -39,6 +43,8 @@ export interface SyncOptions {
   local: LocalTasks;
   state: TasksState;
   now?: number;
+  /** Keeps the state. It is called after every change at the service, so a sync that stops halfway can go on later. */
+  save?: (state: TasksState) => void | Promise<void>;
 }
 
 export async function syncTasks(options: SyncOptions): Promise<{ state: TasksState; result: SyncResult }> {
@@ -49,9 +55,10 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
   const result: SyncResult = { pulled: 0, pushed: 0, removed: 0, conflicts: 0 };
   const list = await api.listId();
   const remote = new Map((await api.list()).map((task) => [task.id, task]));
+  const lost = local.isLost?.() ?? false;
   const here = new Map(local.read().map((task) => [task.id, task]));
-  const put: LocalTask[] = [];
-  const drop: string[] = [];
+  let put: LocalTask[] = [];
+  let drop: string[] = [];
 
   const modified = (id: string): number => {
     const known = local.modifiedAt?.(id);
@@ -77,9 +84,22 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
     delete state.seen[id];
   };
 
+  /** Keeps what was done so far: the tasks here first, because a link with no task here reads as a task deleted here. */
+  const keep = async (): Promise<void> => {
+    if (put.length > 0 || drop.length > 0) local.write(put, drop);
+    put = [];
+    drop = [];
+    await options.save?.(state);
+  };
+
   // Another account or list, or a state from before the list was kept: a task that isn't there was not deleted there,
-  // so its link is forgotten and nothing is removed.
+  // so its link is forgotten and nothing is removed. The links of the list from before are kept for a return to it.
   if (state.list !== list) {
+    if (state.list !== undefined) {
+      state.others = { ...state.others, [state.list]: state.links };
+      state.links = state.others[list] ?? {};
+      delete state.others[list];
+    }
     for (const [id, entry] of Object.entries(state.links)) if (!remote.has(entry.remote)) delete state.links[id];
     state.list = list;
   }
@@ -88,8 +108,8 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
 
   for (const [id, entry] of Object.entries(state.links)) {
     const mine = here.get(id);
-    const theirs = remote.get(entry.remote);
     const base = entry.base;
+    const theirs = withTime(remote.get(entry.remote), base);
     if (!mine && !theirs) {
       delete state.links[id];
       continue;
@@ -97,10 +117,13 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
     if (!mine && local.has?.(id)) continue;
     if (!mine && theirs) {
       // Deleted here. Gone there too, unless it changed there since.
-      if (same(theirs, base)) {
+      if (lost) {
+        link(id, theirs.id, pull(id, theirs, base.time));
+      } else if (same(theirs, base)) {
         await api.remove(theirs.id);
         delete state.links[id];
         result.removed += 1;
+        await keep();
       } else {
         link(id, theirs.id, pull(id, theirs, base.time));
         conflict({ at: stamp, title: theirs.title, kept: 'there', other: fieldsOf(base) });
@@ -119,6 +142,7 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
         linkedRemote.add(made.id);
         result.pushed += 1;
         conflict({ at: stamp, title: mine.title, kept: 'here', other: fieldsOf(base) });
+        await keep();
       }
       continue;
     }
@@ -144,6 +168,7 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
       const updated = await api.update(theirs.id, fieldsOf(mine));
       link(id, updated.id, mine);
       result.pushed += 1;
+      await keep();
     } else {
       link(id, theirs.id, pull(id, theirs, mine.time));
     }
@@ -162,9 +187,10 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
     const made = await api.create(fieldsOf(task));
     link(task.id, made.id, task);
     result.pushed += 1;
+    await keep();
   }
 
-  if (put.length > 0 || drop.length > 0) local.write(put, drop);
   state.lastSync = stamp;
+  await keep();
   return { state, result };
 }

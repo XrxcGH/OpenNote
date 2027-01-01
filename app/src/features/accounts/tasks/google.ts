@@ -7,7 +7,8 @@ import type { RemoteTask, TaskFields, TasksApi } from './types';
 const BASE = 'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks';
 const LIST = 'https://tasks.googleapis.com/tasks/v1/users/@me/lists/@default';
 const ACCESS = ['tasksWrite'] as const;
-const MAX_PAGES = 20;
+/** Far more than anyone has. Reading on past it would only be a service that repeats itself. */
+const MAX_PAGES = 500;
 
 interface GoogleTask {
   id: string;
@@ -44,7 +45,7 @@ function body(fields: TaskFields): Record<string, unknown> {
   };
 }
 
-export function googleTasks(client: ConnectorsClient): TasksApi {
+export function googleTasks(client: ConnectorsClient, maxPages = MAX_PAGES): TasksApi {
   const send = async (method: 'POST' | 'PATCH', url: string, fields: TaskFields): Promise<RemoteTask> => {
     const reply = await client.request('google', [...ACCESS], {
       method,
@@ -68,7 +69,7 @@ export function googleTasks(client: ConnectorsClient): TasksApi {
     async list() {
       const found: RemoteTask[] = [];
       let token: string | undefined;
-      for (let page = 0; page < MAX_PAGES; page += 1) {
+      for (let page = 0; page < maxPages; page += 1) {
         const reply = await requestConnector<GoogleList>(
           'google',
           [...ACCESS],
@@ -80,9 +81,10 @@ export function googleTasks(client: ConnectorsClient): TasksApi {
         );
         for (const task of reply.data?.items ?? []) if (!task.deleted) found.push(toRemote(task));
         token = reply.data?.nextPageToken;
-        if (!token) break;
+        if (!token) return found;
       }
-      return found;
+      // A task that was not read would look deleted there, and be removed here.
+      throw new ConnectorHttpError(413, JSON.stringify({ error: { message: 'There are too many tasks.' } }));
     },
     create: (fields) => send('POST', BASE, fields),
     update: (id, fields) => send('PATCH', `${BASE}/${encodeURIComponent(id)}`, fields),

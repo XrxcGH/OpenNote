@@ -1,13 +1,13 @@
 // Two-way task sync against mocks of Microsoft To Do and Google Tasks: a first sync both ways, each field changed on one
 // side, a change in both places (the newer one wins and the other is logged), deletes, and reminders on To Do.
 // The Upcoming list is the local side.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockServer } from '../../../../../tests/mock-servers/server';
 import { addGoogleTasks, addTodo } from '../../../../../tests/mock-servers/tasks';
 import type { GTask } from '../../../../../tests/mock-servers/tasks';
 import { createFakeConnectors } from '../../connectors';
 import { googleTasks } from './google';
-import { toLocal } from './local';
+import { toLocal, upcomingTasks } from './local';
 import { sameFields, syncTasks } from './sync';
 import { microsoftTodo } from './todo';
 import { EMPTY_STATE } from './types';
@@ -244,10 +244,126 @@ describe('Microsoft To Do', () => {
   });
 });
 
+describe('a To Do task that is ticked', () => {
+  it('keeps the time set here, whether or not the service still says when the reminder was', async () => {
+    for (const forgets of [false, true]) {
+      const server = new MockServer();
+      const mock = addTodo(server);
+      const { client } = createFakeConnectors({ connected: { microsoft: 'sam@example.com' }, respond: server.respond });
+      const api = microsoftTodo(client, 'UTC');
+      const local = memoryList([task('mine', 'Call the lab', { date: '2026-10-25', time: '14:15' })]);
+      let state = (await syncTasks({ api, local, state: EMPTY_STATE })).state;
+      local.tasks.set('mine', { ...(local.tasks.get('mine') as LocalTask), done: true });
+      state = (await syncTasks({ api, local, state })).state;
+      const there = [...mock.tasks.values()][0];
+      expect(there).toMatchObject({ status: 'completed', isReminderOn: false });
+      if (there && forgets) there.reminderDateTime = null;
+      const quiet = await syncTasks({ api, local, state });
+      expect(quiet.result).toEqual({ pulled: 0, pushed: 0, removed: 0, conflicts: 0 });
+      if (there) there.title = 'Call the lab again';
+      await syncTasks({ api, local, state: quiet.state });
+      expect(local.tasks.get('mine')).toMatchObject({ title: 'Call the lab again', time: '14:15', done: true });
+    }
+  });
+});
+
+describe('a sync that does not go the usual way', () => {
+  it('goes on from where it stopped halfway, with no task made twice and none removed', async () => {
+    const server = new MockServer();
+    const there = { title: 'Theirs', status: 'notStarted' as const, lastModifiedDateTime: '2026-10-01T10:00:00Z' };
+    const mock = addTodo(server, [{ id: 't0', ...there }]);
+    const { client } = createFakeConnectors({ connected: { microsoft: 'sam@example.com' }, respond: server.respond });
+    const api = microsoftTodo(client, 'UTC');
+    const local = memoryList([task('a', 'A'), task('b', 'B'), task('c', 'C')]);
+    let saved: TasksState = EMPTY_STATE;
+    const save = (state: TasksState): void => {
+      saved = structuredClone(state);
+    };
+    const create = api.create.bind(api);
+    let left = 2;
+    const fails = {
+      ...api,
+      create: (fields: LocalTask) => (left-- > 0 ? create(fields) : Promise.reject(new Error())),
+    };
+    await expect(syncTasks({ api: fails, local, state: saved, save })).rejects.toThrow();
+    await syncTasks({ api, local, state: saved, save });
+    expect([...mock.tasks.values()].map((one) => one.title).sort()).toEqual(['A', 'B', 'C', 'Theirs']);
+    expect([...local.tasks.values()].map((one) => one.title).sort()).toEqual(['A', 'B', 'C', 'Theirs']);
+  });
+
+  it('makes no second copy when the person goes back to an earlier account', async () => {
+    const account = (listId: string, firstId: number) => {
+      const server = new MockServer();
+      const mock = addGoogleTasks(server, [], { listId, firstId });
+      const { client } = createFakeConnectors({ connected: { google: 'a@example.com' }, respond: server.respond });
+      return { api: googleTasks(client), mock };
+    };
+    const [one, two] = [account('one', 100), account('two', 200)];
+    const local = memoryList([task('a', 'A'), task('b', 'B')]);
+    let state: TasksState = EMPTY_STATE;
+    for (const { api } of [one, two, one, two]) state = (await syncTasks({ api, local, state })).state;
+    expect(one.mock.tasks.size).toBe(2);
+    expect(two.mock.tasks.size).toBe(2);
+    expect(local.tasks.size).toBe(2);
+  });
+
+  it('brings tasks back, and removes none there, when this device has lost its list', async () => {
+    const server = new MockServer();
+    const mock = addGoogleTasks(server);
+    const { client } = createFakeConnectors({ connected: { google: 'a@example.com' }, respond: server.respond });
+    const api = googleTasks(client);
+    const before = memoryList([task('a', 'A'), task('b', 'B', { date: '2026-10-25', time: '14:15' })]);
+    const { state } = await syncTasks({ api, local: before, state: EMPTY_STATE });
+    const after = { ...memoryList([]), isLost: () => true };
+    const done = await syncTasks({ api, local: after, state });
+    expect(mock.tasks.size).toBe(2);
+    expect(done.result).toMatchObject({ removed: 0, pulled: 2 });
+    expect(after.tasks.get('b')).toMatchObject({ title: 'B', time: '14:15' });
+  });
+
+  it('stops, and removes nothing, when the service has more tasks than can be read', async () => {
+    const many = Array.from({ length: 12 }, (_, at) => String(at));
+    const google = new MockServer();
+    addGoogleTasks(
+      google,
+      many.map((id) => ({ id, title: id, status: 'completed', due: null, updated: '2026-10-01T10:00:00Z' })),
+      { pageSize: 1 },
+    );
+    const todo = new MockServer();
+    addTodo(
+      todo,
+      many.map((id) => ({ id, title: id, status: 'completed', lastModifiedDateTime: '2026-10-01T10:00:00Z' })),
+      { pageSize: 1 },
+    );
+    const connected = { google: 'a@example.com', microsoft: 'a@example.com' };
+    const googleClient = createFakeConnectors({ connected, respond: google.respond }).client;
+    const todoClient = createFakeConnectors({ connected, respond: todo.respond }).client;
+    for (const api of [googleTasks(googleClient, 10), microsoftTodo(todoClient, 'UTC', 10)]) {
+      await expect(api.list()).rejects.toThrow();
+    }
+  });
+});
+
 describe('the pieces', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('compares tasks by what is synced', () => {
     expect(sameFields(task('a', 'x'), task('b', 'x'))).toBe(true);
     expect(sameFields(task('a', 'x'), task('a', 'x', { done: true }))).toBe(false);
+  });
+
+  it('tells a list that was cleared with the app data from one the person emptied', () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    });
+    const list = upcomingTasks();
+    expect(list.isLost?.()).toBe(true);
+    list.write([task('a', 'A')], []);
+    list.write([], ['a']);
+    expect(list.read()).toEqual([]);
+    expect(list.isLost?.()).toBe(false);
   });
 
   it('reads an Upcoming item as a task', () => {

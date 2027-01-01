@@ -4,6 +4,18 @@ import { readUpcoming, updateUpcomingItems } from '../../tools/flags';
 import type { Due, UpcomingItem } from '../../tools';
 import type { LocalTask, LocalTasks } from './types';
 
+/** Where the tools keep the list (tools/ui/storage.ts). Loading the tools' own reader here would load every tool. */
+const STORED = 'opennote.tools.upcoming';
+
+/** Whether nothing is stored at all, which is not how a list looks that the person emptied. */
+function isLost(): boolean {
+  try {
+    return localStorage.getItem(STORED) === null;
+  } catch {
+    return true;
+  }
+}
+
 const two = (n: number): string => String(n).padStart(2, '0');
 
 function isOwn(item: UpcomingItem): boolean {
@@ -33,6 +45,7 @@ function dueOf(task: LocalTask): Due | null {
 export function upcomingTasks(): LocalTasks {
   return {
     read: () => readUpcoming().items.filter(isOwn).map(toLocal),
+    isLost,
     has: (id) => readUpcoming().items.some((item) => item.id === id),
     write(put, remove) {
       updateUpcomingItems((items) => {
