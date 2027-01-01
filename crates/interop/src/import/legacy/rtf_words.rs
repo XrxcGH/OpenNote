@@ -183,6 +183,7 @@ fn unicode(reader: &mut Reader, param: i32) {
     let unit = param.rem_euclid(65_536) as u16;
     if (0xD800..0xDC00).contains(&unit) {
         reader.surrogate = Some(unit);
+        reader.skip_fallback = reader.state.uc;
         return;
     }
     let units = match reader.surrogate.take() {
