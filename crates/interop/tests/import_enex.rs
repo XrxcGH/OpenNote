@@ -249,3 +249,16 @@ fn a_list_directly_inside_a_list_stays_a_list_under_the_item_above_it() {
     let text = texts(&sink.pages[0].1.page);
     assert_eq!(text.trim(), "- Top\n\n  - Under\n  - Under too\n\n- Next");
 }
+
+#[test]
+fn the_tasks_of_a_note_come_over_as_a_list() {
+    let enex = "<en-export><note><title>N</title><content><![CDATA[<en-note><div>Text</div></en-note>]]></content>\
+        <task><title>Call Ann</title><taskStatus>completed</taskStatus></task>\
+        <task><title>Write &amp; send</title><taskStatus>open</taskStatus><dueDate>20240105T143000Z</dueDate></task>\
+        </note></en-export>";
+    let (sink, report) = import(enex);
+    let text = texts(&sink.pages[0].1.page);
+    assert!(text.contains("- [x] Call Ann\n- [ ] Write & send"), "{text}");
+    let report = report.to_markdown();
+    assert!(report.contains("2 tasks") && report.contains("due dates"), "{report}");
+}
