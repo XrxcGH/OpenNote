@@ -17,6 +17,7 @@ use crate::store::notebook_store::plain_entry;
 use crate::store::notebook_store::{
     add_section, read_notebook_file, read_section_file, skipped_name, NotebookStore, SectionState,
 };
+use crate::store::sealed::has_sealed_files;
 
 /// The most of a `page.json` read for its title.
 const TITLE_PREFIX_BYTES: usize = 64 * 1024;
