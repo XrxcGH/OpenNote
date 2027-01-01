@@ -56,7 +56,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb openbox wmctrl libfuse2 libegl1 libgl1 imagemagick dbus-x11
+          sudo apt-get install -y --no-install-recommends xvfb openbox wmctrl libfuse2 libegl1 libgl1 libgles2 imagemagick dbus-x11
           cat > "$RUNNER_TEMP/desktop" <<'SH'
           #!/bin/sh
           exec dbus-run-session -- xvfb-run -a sh -c 'openbox >/dev/null 2>&1 & sleep 2; exec "$@"' desktop "$@"
