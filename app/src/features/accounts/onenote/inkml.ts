@@ -29,7 +29,6 @@ const UNIT_TO_PX: Record<string, number> = {
   px: 1,
 };
 const MAX_POINTS = 20_000;
-const MAX_STROKES = 5_000;
 
 const local = (tag: string): string => tag.slice(tag.indexOf(':') + 1);
 
@@ -179,7 +178,7 @@ export function parseInk(root: InkEl): InkSpec[] {
   const layout = layoutOf(layoutEl);
   const strokes: InkSpec[] = [];
   walk(root, (one) => {
-    if (local(one.tag) !== 'trace' || strokes.length >= MAX_STROKES) return;
+    if (local(one.tag) !== 'trace') return;
     const points = parseTrace(textOf(one), layout, scale);
     if (points.length === 0) return;
     const ref = (one.attrs.brushref ?? '').replace(/^#/, '');
