@@ -274,7 +274,10 @@ pub fn decode_words(text: &str) -> String {
     while let Some(start) = rest.find("=?") {
         out.push_str(&rest[..start]);
         let after = &rest[start + 2..];
-        let Some(word_end) = after.find("?=") else {
+        // The data starts after the second `?`, and may itself start with `=`, which is not the end of the word.
+        let data = after.match_indices('?').nth(1).map(|(at, _)| at + 1);
+        let end = data.and_then(|at| after[at..].find("?=").map(|end| at + end));
+        let Some(word_end) = end else {
             out.push_str(&rest[start..]);
             return out;
         };
@@ -357,5 +360,11 @@ mod tests {
         assert_eq!(decode_words("=?iso-8859-1?Q?caf=E9_noir?="), "caf\u{e9} noir");
         assert_eq!(decode_words("plain =? broken"), "plain =? broken");
         assert_eq!(decode_words("=?utf-8?B?QQ==?= =?utf-8?B?Qg==?="), "AB");
+    }
+
+    #[test]
+    fn an_encoded_word_may_start_with_an_encoded_letter() {
+        assert_eq!(decode_words("=?UTF-8?Q?=C3=89t=C3=A9_2026?= plans"), "\u{c9}t\u{e9} 2026 plans");
+        assert_eq!(decode_words("=?utf-8?q?=E2=82=AC?="), "\u{20ac}");
     }
 }
