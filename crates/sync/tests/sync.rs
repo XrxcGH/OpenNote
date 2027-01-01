@@ -1238,3 +1238,28 @@ fn a_file_restored_after_its_delete_was_forgotten_reaches_the_other_device() {
     assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"back from the trash"[..]));
     assert_eq!(d[0].files(), d[1].files());
 }
+
+#[test]
+fn trusting_storage_still_takes_in_what_other_devices_changed_meanwhile() {
+    let store = MemoryBackend::new();
+    let d = devices(Arc::new(store.clone()), 3);
+    d[0].write("Bio/a.txt", b"one");
+    settle(&d, 2);
+    let old = store.snapshot();
+    d[0].write("Bio/a.txt", b"two");
+    d[0].engine.sync().expect("syncs");
+    d[1].engine.sync().expect("syncs");
+    for name in store.snapshot().keys() {
+        store.remove_raw(name);
+    }
+    for (name, bytes) in old {
+        store.set_raw(&name, bytes);
+    }
+    // The third device writes a note that the second has not read when it accepts the storage.
+    d[2].write("Bio/third.txt", b"from the third");
+    d[2].engine.sync().expect("syncs");
+    assert_eq!(d[1].engine.sync().unwrap_err(), SyncError::Rollback);
+    d[1].engine.trust_storage().expect("trusts");
+    d[1].engine.sync().expect("syncs");
+    assert_eq!(d[1].read("Bio/third.txt").as_deref(), Some(&b"from the third"[..]));
+}
