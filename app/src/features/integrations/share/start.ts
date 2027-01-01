@@ -70,6 +70,15 @@ export async function receiveShares(
     return 0;
   }
   for (const share of shares) {
+    const leftOut = () => {
+      if (!share.skipped.length) return;
+      showToast({ message: t('platformApi.share.leftOut', { names: share.skipped.join(', ') }), tone: 'danger' });
+    };
+    // With every file left out there is nothing to add, and an empty quick note would only mislead.
+    if (share.skipped.length && !share.files.length && !share.text.trim() && !share.link) {
+      leftOut();
+      continue;
+    }
     let made: string | null = null;
     const result = await addShare(share, {
       ...deps,
@@ -84,6 +93,7 @@ export async function receiveShares(
       });
     } else if (result === 'none') showToast({ message: t('platformApi.share.nowhere') });
     else showToast({ message: t('platformApi.share.failed'), tone: 'danger' });
+    leftOut();
   }
   return shares.length;
 }

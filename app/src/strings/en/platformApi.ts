@@ -165,6 +165,7 @@ export const platformApi = {
     open: 'Open',
     nowhere: 'There’s no notebook to put what you shared in yet.',
     failed: 'What you shared couldn’t be added.',
+    leftOut: 'Not added: {names}. They were too large or too many, were folders, or couldn’t be read.',
   },
   clipLink: {
     offer: 'Add “{title}” to Quick notes?',

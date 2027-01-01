@@ -34,6 +34,19 @@ describe('receiveShares', () => {
     expect(open).toHaveBeenCalledWith('page1');
   });
 
+  it('names the files that were left out, also when that was all of them', async () => {
+    vi.mocked(showToast).mockClear();
+    const target = new EventTarget();
+    const deps: ShareDeps = { pasteTarget: () => target, quickNote: vi.fn(), openForPaste: vi.fn(), transfer };
+    const some = { ...share('a'), skipped: ['huge.bin'] };
+    const all = { ...share(''), skipped: ['film.mp4', 'Photos'] };
+    await receiveShares(async () => [some, all], deps);
+    const messages = vi.mocked(showToast).mock.calls.map(([spec]) => spec.message);
+    expect(messages).toHaveLength(3);
+    expect(messages[1]).toContain('huge.bin');
+    expect(messages[2]).toContain('film.mp4, Photos');
+  });
+
   it('does nothing when the inbox can’t be read', async () => {
     const deps: ShareDeps = { pasteTarget: () => null, quickNote: vi.fn(), openForPaste: vi.fn() };
     expect(await receiveShares(() => Promise.reject(new Error('off')), deps)).toBe(0);
