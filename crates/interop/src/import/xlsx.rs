@@ -220,8 +220,8 @@ pub(super) fn number_text(number: f64, kind: Kind, date1904: bool) -> (String, b
             format!("{}%", trim_float(number * 100.0, decimals.max(0) as usize)),
             false,
         ),
-        Kind::Other => (trim_float(number, 10), true),
-        Kind::General => (trim_float(number, 10), false),
+        Kind::Other => (plain_number(number), true),
+        Kind::General => (plain_number(number), false),
     }
 }
 
@@ -256,6 +256,28 @@ pub(super) fn column_of(reference: &str) -> Option<usize> {
         n.saturating_mul(26).saturating_add(usize::from(b - b'A') + 1)
     });
     Some(n - 1)
+}
+
+/// A number with its fraction held to the 15 digits a spreadsheet keeps, and a whole number as it is. One too small or too large to write out gets an exponent, such as
+/// `1E-7`, so it never turns into 0.
+fn plain_number(number: f64) -> String {
+    let number = if number.fract() == 0.0 {
+        number
+    } else {
+        format!("{number:.14e}").parse().unwrap_or(number)
+    };
+    if number == 0.0 {
+        return "0".to_owned();
+    }
+    if !number.is_finite() || (1e-6..1e21).contains(&number.abs()) {
+        return number.to_string();
+    }
+    let text = format!("{number:E}");
+    if text.contains("E-") {
+        text
+    } else {
+        text.replace('E', "E+")
+    }
 }
 
 /// A number with trailing zeros removed, to at most `decimals` places.
@@ -516,6 +538,25 @@ mod tests {
         assert_eq!(classify(164, Some("yyyy-mm-dd")), Kind::Date);
         assert_eq!(classify(165, Some("0.00\" days\"")), Kind::Other);
         assert_eq!(classify(10, None), Kind::Percent(2));
+    }
+
+    #[test]
+    fn very_small_and_long_numbers_keep_their_digits() {
+        for (number, text) in [
+            (1e-7, "1E-7"),
+            (1.602176634e-19, "1.602176634E-19"),
+            (-2.5e-11, "-2.5E-11"),
+            (0.00001234567890123, "0.00001234567890123"),
+            (1.5e300, "1.5E+300"),
+            (1_234_567_890_123_456.0, "1234567890123456"),
+            (0.1 + 0.2, "0.3"),
+            (12.5, "12.5"),
+            (-3.0, "-3"),
+            (0.0, "0"),
+        ] {
+            assert_eq!(number_text(number, Kind::General, false).0, text);
+            assert_eq!(number_text(number, Kind::Other, false), (text.to_owned(), true));
+        }
     }
 
     #[test]
