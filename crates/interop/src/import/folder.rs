@@ -84,6 +84,11 @@ pub(super) trait NoteReader {
         raw.to_owned()
     }
 
+    /// The text of a note's bytes.
+    fn decode(&self, bytes: &[u8]) -> Decoded {
+        text::decode(bytes)
+    }
+
     /// Reads one note.
     fn read(&self, text: &str, note: &NoteFile) -> NoteContent;
 
@@ -297,7 +302,7 @@ fn import_note(
         return Err(InteropError::TooBig(format!("the note {}", note.stem)));
     }
     let raw = fs::read(&note.path).map_err(|e| InteropError::io(&note.path, e))?;
-    let decoded = text::decode(&raw);
+    let decoded = reader.decode(&raw);
     let mut content = reader.read(&decoded.text, note);
     if let Some(why) = content.skip.take() {
         return Ok(Imported::Skipped(why));

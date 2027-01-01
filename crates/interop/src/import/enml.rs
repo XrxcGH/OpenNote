@@ -77,7 +77,8 @@ pub struct Converter<'a> {
 
 /// The tags that start a new block of text, separated by spaces.
 const BLOCK_TAGS: &str = "div p h1 h2 h3 h4 h5 h6 ul ol li blockquote pre table hr center section article body html \
-                          en-note header";
+                          en-note header footer main nav aside figure figcaption dl dt dd details summary address form \
+                          caption";
 
 pub(super) fn is_block(name: &str) -> bool {
     BLOCK_TAGS.split_whitespace().any(|tag| tag == name)
@@ -233,6 +234,11 @@ impl<'a> Converter<'a> {
         let mut files = Vec::new();
         for child in &e.children {
             let Node::Element(li) = child else {
+                let pieces = self.blocks(std::slice::from_ref(child), marks);
+                items.extend((!pieces.is_empty()).then(|| Item {
+                    task: None,
+                    blocks: into_blocks(pieces),
+                }));
                 continue;
             };
             if matches!(li.name.as_str(), "ul" | "ol") {

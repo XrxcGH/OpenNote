@@ -8,6 +8,9 @@ use crate::import::xmltree::{Element, Node};
 
 impl Converter<'_> {
     pub(super) fn table(&mut self, e: &Element, marks: &Marks, pieces: &mut Vec<Piece>) {
+        for caption in descendants(e, "caption") {
+            pieces.extend(self.blocks(&caption.children, marks));
+        }
         let mut rows = Vec::new();
         let mut header = false;
         let mut spans = Spans::default();
