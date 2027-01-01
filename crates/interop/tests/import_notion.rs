@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use opennote_core::model::{BlockData, Page};
 use opennote_interop::testing::{at, zip_bytes, TestEnv};
-use opennote_interop::{import, import_markdown_folder, ImportOptions, MemorySink, Report};
+use opennote_interop::{import_markdown_folder, ImportOptions, MemorySink, Report};
 
 fn export_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/corpus/notion/Export")
@@ -192,7 +192,7 @@ fn a_large_export_in_zip_parts_imports_as_one_and_no_part_replaces_a_file() {
     std::fs::write(&path, outer).expect("writes");
     let world = TestEnv::new();
     let mut sink = MemorySink::default();
-    import(&path, &ImportOptions::default(), &world.env(), &mut sink).expect("imports");
+    opennote_interop::import(&path, &ImportOptions::default(), &world.env(), &mut sink).expect("imports");
     let mut titles: Vec<&str> = sink.pages.iter().map(|(_, p)| p.page.title.as_str()).collect();
     titles.sort_unstable();
     assert_eq!(titles, ["Day one", "Day two", "Trip", "Trip again"]);
