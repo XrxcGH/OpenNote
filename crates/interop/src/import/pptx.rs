@@ -200,6 +200,12 @@ fn slide_page<R: Read + Seek>(
     let tables = blocks.iter().filter(|b| matches!(b, Block::Table { .. })).count();
     builder.push_blocks(blocks);
     report.came_over("slide text");
+    if matches!(slide.attr("show"), Some("0" | "false")) {
+        report.simplified(
+            "hidden slide",
+            "PowerPoint skips this slide in a show. Here it is a page like the others.",
+        );
+    }
     report.came_over_count(tables, "table", "tables");
     report.came_over_count(placed, "picture", "pictures");
     if has_notes {
@@ -684,6 +690,14 @@ mod tests {
         });
         let report = done.pages[0].report.entries.iter().map(|e| e.what.clone()).collect();
         (text.collect(), report)
+    }
+
+    #[test]
+    fn a_hidden_slide_is_named_in_the_report() {
+        let (_, report) = deck_of(r#"<p:sld show="0"><p:cSld><p:spTree/></p:cSld></p:sld>"#);
+        assert!(report.contains(&"hidden slide".to_owned()), "{report:?}");
+        let (_, report) = deck_of(r#"<p:sld show="1"><p:cSld><p:spTree/></p:cSld></p:sld>"#);
+        assert!(!report.contains(&"hidden slide".to_owned()), "{report:?}");
     }
 
     #[test]
