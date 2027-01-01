@@ -93,17 +93,17 @@ impl FrontMatter {
         self.date(&MODIFIED)
     }
 
-    /// Keys that a note does not use, for the report. A date that cannot be read is one of them, and so is a second
+    /// Keys that a note does not use, with their values, for the report. A date that cannot be read is one of them, and so is a second
     /// date of the same kind.
-    pub fn unused_keys(&self) -> Vec<&str> {
+    pub fn unused_fields(&self) -> Vec<(&str, &Value)> {
         let read = |keys: &[&'static str]| keys.iter().copied().find(|key| self.date(&[key]).is_some());
         let mut used = vec!["title", "tags", "tag", "aliases", "alias"];
         used.extend(read(&CREATED));
         used.extend(read(&MODIFIED));
         self.fields
             .iter()
-            .map(|(key, _)| key.as_str())
-            .filter(|key| !used.iter().any(|used| used.eq_ignore_ascii_case(key)))
+            .map(|(key, value)| (key.as_str(), value))
+            .filter(|(key, _)| !used.iter().any(|used| used.eq_ignore_ascii_case(key)))
             .collect()
     }
 }
@@ -162,7 +162,8 @@ fn is_key_line(line: &str) -> bool {
     line.split_once(':').is_some_and(|(key, value)| {
         !key.is_empty()
             && !key.starts_with([' ', '\t', '-', '#'])
-            && !key.contains([',', ';', '!', '?'])
+            // Obsidian property names can end in a question or exclamation mark. One inside makes a sentence.
+            && !key.trim_end().trim_end_matches(['?', '!']).contains([',', ';', '!', '?'])
             && !value.starts_with("//")
     })
 }
@@ -317,7 +318,7 @@ mod tests {
         assert_eq!(front.text(&["title"]), Some("Mitosis: phases"));
         assert!(front.date(&["created"]).is_some());
         assert_eq!(front.tags(), vec!["bio", "unit/3"]);
-        assert_eq!(front.unused_keys(), vec!["props"]);
+        assert_eq!(front.unused_fields(), vec![("props", &Value::Nested)]);
         assert_eq!(front.aliases(), vec!["A", "B"]);
     }
 
@@ -340,6 +341,16 @@ mod tests {
         }
         let empty = split("---\n---\nBody");
         assert_eq!(empty, (Some(FrontMatter::default()), "Body"));
+    }
+
+    #[test]
+    fn a_property_name_can_end_in_a_question_or_exclamation_mark() {
+        let (front, body) = split("---\ntitle: Plan\nFinished?: true\nUrgent!: yes\n---\nBody");
+        let front = front.expect("front matter is found");
+        assert_eq!((front.text(&["title"]), body), (Some("Plan"), "Body"));
+        assert_eq!(front.text(&["Finished?"]), Some("true"));
+        let sentence = "---\nReally? Then: go\n---\nBody";
+        assert_eq!(split(sentence), (None, sentence));
     }
 
     #[test]

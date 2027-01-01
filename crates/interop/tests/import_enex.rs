@@ -185,6 +185,15 @@ fn encrypted_text_is_left_out_with_its_hint_also_inside_code() {
     assert!(report.contains("Skipped: 2 encrypted passages"), "{report}");
 }
 
+#[test]
+fn a_list_that_starts_at_the_largest_number_does_not_overflow() {
+    let list = "<ol start=\"18446744073709551615\"><li>one</li><li>two</li></ol>";
+    let (sink, _) = import(&note_of(&format!("<table><tr><td>{list}</td></tr></table>{list}")));
+    let page = &sink.pages[0].1.page;
+    assert!(texts(page).contains("two"), "{}", texts(page));
+    assert!(format!("{:?}", cells(page)).contains("two"));
+}
+
 /// The cells of the page's first table, as Markdown, row by row.
 fn cells(page: &Page) -> Vec<Vec<String>> {
     let table = page.blocks.iter().find_map(|b| match &b.data {

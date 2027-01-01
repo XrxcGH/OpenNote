@@ -137,6 +137,9 @@ fn param(value: &str, name: &str) -> Option<String> {
     None
 }
 
+/// The most pieces of one long file name that are read.
+const MAX_NAME_PIECES: usize = 1_000;
+
 /// A file name parameter, in the plain form or in the forms of RFC 2231: `filename*=UTF-8''r%C3%A9sum%C3%A9.pdf`, and
 /// a long name cut into `filename*0`, `filename*1`, and so on.
 fn name_param(value: &str, name: &str) -> Option<String> {
@@ -146,7 +149,8 @@ fn name_param(value: &str, name: &str) -> Option<String> {
     }
     let mut charset = "utf-8".to_owned();
     let mut bytes = Vec::new();
-    for n in 0.. {
+    // Each piece is found by reading the whole header, so a header of endless pieces would take endlessly long.
+    for n in 0..MAX_NAME_PIECES {
         if let Some(piece) = param(value, &format!("{name}*{n}*")) {
             let (label, text) = if n == 0 {
                 split_charset(&piece)
@@ -395,6 +399,13 @@ mod tests {
              Content-Location: file:///C:/notes/image001.png\r\n\r\n{png}\r\n------=_Part_1--\r\n"
         )
         .into_bytes()
+    }
+
+    #[test]
+    fn a_name_in_endless_pieces_is_read_up_to_a_limit() {
+        let header: String = (0..=MAX_NAME_PIECES).map(|n| format!("; filename*{n}=a")).collect();
+        let name = name_param(&header, "filename").expect("a name");
+        assert_eq!(name.len(), MAX_NAME_PIECES);
     }
 
     #[test]

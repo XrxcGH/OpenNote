@@ -3,7 +3,7 @@
 //! [`detect`] looks at the name, the first bytes, and for folders and ZIP archives at what they hold. It never
 //! reads whole files. The result says which importer fits, and whether this version can run it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
@@ -542,7 +542,7 @@ fn unpack_parts(
     written: &[PathBuf],
     skipped: &mut Vec<(String, String)>,
     control: &Control,
-    taken: &mut HashSet<String>,
+    taken: &mut HashMap<String, usize>,
     total: &mut u64,
 ) -> Result<()> {
     let parts: Vec<&PathBuf> = written
@@ -629,7 +629,7 @@ pub fn prepare(path: &Path, control: &Control) -> Result<Prepared> {
     let root = guard.path().join(stem);
     std::fs::create_dir_all(&root).map_err(|e| InteropError::io(&root, e))?;
     let mut skipped = Vec::new();
-    let (mut taken, mut total) = (HashSet::new(), 0);
+    let (mut taken, mut total) = (HashMap::new(), 0);
     let top = archive.common_root();
     let written = archive.extract_into(&root, top.as_deref(), &mut skipped, control, &mut taken, &mut total)?;
     if holds_notion_parts(&archive) {

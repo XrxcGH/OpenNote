@@ -55,7 +55,7 @@ impl Converter<'_> {
         match block {
             Block::Paragraph(content) | Block::Heading { content, .. } => lines.push(content),
             Block::List { ordered, start, items } => {
-                for (item, number) in items.into_iter().zip(start..) {
+                for (item, number) in items.into_iter().zip((0..).map(|n| start.saturating_add(n))) {
                     self.item_lines(item, ordered.then_some(number), lines);
                 }
             }

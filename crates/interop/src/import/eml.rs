@@ -21,7 +21,7 @@ use super::mht::{part_text, place_images, Resources};
 use super::mime::{self, Container, Part};
 use crate::assets::{is_image, mime_from_extension};
 use crate::dates::parse_date;
-use crate::doc::{Block, Inline, Marks};
+use crate::doc::{plain_text, visit_inlines, Block, Inline, Marks};
 use crate::error::{InteropError, Result};
 use crate::page_builder::PageBuilder;
 use crate::report::{PageReport, Report};
@@ -95,9 +95,17 @@ fn text_parts(message: &mime::Message) -> Vec<&Part> {
     other.into_iter().collect()
 }
 
+/// The text of the blocks without any white space, to compare two forms of one message.
+fn words(blocks: &[Block]) -> String {
+    let mut out = String::new();
+    visit_inlines(blocks, &mut |inlines| out.push_str(&plain_text(inlines)));
+    out.retain(|c| !c.is_whitespace());
+    out
+}
+
 /// The blocks of one text part. `used` collects the parts whose pictures the text shows.
 fn text_blocks<'m>(
-    message: &'m mime::Message,
+    resources: &Resources<'m>,
     part: &'m Part,
     used: &RefCell<Vec<(String, &'m Part)>>,
     report: &mut PageReport,
@@ -107,7 +115,6 @@ fn text_blocks<'m>(
     if part.content_type != "text/html" {
         return (plain_blocks(&text.text), None);
     }
-    let resources = Resources::new(&message.parts, part);
     let image_dest = |src: &str| -> Option<String> {
         if read_data_image(src).is_some() {
             return Some(src.to_owned());
@@ -142,10 +149,29 @@ fn convert_message(bytes: &[u8], name: &str, env: &ImportEnv<'_>) -> Result<Conv
     let mut blocks = vec![header_table(&message)];
     let used: RefCell<Vec<(String, &Part)>> = RefCell::new(Vec::new());
     let mut stats = Vec::new();
-    for part in &texts {
-        let (text, found) = text_blocks(&message, part, &used, &mut report);
-        blocks.extend(text);
-        stats.extend(found);
+    // One index of the pictures serves every HTML part. It leaves out no part: a text part is never a picture.
+    let resources = Resources::new(&message.parts, &Part::default());
+    let read: Vec<_> = texts
+        .iter()
+        .map(|part| {
+            let mut notes = PageReport::default();
+            let (text, found) = text_blocks(&resources, part, &used, &mut notes);
+            (part.content_type == "text/html", words(&text), text, found, notes)
+        })
+        .collect();
+    let html: Vec<Option<String>> = read.iter().map(|r| r.0.then(|| r.1.clone())).collect();
+    for (at, (is_html, said, text, found, notes)) in read.into_iter().enumerate() {
+        // A plain part that says what the HTML part beside it says is a copy of it.
+        let beside = [at.checked_sub(1), Some(at + 1)];
+        let copy = beside
+            .into_iter()
+            .flatten()
+            .any(|n| html.get(n) == Some(&Some(said.clone())));
+        if is_html || !copy {
+            blocks.extend(text);
+            stats.extend(found);
+            report.entries.extend(notes.entries);
+        }
     }
     if texts.is_empty() {
         report.skipped("message text", "The message has no text part.");
@@ -369,6 +395,19 @@ mod tests {
             "{text}"
         );
         assert_eq!(files(&page), ["a.pdf", "attachment-2"], "{report}");
+    }
+
+    #[test]
+    fn a_plain_copy_of_the_html_part_beside_it_is_not_shown_twice() {
+        let (page, _) = page_of(
+            "Content-Type: multipart/mixed; boundary=m\r\n\r\n\
+             --m\r\nContent-Type: text/plain\r\n\r\nSee you at nine\r\n\
+             --m\r\nContent-Type: text/html\r\n\r\n<p>See you <b>at nine</b></p>\r\n\
+             --m\r\nContent-Type: text/plain\r\n\r\nList footer\r\n--m--\r\n",
+        );
+        let text = text_of(&page);
+        assert_eq!(text.matches("See you").count(), 1, "{text}");
+        assert!(text.contains("List footer") && files(&page).is_empty(), "{text}");
     }
 
     #[test]
