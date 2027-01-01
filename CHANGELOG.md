@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - While a filter hides rows that would change or move, OpenNote no longer merges, inserts, or deletes cells. Clear the filter first.
 
 - When you update a copy on a cloud service and someone else changed it there, OpenNote asks before it replaces their changes. Automatic updates leave such a copy alone and tell you.
+- A number you typed in a column that also holds text now counts as a number, as in Excel. A lookup for the text "5" no longer finds it.
 
 ### Fixed
 
@@ -47,11 +48,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Word: equations, symbols, a picture at the start of a page, and rows in content controls come over.
 - Lists, code, quotes, and tables inside table cells come over from Evernote, web pages, and Word. Cells after a merged cell stay in their column.
-- Markdown: a note that starts with a line of three hyphens keeps its text.
-- Email: every part of the text comes over, and attachments keep their names.
+- Markdown: a note that starts with a line of three hyphens keeps its text. The report shows the properties that OpenNote has no place for.
+- Email: every part of the text comes over once, and attachments keep their names.
 - Notion: rows that a view hides and date ranges come over, and a large export in several ZIP files imports as one notebook.
 - OneNote: pictures, files, and tables inside a table come over. A page that fails halfway leaves no half page behind.
-- Anki: every field of a note comes over, not only the first two.
+- Anki: every field of a note comes over, not only the first two. A package with a % in a picture's name imports, and importing a deck again makes no duplicates.
 - Spreadsheets: very small numbers no longer become 0, and times no longer become dates.
 - OpenDocument: deleted text and comments no longer come in as ordinary text.
 - Files in a ZIP file whose names differ only in capitals or special characters all come over.
