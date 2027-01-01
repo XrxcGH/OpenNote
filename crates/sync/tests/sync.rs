@@ -1213,3 +1213,28 @@ fn another_folders_file_at_the_same_path_replaces_nothing() {
     assert!(files.values().any(|t| t == b"Bio/a.txt"), "the old note is kept");
     assert!(files.values().any(|t| t == b"another note"), "and so is the new one");
 }
+
+#[test]
+fn a_file_restored_after_its_delete_was_forgotten_reaches_the_other_device() {
+    let (_, d) = pair();
+    d[0].write("Bio/a.txt", b"one");
+    d[0].write("Bio/keep.txt", b"stays");
+    settle(&d, 2);
+    d[0].remove("Bio/a.txt");
+    settle(&d, 2);
+    let day = 24 * 60 * 60 * 1000;
+    d[0].engine.collect_garbage(0).expect("marks");
+    for n in 0..2 {
+        d[0].write(&format!("Bio/x{n}.txt"), b"x");
+        d[1].write(&format!("Bio/y{n}.txt"), b"y");
+        settle(&d, 2);
+    }
+    // Only this device forgets the delete; the other one still keeps it.
+    d[0].engine.collect_garbage(8 * day).expect("collects");
+    assert!(!d[0].engine.state().expect("state").files.contains_key("Bio/a.txt"));
+    assert!(d[1].engine.state().expect("state").files.contains_key("Bio/a.txt"));
+    d[0].write("Bio/a.txt", b"back from the trash");
+    settle(&d, 3);
+    assert_eq!(d[1].read("Bio/a.txt").as_deref(), Some(&b"back from the trash"[..]));
+    assert_eq!(d[0].files(), d[1].files());
+}

@@ -183,7 +183,9 @@ impl Engine {
                                 Some(round) if floor.contains_key(&path) => {
                                     Vv::from([(format!("{}~{round}", self.device), 1)])
                                 }
-                                _ => self.fresh(&Vv::new(), &path, floor),
+                                // A file put back after its delete was forgotten here counts on from that delete:
+                                // another device may still keep the delete, and it would win over a count from zero.
+                                _ => self.fresh(state.pruned.get(&path).unwrap_or(&Vv::new()), &path, floor),
                             },
                             content,
                             deleted: false,
