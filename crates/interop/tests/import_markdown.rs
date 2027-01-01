@@ -110,7 +110,7 @@ fn the_report_says_what_came_over_what_changed_and_what_was_skipped() {
     let (_, report) = import_vault();
     let markdown = report.to_markdown();
     assert!(markdown.contains("Obsidian vault"), "{markdown}");
-    assert!(markdown.contains("Skipped: front matter keys: cssclass"), "{markdown}");
+    assert!(markdown.contains("Skipped: front matter: cssclass: "), "{markdown}");
     assert!(
         markdown.contains("1 link to a note that is not in the import"),
         "{markdown}"
@@ -278,5 +278,8 @@ fn a_date_in_front_matter_that_cannot_be_read_is_reported() {
     let mut sink = MemorySink::default();
     let report = import_markdown_folder(dir.path(), &world.env(), &mut sink).expect("imports");
     let text = report.to_markdown();
-    assert!(text.contains("Skipped: front matter keys: updated, date"), "{text}");
+    assert!(
+        text.contains("Skipped: front matter: updated: [[2024-01-06]]; date: next Tuesday"),
+        "{text}"
+    );
 }
