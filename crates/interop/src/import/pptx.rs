@@ -14,7 +14,7 @@ use std::path::Path;
 use super::files::{import_files, Converted, ConvertedPage, FileConverter};
 use super::pictures;
 use super::slide_draw::{self, SlideDrawer, PICTURE_WIDTH};
-use super::word::equation::to_tex;
+use super::word::equation::{push_math, to_tex};
 use super::xmltree::Element;
 use super::zipxml::{dir_of, first_text, read_rels, rels_name, resolve, ElementExt, Parts};
 use crate::dates::parse_date;
@@ -418,13 +418,13 @@ fn push_equation(element: &Element, out: &mut Vec<Inline>) {
         None => element.elements("m:omath").collect(),
     };
     for math in maths {
-        match to_tex(math) {
+        match to_tex(math, false) {
             Some(tex) => {
                 let marks = Marks {
                     math: true,
                     ..Marks::none()
                 };
-                push_text(out, &tex, &marks);
+                push_math(out, &tex, &marks);
             }
             None => push_text(out, &math.all_text(), &Marks::none()),
         }

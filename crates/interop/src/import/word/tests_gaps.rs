@@ -623,6 +623,24 @@ fn an_equation_in_the_title_line_stays_on_the_page() {
 }
 
 #[test]
+fn neighboring_equations_stay_apart() {
+    let math = |text: &str| format!("<m:oMath><m:r><m:t>{text}</m:t></m:r></m:oMath>");
+    let body = format!("<w:p>{}{}</w:p>", math("\u{3b1}"), math("x"));
+    let sink = import_bytes(&docx(&body, &[]));
+    assert_eq!(markdown_of(&sink), "$\\alpha$ $x$");
+}
+
+#[test]
+fn hidden_runs_of_an_equation_are_counted_as_hidden_text() {
+    let body = format!(
+        "<w:p>{}<m:oMath><m:r><w:rPr><w:vanish/></w:rPr><m:t>x</m:t></m:r></m:oMath></w:p>",
+        plain("Shown ")
+    );
+    let (_, report) = import_with_report(&docx(&body, &[]));
+    assert!(report.contains("1 piece of hidden text"), "{report}");
+}
+
+#[test]
 fn a_link_in_a_code_line_of_a_cell_keeps_its_address() {
     let styles = format!(
         r#"<w:styles {W}><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/></w:style></w:styles>"#

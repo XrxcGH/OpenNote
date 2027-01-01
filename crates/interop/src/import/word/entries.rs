@@ -62,7 +62,7 @@ pub(super) fn found_entries(doc: &Document, changes: TrackedChanges, report: &mu
         TrackedChanges::Reject => "The import rejected it, as asked.",
         TrackedChanges::Accept => "The import accepted it, as asked.",
         TrackedChanges::Suggest => {
-            "It was inside a table, note, or comment, which cannot hold suggestions, so it was accepted."
+            "It was inside a table, note, comment, or equation, which cannot hold suggestions, so it was accepted."
         }
     };
     report.simplified_count(stats.settled, ("tracked change", "tracked changes"), settled);

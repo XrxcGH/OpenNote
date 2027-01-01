@@ -319,16 +319,21 @@ impl<'a> Reader<'a> {
             comments: self.comment_marks(),
             ..Marks::none()
         };
+        let reject = self.changes == TrackedChanges::Reject;
         let several: Vec<&Element> = children(e, "m:omath").collect();
         let all = if several.is_empty() { vec![e] } else { several };
         for (n, math) in all.into_iter().enumerate() {
-            match super::equation::to_tex(math) {
+            // A change inside an equation cannot be a suggestion, so it is accepted unless the import rejects.
+            self.stats.settled += usize::from(super::equation::has_tracked_changes(math));
+            match super::equation::to_tex(math, reject) {
+                Some(tex) if tex.is_empty() => {}
                 Some(tex) => {
                     if n > 0 {
                         out.push(Inline::HardBreak);
                     }
                     self.stats.equations_kept += 1;
-                    push_text(out, &tex, &marks);
+                    self.stats.hidden_runs += super::equation::hidden_runs(math);
+                    super::equation::push_math(out, &tex, &marks);
                 }
                 None => self.stats.equations += 1,
             }
@@ -532,7 +537,7 @@ impl<'a> Reader<'a> {
                         level,
                         num_id,
                         ordered,
-                        start: 1,
+                        start,
                     };
                 }
             }
