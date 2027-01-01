@@ -13,6 +13,7 @@ import type { LocalFile, SendService, SentCopy } from './types';
 
 const platform = vi.hoisted(() => ({ current: null as unknown }));
 const ui = vi.hoisted(() => ({ showToast: vi.fn(), confirm: vi.fn(() => Promise.resolve(false)) }));
+const prepared = vi.hoisted(() => ({ during: undefined as (() => void) | undefined }));
 const local: LocalFile = { file: 'P.pdf', name: 'P.pdf', mime: 'application/pdf' };
 
 vi.mock('../../../commands/registry', async (original) => ({
@@ -24,6 +25,7 @@ vi.mock('./render', async (original) => ({
   ...(await original<typeof import('./render')>()),
   prepare: async (host: { tempWrite(file: string, part: object): Promise<unknown> }) => {
     await host.tempWrite('P.pdf', { kind: 'text', text: 'FROM-NOTES' });
+    prepared.during?.();
     return local;
   },
 }));
@@ -72,6 +74,17 @@ async function rig(service: SendService) {
 }
 
 afterEach(() => vi.clearAllMocks());
+
+it('counts a change made while the file was being sent as one that was not sent', async () => {
+  const { copy, saved } = await rig('dropbox');
+  const before = Date.now();
+  vi.useFakeTimers({ now: before, toFake: ['Date'] });
+  prepared.during = () => vi.setSystemTime(before + 60_000);
+  expect(await updateCopy(copy, true)).toBe(true);
+  vi.useRealTimers();
+  prepared.during = undefined;
+  expect(Date.parse((await saved()).sentAt)).toBe(before);
+});
 
 describe.each(SERVICES)('a copy on %s', (service) => {
   it('is updated again and again while nobody else changes it', async () => {
