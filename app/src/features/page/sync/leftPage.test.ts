@@ -2,6 +2,7 @@
 // A title the core refused outlives the switch to another page: the page stays open until the title is saved.
 import { afterEach, expect, it, vi } from 'vitest';
 import { beforeExit } from '../../../registries';
+import { showToast } from '../../../ui/toast';
 import { PageServiceError } from '../../../services/pages/types';
 import type { EditBatch } from '../../../services/pages/types';
 import { createMarkdownCache } from '../../../editor/markdown';
@@ -47,6 +48,15 @@ it('keeps OpenNote open while the title is unsaved, and sends it again on a time
   await vi.advanceTimersByTimeAsync(30_000);
   expect((await rig.held()).title).toBe('Kept');
   expect(held()).toHaveLength(0);
+});
+
+it('says once that the title is unsaved, and again only at exit', async () => {
+  await leftWithTitle();
+  vi.mocked(showToast).mockClear();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(showToast).not.toHaveBeenCalled();
+  expect(await exit()).toBe(false);
+  expect(showToast).toHaveBeenCalled();
 });
 
 it('saves the title at exit once the core takes it', async () => {

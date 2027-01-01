@@ -217,6 +217,8 @@ class Queue implements SyncQueue, QueueInternals {
   private state: UndoState = { canUndo: false, canRedo: false };
   /** Set once the page's view is gone and the queue only holds what is unsaved. Lets go of the page. */
   private forget: (() => void) | null = null;
+  /** While a page that was left is tried again on its timer: the person was told once, and is asked again at exit. */
+  private quiet = false;
 
   constructor(readonly host: SyncHost) {
     this.mirror = createMirror(host.page.initial);
@@ -271,7 +273,7 @@ class Queue implements SyncQueue, QueueInternals {
     await this.enqueue(again, null).catch((error: unknown) => {
       // The page is gone, so no later try can save them.
       if ((error as Partial<PageServiceError>).code === 'notFound') this.refused.clear();
-      reportSendError(this, error);
+      this.report(error);
     });
   }
 
@@ -334,7 +336,8 @@ class Queue implements SyncQueue, QueueInternals {
     this.adopt();
     this.gate = null;
     const retry = async () => {
-      await this.flushAll('timer');
+      this.quiet = true;
+      await this.flushAll('timer').finally(() => (this.quiet = false));
       if (this.refused.size === 0) this.forget?.();
     };
     const timer = setInterval(() => void retry(), LEFT_RETRY_MS);
@@ -399,11 +402,15 @@ class Queue implements SyncQueue, QueueInternals {
         this.putBack(taken);
         for (const [field, edit] of fields) this.refused.set(field, edit);
         // Reported here, since the title and the properties don't all report their own.
-        if (fields.length > 0) reportSendError(this, error);
+        if (fields.length > 0) this.report(error);
       }
       failed?.(error);
       throw error;
     }
+  }
+
+  private report(error: unknown): void {
+    if (!this.quiet) reportSendError(this, error);
   }
 
   private takeWaiting(block: BlockId | null): [BlockId, Edit[]][] {
