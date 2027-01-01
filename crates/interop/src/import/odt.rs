@@ -57,9 +57,10 @@ pub(super) fn convert_parts<R: Read + Seek>(
         first_title: None,
     };
     let mut blocks = Vec::new();
-    if let Some(text) = content.first("office:body").and_then(|b| b.first("office:text")) {
-        walker.blocks(text, &mut blocks);
-    }
+    let Some(text) = content.first("office:body").and_then(|b| b.first("office:text")) else {
+        return Err(unreadable(parts, name));
+    };
+    walker.blocks(text, &mut blocks);
     let now = env.clock.now();
     let (title, created, modified, keywords) = properties(meta.as_ref());
     let title = title.or(walker.first_title.take()).unwrap_or_else(|| name.to_owned());
@@ -130,6 +131,23 @@ pub(super) fn convert_parts<R: Read + Seek>(
         }],
         general: Vec::new(),
     })
+}
+
+/// Why a file has no text to read: a password makes its parts unreadable, and the manifest says so.
+fn unreadable<R: Read + Seek>(parts: &mut Parts<R>, name: &str) -> InteropError {
+    let manifest = parts.xml("META-INF/manifest.xml").ok().flatten();
+    let locked = manifest.is_some_and(|m| {
+        m.elements("manifest:file-entry")
+            .any(|f| f.first("manifest:encryption-data").is_some())
+    });
+    if locked {
+        InteropError::unsupported(
+            name,
+            "It has a password. Open it, save it without the password, and import that file.",
+        )
+    } else {
+        InteropError::format(name, "it is not an OpenDocument text file: it has no text")
+    }
 }
 
 /// The title, dates, and keywords of `meta.xml`.
@@ -854,5 +872,22 @@ mod tests {
              </text:list-item></text:list></table:table-cell></table:table-row></table:table>",
         );
         assert_eq!(blocks, ["To do\\\n\u{2022} Milk\\\n\u{2022} Eggs"]);
+    }
+
+    #[test]
+    fn a_file_with_a_password_is_refused_instead_of_coming_in_empty() {
+        let manifest = r#"<manifest:manifest><manifest:file-entry manifest:full-path="content.xml">
+            <manifest:encryption-data/></manifest:file-entry></manifest:manifest>"#;
+        let refused = |parts: &[(&str, &[u8])]| {
+            let mut parts = Parts::from_reader(Cursor::new(zip_bytes(parts))).expect("opens");
+            let world = TestEnv::new();
+            let done = convert_parts(&mut parts, "plan", &world.env());
+            done.map(|_| ()).expect_err("refused").to_string()
+        };
+        let noise: &[u8] = &[7, 200, 9, 31, 4, 77, 250, 1];
+        let error = refused(&[("content.xml", noise), ("META-INF/manifest.xml", manifest.as_bytes())]);
+        assert!(error.contains("password"), "{error}");
+        let error = refused(&[("content.xml", noise)]);
+        assert!(error.contains("no text"), "{error}");
     }
 }
