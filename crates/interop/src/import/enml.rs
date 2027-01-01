@@ -10,7 +10,7 @@ mod style;
 mod table;
 
 use self::line::{merge_tasks, show_boxes, trim_line, Line, TODO_DONE, TODO_OPEN};
-use self::style::{code, parse_color};
+use self::style::{code, descendants, encrypted_note, parse_color};
 use super::xmltree::{Element, Node};
 use crate::dest::{self, ImportLink};
 use crate::doc::html_tags::{decode_entities, mark_name};
@@ -178,8 +178,8 @@ impl<'a> Converter<'a> {
                 let inner = self.blocks(&e.children, &marks);
                 pieces.push(Piece::Block(Block::Quote(into_blocks(inner))));
             }
-            "pre" => pieces.push(code(e)),
-            "div" if e.attr("style").is_some_and(|s| s.contains("-en-codeblock")) => pieces.push(code(e)),
+            "pre" => self.code_block(e, pieces),
+            "div" if e.attr("style").is_some_and(|s| s.contains("-en-codeblock")) => self.code_block(e, pieces),
             "table" => self.table(e, &marks, pieces),
             "hr" => pieces.push(Piece::Block(Block::Break)),
             "aside" | "details" if self.html.is_some() && has_class(e, "callout") => {
@@ -187,6 +187,11 @@ impl<'a> Converter<'a> {
             }
             _ => pieces.extend(self.blocks_raw(&e.children, &marks)),
         }
+    }
+
+    fn code_block(&mut self, e: &Element, pieces: &mut Vec<Piece>) {
+        self.stats.encrypted += descendants(e, "en-crypt").len();
+        pieces.push(code(e));
     }
 
     /// A callout that OpenNote's HTML export wrote: a title line, then the content.
@@ -233,7 +238,8 @@ impl<'a> Converter<'a> {
         let mut items = Vec::new();
         let mut files = Vec::new();
         for child in &e.children {
-            let Node::Element(li) = child else {
+            // Encrypted text loose in a list is text, not an item whose characters are read.
+            let Some(li) = as_item(child) else {
                 let pieces = self.blocks(std::slice::from_ref(child), marks);
                 items.extend((!pieces.is_empty()).then(|| Item {
                     task: None,
@@ -317,7 +323,7 @@ impl<'a> Converter<'a> {
             "en-media" => self.media(e, line),
             "en-crypt" => {
                 self.stats.encrypted += 1;
-                line.text("[encrypted text]", marks);
+                line.text(&encrypted_note(e), marks);
             }
             "img" => self.image(e, line),
             _ => {
@@ -452,6 +458,14 @@ impl<'a> Converter<'a> {
                 _ => {}
             }
         }
+    }
+}
+
+/// The element of a list's child, unless it is text or an encrypted passage.
+fn as_item(child: &Node) -> Option<&Element> {
+    match child {
+        Node::Element(e) if e.name != "en-crypt" => Some(e),
+        _ => None,
     }
 }
 
