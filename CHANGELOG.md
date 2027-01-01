@@ -77,6 +77,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Dragging the fill handle from a date such as 12/31/2026 counts up the days, not the years.
 - Ctrl+D and other table keys that you press while a table still loads run once it's ready.
 - A click on a cell is no longer lost when the formula bar redraws the table at that moment.
+- On a slow or busy PC, your first click into a table is no longer lost. What you typed next could replace the text in another cell, usually the first one. Check the tables you edited on a slow PC with an earlier beta.
 - The first key you type in a very large table is no longer slower than the rest.
 
 #### Typing and editing
