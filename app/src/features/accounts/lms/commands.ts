@@ -8,11 +8,11 @@ import { t } from '../../../strings/t';
 import { announce, showToast } from '../../../ui';
 import { navigate } from '../../../app/location';
 import { shownMounted } from '../../page';
-import { renderShownPage } from '../../pages';
 import { setSourceItems } from '../../tools/flags';
 import { accountsHost } from '../host';
 import { services } from '../notebook';
 import { attempt, isConnected } from '../run';
+import { renderPage, tellNotShown } from '../shown';
 import { pickOne } from '../ui/prompts';
 import type { Choice } from '../ui/prompts';
 import { bringCourse } from './bring';
@@ -117,7 +117,8 @@ function detailOf(assignment: Assignment): string {
 }
 
 export async function submitPage(): Promise<void> {
-  if (!shownMounted.get()) return void showToast({ message: t('accounts.lms.nothing') });
+  const page = shownMounted.get();
+  if (!page) return void showToast({ message: t('accounts.lms.nothing') });
   const api = await chooseService();
   if (!api) return;
   await attempt(api.label, async () => {
@@ -149,7 +150,8 @@ export async function submitPage(): Promise<void> {
       })),
     });
     if (!assignment) return;
-    const rendered = await renderShownPage(commandContext('palette'), 'pdf');
+    const rendered = await renderPage(page, 'pdf');
+    if (rendered === 'notShown') return tellNotShown(page);
     if (!rendered) return void showToast({ message: t('accounts.lms.failedRender'), tone: 'danger' });
     announce(t('accounts.lms.submitting', { title: assignment.title }));
     const result = await api.handIn(assignment, { name: rendered.name, mime: rendered.mime, bytes: rendered.bytes });
