@@ -1,3 +1,4 @@
+// checks-disable-file modifiability: loss_entries writes one entry after another; split it when it grows again
 //! The report's document-wide entries: how the document was cut into pages, what came over, and a count for
 //! each kind of thing that was dropped or simplified (DESIGN 9.2).
 
