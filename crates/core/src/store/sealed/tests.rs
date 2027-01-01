@@ -10,7 +10,7 @@ use crate::id::{DeviceId, Id, RevisionId, SectionId, SegmentId};
 use crate::limits::Limits;
 use crate::model::{DeviceRef, Page, PageEntry, Revision, SectionFile, SegmentRef};
 use crate::order::OrderKey;
-use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule};
+use crate::testing::fault_fs::{DurabilityModel, FaultFs, FaultRule, FsCall, SyncAction};
 use crate::testing::mem_fs::MemFs;
 use crate::time::{SystemClock, Timestamp};
 use serde_json::json;
@@ -667,6 +667,61 @@ fn a_page_that_cannot_be_sealed_stays_plain_and_is_taken_in_next_time() {
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
     assert!(!faults.exists(&folder.join("page.json")));
     assert_eq!(listed(&fs, &dir), vec![first, new]);
+}
+
+/// [`locked_real_section`] on a file system that can fail, with its folder and its page's ID.
+fn faulty_real_section() -> (FaultFs, PathBuf, PageId) {
+    let mem = MemFs::new();
+    let (dir, id, _) = locked_real_section(&mem, &sealed_on(&mem));
+    let faults = FaultFs::new(DurabilityModel::Ntfs);
+    for file in mem.files() {
+        faults.put(&file, &mem.get(&file).unwrap());
+    }
+    (faults, dir, id)
+}
+
+fn sealed_on_faults(faults: &FaultFs) -> SealedFs {
+    SealedFs::new(Arc::new(faults.clone()), p("/data/journal"))
+}
+
+#[test]
+fn a_plain_file_that_changes_while_it_is_taken_in_is_not_deleted() {
+    let (faults, dir, _) = faulty_real_section();
+    let list = dir.join("list.txt");
+    faults.put(&list, b"first");
+    // A run on a copy finds the call that removes the file, and the one before it.
+    let copy = faults.fork();
+    sealed_on_faults(&copy)
+        .unlock(&dir, "S1", Secret::Password(pw()))
+        .unwrap();
+    let removes = |c: &&FsCall| c.op == "remove_file" && c.path == list;
+    let removed = copy.log().iter().find(removes).unwrap().index;
+    faults.sync_tool().before_call(
+        removed - 1,
+        SyncAction::Write {
+            path: list.clone(),
+            bytes: b"second".to_vec(),
+        },
+    );
+
+    let fs = sealed_on_faults(&faults);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(
+        faults.get(&list).unwrap(),
+        b"second",
+        "the change stays until it is sealed"
+    );
+    fs.lock(&dir);
+    fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert!(!faults.exists(&list));
+    let texts: Vec<Vec<u8>> = fs
+        .read_dir(&dir)
+        .unwrap()
+        .iter()
+        .filter(|e| e.name.starts_with("list"))
+        .map(|e| fs.read(&dir.join(&e.name), 1 << 20).unwrap())
+        .collect();
+    assert!(texts.contains(&b"first".to_vec()) && texts.contains(&b"second".to_vec()));
 }
 
 #[test]

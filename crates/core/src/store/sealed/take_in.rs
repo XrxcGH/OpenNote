@@ -2,7 +2,7 @@
 //! another device added or edited before it learned that the section was protected. A plain file goes only once
 //! the sealed files hold it, so what can't be taken in stays where it is.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -29,10 +29,16 @@ fn parse_page(bytes: &[u8]) -> Option<Page> {
     read_page(bytes, &Limits::default()).ok().map(|read| read.page)
 }
 
+/// The digest of each plain file as it was when the sealed files were found to hold it or took it in.
+type Taken = BTreeMap<String, [u8; 32]>;
+
+fn digest(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
 /// A name for another version of `rel`, the same for the same bytes, so that trying again adds nothing.
 fn other_name(rel: &str, bytes: &[u8]) -> String {
-    let hash = Sha256::digest(bytes);
-    conflicted_name(rel, &crypto::hex(hash.get(..4).unwrap_or_default()))
+    conflicted_name(rel, &crypto::hex(digest(bytes).get(..4).unwrap_or_default()))
 }
 
 impl SealedFs {
@@ -72,17 +78,21 @@ impl SealedFs {
             files.push(name.to_owned());
         }
         // Files that are all sealed as they are, such as leftovers of protecting, only need removing.
+        let mut taken = Taken::new();
         let leftover = files.iter().all(|rel| {
             let plain = self.inner.read(&open.path_of(rel), u64::MAX);
-            plain.is_ok_and(|bytes| self.holds(open, rel, &bytes))
+            plain.is_ok_and(|bytes| {
+                taken.insert(rel.clone(), digest(&bytes));
+                self.holds(open, rel, &bytes)
+            })
         });
         if !leftover {
             match PageId::parse(name) {
-                Ok(page) if is_dir => self.take_page(open, page, name, &files, &dirs)?,
-                _ => self.seal_files(open, &files, &dirs, None)?,
+                Ok(page) if is_dir => self.take_page(open, page, name, &files, &dirs, &mut taken)?,
+                _ => self.seal_files(open, &files, &dirs, None, &mut taken)?,
             }
         }
-        self.clear(open, name, is_dir, &files, &dirs);
+        self.clear(open, name, is_dir, &taken, &dirs);
         Ok(())
     }
 
@@ -95,10 +105,12 @@ impl SealedFs {
         name: &str,
         files: &[String],
         dirs: &BTreeSet<String>,
+        taken: &mut Taken,
     ) -> Result<(), FsError> {
         let page_rel = format!("{name}/{PAGE_JSON}");
         let path = open.path_of(&page_rel);
         let bytes = self.inner.read(&path, u64::MAX)?;
+        taken.insert(page_rel.clone(), digest(&bytes));
         let page = parse_page(&bytes).ok_or_else(|| damaged(&path))?;
         let sealed = if self.has(open, &page_rel) {
             let theirs = open.read(self.inner.as_ref(), &page_rel)?;
@@ -114,7 +126,7 @@ impl SealedFs {
         if !older {
             self.complete(open, name, &page)?;
         }
-        self.seal_files(open, files, dirs, Some(&page_rel))?;
+        self.seal_files(open, files, dirs, Some(&page_rel), taken)?;
         match sealed {
             None => {
                 self.list_page(open, id, &page)?;
@@ -180,11 +192,13 @@ impl SealedFs {
         files: &[String],
         dirs: &BTreeSet<String>,
         except: Option<&str>,
+        taken: &mut Taken,
     ) -> Result<(), FsError> {
         self.make_dirs(open, dirs)?;
         for rel in files.iter().filter(|r| Some(r.as_str()) != except) {
             let bytes = self.inner.read(&open.path_of(rel), u64::MAX)?;
             self.put(open, rel, &bytes)?;
+            taken.insert(rel.clone(), digest(&bytes));
         }
         Ok(())
     }
@@ -256,13 +270,13 @@ impl SealedFs {
         self.write_sealed_section(open, &sealed)
     }
 
-    /// Removes what was taken in, file by file, so that a file that arrived meanwhile stays. `page.json` goes
-    /// last and only if the rest went, so that what stays behind is still taken as a page next time.
-    fn clear(&self, open: &Unlocked, name: &str, is_dir: bool, files: &[String], dirs: &BTreeSet<String>) {
+    /// Removes what was taken in, file by file, so that a file that arrived or changed meanwhile stays. `page.json`
+    /// goes last and only if the rest went, so that what stays behind is still taken as a page next time.
+    fn clear(&self, open: &Unlocked, name: &str, is_dir: bool, taken: &Taken, dirs: &BTreeSet<String>) {
         let page_rel = format!("{name}/{PAGE_JSON}");
         let mut left = Vec::new();
-        for rel in files.iter().filter(|r| **r != page_rel) {
-            self.remove_tree(&open.path_of(rel), false, &mut left);
+        for (rel, sealed) in taken.iter().filter(|(r, _)| **r != page_rel) {
+            self.remove_taken(&open.path_of(rel), sealed, &mut left);
         }
         if is_dir {
             // Readable copies and history, which a protected section keeps none of (spec 5.7).
@@ -271,11 +285,20 @@ impl SealedFs {
             self.remove_tree(&page.join(INK_SVG), false, &mut left);
             self.remove_tree(&page.join(HISTORY_DIR), true, &mut left);
         }
-        if left.is_empty() && files.contains(&page_rel) {
-            self.remove_tree(&open.path_of(&page_rel), false, &mut left);
+        if let Some(sealed) = taken.get(&page_rel).filter(|_| left.is_empty()) {
+            self.remove_taken(&open.path_of(&page_rel), sealed, &mut left);
         }
         for dir in dirs.iter().rev() {
             self.remove_if_empty(&open.path_of(dir));
+        }
+    }
+
+    /// Removes a plain file only while it is still what was taken in: a sync tool may have replaced it since.
+    fn remove_taken(&self, path: &Path, sealed: &[u8; 32], left: &mut Vec<PathBuf>) {
+        match self.inner.read(path, u64::MAX) {
+            Ok(bytes) if digest(&bytes) == *sealed => self.remove_tree(path, false, left),
+            Err(e) if e.kind == FsErrorKind::NotFound => {}
+            _ => left.push(path.to_path_buf()),
         }
     }
 
