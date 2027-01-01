@@ -10,7 +10,8 @@
 // runner, scales the budgets by how much slower it is. Performance checks never retry.
 //
 // The first paint is the median of five opens, and the scroll frames are the median of three passes. Their scale is
-// the median of eight benchmark samples: one before each open, and one after each pass (calibration.ts).
+// the median of eight benchmark samples: one before each open, and one after each pass (calibration.ts). The first key
+// typed in a table is the median of three loads of the app, because a load has only one first key.
 import type { CDPSession, Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { installKeyTimer, percentile, readKeys, recordKeys } from '../../perf/typing/keyTimer';
@@ -294,14 +295,32 @@ test('a window move restyles the rows that come, not every drawn row', async ({ 
   expect(median(restyled)).toBeLessThan(drawn / 2);
 });
 
-test('typing in a cell of a 10,000-row table keeps the script time per key at or under 16 ms', async ({ page }) => {
-  test.setTimeout(120_000);
-  await installKeyTimer(page);
+/** Loads the app, opens the 10,000-row table, and puts the caret in its first body cell. */
+async function openCell(page: Page) {
   await openLibrary(page, 'tenThousandRows');
   await openPage(page, 'Membranes');
   const cell = table(page).locator('tr[aria-rowindex="2"] td').first();
   await expect(cell).toHaveAttribute('aria-rowindex', '2', { timeout: 30_000 });
   await cell.locator('p').click();
+  return cell;
+}
+
+/** The script time of the first key after a fresh load, in ms at the laptop's speed. */
+async function timeFirstKey(page: Page): Promise<number> {
+  await openCell(page);
+  const { scale, client } = await calibrate(page);
+  await recordKeys(page, true);
+  await page.keyboard.type('c');
+  await expect.poll(async () => (await readKeys(page)).script.length).toBe(1);
+  await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  return (await readKeys(page)).script[0] / scale;
+}
+
+test('typing in a cell of a 10,000-row table keeps the script time per key at or under 16 ms', async ({ page }) => {
+  test.setTimeout(180_000);
+  await installKeyTimer(page);
+  const firsts = [await timeFirstKey(page), await timeFirstKey(page)];
+  const cell = await openCell(page);
   const { scale, client } = await calibrate(page);
   const tableTimes = () =>
     page.evaluate(() =>
@@ -330,11 +349,13 @@ test('typing in a cell of a 10,000-row table keeps the script time per key at or
   const { script, painted, longFrames } = await readKeys(page);
   // The first key, the later keys, and the page's share of a recalculation are judged apart, each by the same limit:
   // a percentile of all keys would hide a slow first one.
-  const first = script[0];
+  firsts.push(script[0] / scale);
+  const first = median(firsts) * scale;
   const later = percentile(script.slice(1), 95);
   const recalculation = Math.max(...Object.values(took).map((times) => percentile(times, 95)));
   const summary =
-    `first key ${first.toFixed(1)} ms, later keys p95 ${later.toFixed(1)} ms of ${script.length - 1}, ` +
+    `first key ${first.toFixed(1)} ms (scaled ${firsts.map((ms) => ms.toFixed(1)).join(', ')}), ` +
+    `later keys p95 ${later.toFixed(1)} ms of ${script.length - 1}, ` +
     `recalculation p95 ${recalculation.toFixed(1)} ms`;
   test
     .info()

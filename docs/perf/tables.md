@@ -49,7 +49,7 @@ The times are from one unthrottled run on the development machine and show only 
 - **Scale.** The fixed benchmark of `tree.perf.spec.ts` tells how fast the machine is. A faster machine is throttled to the laptop's speed. A slower one, such as a CI runner, scales every budget by how much slower it is. The benchmark runs before each open and after each scroll pass, and the scale is the median of those eight samples (`tests/ui/perf/calibration.ts`).
 - **Alone.** CI runs the perf project in its own step, in one worker, after the rest of the UI suite (`OPENNOTE_UI_PERF`). Beside another test, the runner's speed changed from one second to the next, so one benchmark sample did not tell the speed the opens and the frames met.
 - **Each jump.** Three frames after each jump, a drawn row must cover the middle of the screen, unless the table does not reach it.
-- **Typing.** Forty keys typed into a cell, 120 ms apart, with the typing benchmark's key timer. The script time per key (p95) must meet the 16 ms budget, scaled as above. The run also reports the frames over 50 ms.
+- **Typing.** Forty keys typed into a cell, 120 ms apart, with the typing benchmark's key timer. The first key, the later keys (p95), and the page's share of a recalculation must each meet the 16 ms budget, scaled as above. The first key is the median of three loads of the app. The run also reports the frames over 50 ms.
 - **Keys.** Ctrl+End selects the last cell. The cell has `aria-rowindex` 10,001, the table has `aria-rowcount` 10,001, and the live region says its address.
 - **Threshold.** A 1,999-row table draws all 1,999 rows.
 
@@ -115,7 +115,7 @@ Each key made a new document, and several passes walked every row of it. A profi
 | The table sync compared the table's shape as text            | rows the key left alone are compared by reference                                                    |
 | The formula bar built the whole grid to find the edited cell | one row is read                                                                                      |
 
-Together they took the script time per key from about 32 ms to about 16 ms on the development machine, unthrottled. The first key after a table opens still checks the whole table once.
+Together they took the script time per key from about 32 ms to about 16 ms on the development machine, unthrottled. The first key after a table opens no longer checks the whole table: the editor does that in idle time. Measured ten times each on one CI runner, in turn, the first key's median fell from 24.6 ms to 13.6 ms, scaled.
 
 Before this work, the same table took about 1.7 s to first paint, and the page laid out all 10,000 rows on each change.
 
