@@ -83,7 +83,7 @@ export function inBox(box: Box, r: number, c: number): boolean {
 
 /** The value a cell holds by itself, before any formula spills over it. */
 export function inputOf(cell: Cell): Scalar {
-  return cell.spill ? null : toScalar(cell.value);
+  return cell.spill ? null : (cell.number ?? toScalar(cell.value));
 }
 
 /** A result as one cell's value: numbers that are not finite are #NUM!. */

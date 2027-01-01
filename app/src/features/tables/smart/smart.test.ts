@@ -9,7 +9,7 @@ import { createMarkdownCache } from '../../../editor/markdown';
 import { tableSchema } from '../../../editor/schema/schema';
 import type { TableData } from '../../../editor/schema/specs';
 import type { TableExtraHost } from '../../page';
-import { EN_US, formatValue } from '../engine';
+import { EN_US, formatValue, totalsRow } from '../engine';
 import type { Table } from '../engine';
 import type { WorkerLike } from '../engine/worker/client';
 import { respond } from '../engine/worker/run';
@@ -219,6 +219,21 @@ describe('the typed table', () => {
     const model = buildModel(gridOf(dataOf(TEXT)), smart, EN_US);
     expect(shownFor(model, smart, 0, 2, EN_US)?.text).toBe('$1.50');
     expect(formatValue(4, model.table.columns[2], EN_US)).toBe('$4.00');
+  });
+
+  it('counts the numbers typed in a column that also holds text, and leaves codes as text', () => {
+    const texts = [['Item', 'Qty', 'Price', 'Total']];
+    for (const qty of ['5', 'n/a', '$1,200', '007']) texts.push(['a', qty, '', '']);
+    texts.push(['b', '=SUM(B1:B4)', '=COUNT(B1:B4)', '=MAX(B1:B4)']);
+    const smart = withColumn(EMPTY_SMART, 'qty', { total: 'sum' });
+    const model = buildModel(gridOf(dataOf(texts)), smart, EN_US);
+    expect(model.table.columns[1].type).toBe('text');
+    expect(model.table.rows[4].cells.slice(2).map((cell) => cell.value)).toEqual([2, 1200]);
+    expect(totalsRow(model.table, [0, 1, 2, 3])[1]).toBe(1205);
+    expect(model.table.rows.slice(0, 4).map((row) => row.cells[1].value)).toEqual(['5', 'n/a', '$1,200', '007']);
+    // A column the person set to Text counts no numbers.
+    const asText = buildModel(gridOf(dataOf(texts)), withColumn(smart, 'qty', { type: 'text' }), EN_US);
+    expect(totalsRow(asText.table, [0, 1, 2, 3])[1]).toBeNull();
   });
 
   it('hides the rows a filter leaves out', () => {
