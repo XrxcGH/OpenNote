@@ -199,7 +199,9 @@ pub(super) fn find_files(
                 "It is a link, and imports do not follow links.".to_owned(),
             ));
         } else if kind.is_dir() {
-            find_files(root, &path, extensions, found, skipped)?;
+            if let Err(error) = find_files(root, &path, extensions, found, skipped) {
+                skipped.push((display(root, &path), error.to_string()));
+            }
         } else if path
             .extension()
             .is_some_and(|e| extensions.iter().any(|x| e.eq_ignore_ascii_case(x)))

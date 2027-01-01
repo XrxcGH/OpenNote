@@ -182,7 +182,9 @@ impl Scan {
                     .push((name, "It is a link, and imports do not follow links.".to_owned()));
             } else if kind.is_dir() {
                 parts.push(name);
-                self.walk(&path, parts, left_out, new_id)?;
+                if let Err(error) = self.walk(&path, parts, left_out, new_id) {
+                    self.skipped.push((shown, error.to_string()));
+                }
                 parts.pop();
             } else {
                 self.add_file(path, name, parts, new_id);
@@ -359,4 +361,30 @@ pub fn percent_bytes(text: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn a_folder_that_cannot_be_read_is_reported_and_the_rest_is_scanned() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let locked = dir.path().join("locked");
+        fs::create_dir(&locked).expect("creates");
+        fs::write(dir.path().join("a.md"), "a").expect("writes");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("locks");
+        // The administrator reads any folder, so there is nothing to see then.
+        if fs::read_dir(&locked).is_ok() {
+            return;
+        }
+        let clock = opennote_core::TestClock::new(crate::testing::at("2026-09-30T14:00:00Z"));
+        let scan = Scan::new(dir.path(), &["md"], &[], &|_| None, || PageId::generate(&clock));
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlocks");
+        let scan = scan.expect("scans");
+        assert_eq!(scan.notes.len(), 1);
+        assert_eq!(scan.skipped.len(), 1, "{:?}", scan.skipped);
+    }
 }

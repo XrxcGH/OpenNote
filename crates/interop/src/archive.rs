@@ -247,6 +247,11 @@ impl<R: Read + Seek> ZipArchive<R> {
             let Some((entry, target)) = self.target(index, root.as_deref(), dir, skipped) else {
                 continue;
             };
+            if entry.size > self.limits.entry_bytes {
+                // It is never unpacked, so it does not count toward the total.
+                skipped.push((entry.name, "It is too big to import, so it was left out.".to_owned()));
+                continue;
+            }
             total = total.saturating_add(entry.size);
             if total > self.limits.total_bytes {
                 return Err(InteropError::TooBig("the archive when unpacked".to_owned()));

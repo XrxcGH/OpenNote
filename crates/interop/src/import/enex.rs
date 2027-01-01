@@ -70,7 +70,16 @@ fn import_enex_folder(dir: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink
         let mut sections = Vec::new();
         let mut offset = 0;
         for ((path, section_name), size) in files.iter().zip(&sizes) {
-            let file = File::open(path).map_err(|e| InteropError::io(path, e))?;
+            let file = match File::open(path) {
+                Ok(file) => file,
+                Err(error) => {
+                    report
+                        .general
+                        .skipped(section_name.clone(), InteropError::io(path, error).to_string());
+                    offset += size;
+                    continue;
+                }
+            };
             let read = Arc::new(AtomicU64::new(0));
             let counted = Counting {
                 inner: BufReader::new(file),

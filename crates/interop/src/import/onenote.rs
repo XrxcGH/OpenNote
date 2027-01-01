@@ -257,7 +257,9 @@ fn find_sections(
             if name == RECYCLE_BIN {
                 report.general.skipped(name, "It holds deleted pages and sections.");
             } else if !name.ends_with("_onefiles") {
-                find_sections(root, &path, depth + 1, found, report)?;
+                if let Err(error) = find_sections(root, &path, depth + 1, found, report) {
+                    report.general.skipped(display(&path), error.to_string());
+                }
             }
         } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("one")) {
             if found.len() >= MAX_SECTIONS {
