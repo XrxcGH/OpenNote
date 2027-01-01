@@ -56,6 +56,8 @@ impl FileConverter for SlideConverter {
 struct Stats {
     shapes: usize,
     charts: usize,
+    /// Equations that have no TeX here, so they are left out.
+    equations: usize,
 }
 
 type Rels = HashMap<String, (String, bool)>;
@@ -166,7 +168,7 @@ fn slide_page<R: Read + Seek>(
     let mut stats = Stats::default();
     let (title, mut blocks) = read_slide(slide, &slide_rels, &dir, &mut stats);
     let drawn = drawer.draw(parts, slide, &slide_rels, &dir);
-    let notes = notes_blocks(parts, &slide_rels, &dir)?;
+    let notes = notes_blocks(parts, &slide_rels, &dir, &mut stats)?;
     let has_notes = !notes.is_empty();
     if has_notes {
         blocks.push(Block::Heading {
@@ -216,6 +218,11 @@ fn slide_page<R: Read + Seek>(
         ("picture that could not be read", "pictures that could not be read"),
         "Its data is missing, damaged, past the size limit, or in a format that screens cannot show.",
     );
+    report.skipped_count(
+        stats.equations,
+        ("equation", "equations"),
+        "They are empty, or hold something that OpenNote cannot write as math.",
+    );
     slide_draw::report(drawn.missed, 1, &mut report);
     Ok(ConvertedPage {
         section: None,
@@ -225,7 +232,12 @@ fn slide_page<R: Read + Seek>(
 }
 
 /// The blocks of the speaker notes, or none.
-fn notes_blocks<R: Read + Seek>(parts: &mut Parts<R>, slide_rels: &Rels, dir: &str) -> Result<Vec<Block>> {
+fn notes_blocks<R: Read + Seek>(
+    parts: &mut Parts<R>,
+    slide_rels: &Rels,
+    dir: &str,
+    stats: &mut Stats,
+) -> Result<Vec<Block>> {
     let Some(target) = slide_rels
         .values()
         .find(|(t, _)| t.contains("notesSlide"))
@@ -250,7 +262,7 @@ fn notes_blocks<R: Read + Seek>(parts: &mut Parts<R>, slide_rels: &Rels, dir: &s
         let kind = placeholder(shape);
         if kind.as_deref() == Some("body") {
             if let Some(text) = shape.first("p:txbody") {
-                paragraphs.extend(paragraphs_of(text, false, &rels, ""));
+                paragraphs.extend(paragraphs_of(text, false, &rels, "", stats));
             }
         }
     }
@@ -275,7 +287,7 @@ fn read_slide(slide: &Element, rels: &Rels, dir: &str, stats: &mut Stats) -> (Op
                 };
                 match kind.as_deref() {
                     Some("title" | "ctrtitle") => {
-                        let line: Vec<String> = paragraphs_of(text, false, rels, dir)
+                        let line: Vec<String> = paragraphs_of(text, false, rels, dir, stats)
                             .iter()
                             .map(|p| crate::doc::plain_text(&p.inlines))
                             .filter(|t| !t.trim().is_empty())
@@ -287,8 +299,9 @@ fn read_slide(slide: &Element, rels: &Rels, dir: &str, stats: &mut Stats) -> (Op
                     Some("dt" | "ftr" | "sldnum" | "hdr") => {}
                     other => {
                         let bulleted = matches!(other, Some("body" | "obj"));
-                        let paragraphs = paragraphs_of(text, bulleted, rels, dir);
-                        if paragraphs.is_empty() {
+                        let lost = stats.equations;
+                        let paragraphs = paragraphs_of(text, bulleted, rels, dir, stats);
+                        if paragraphs.is_empty() && stats.equations == lost {
                             stats.shapes += 1;
                         }
                         blocks.extend(blocks_from(paragraphs));
@@ -315,12 +328,8 @@ fn read_slide(slide: &Element, rels: &Rels, dir: &str, stats: &mut Stats) -> (Op
                 }
             }
             "p:graphicframe" => {
-                if let Some(table) = shape
-                    .first("a:graphic")
-                    .and_then(|g| g.first("a:graphicdata"))
-                    .and_then(|d| d.first("a:tbl"))
-                {
-                    blocks.push(table_block(table, rels, dir));
+                if let Some(table) = table_of(shape) {
+                    blocks.push(table_block(table, rels, dir, stats));
                 } else {
                     stats.charts += 1;
                 }
@@ -332,6 +341,11 @@ fn read_slide(slide: &Element, rels: &Rels, dir: &str, stats: &mut Stats) -> (Op
     (title, blocks)
 }
 
+/// The table a graphic frame holds.
+fn table_of(shape: &Element) -> Option<&Element> {
+    shape.first("a:graphic")?.first("a:graphicdata")?.first("a:tbl")
+}
+
 /// The shapes of a shape tree, with the shapes inside groups taken out in order.
 fn collect<'a>(tree: &'a Element, out: &mut Vec<&'a Element>) {
     for child in tree.kids() {
@@ -339,11 +353,12 @@ fn collect<'a>(tree: &'a Element, out: &mut Vec<&'a Element>) {
             "p:grpsp" => collect(child, out),
             "p:sp" | "p:pic" | "p:graphicframe" | "p:cxnsp" => out.push(child),
             // Newer content with a stand-in for older readers, such as text with an equation. The stand-in is a
-            // picture, so it is used only when the newer content has no text.
+            // picture, so it is used only when the newer content has no text or table.
             "mc:alternatecontent" => {
                 let start = out.len();
                 child.elements("mc:choice").take(1).for_each(|c| collect(c, out));
-                if !out[start..].iter().any(|s| s.first("p:txbody").is_some()) {
+                let readable = |s: &&Element| s.first("p:txbody").is_some() || table_of(s).is_some();
+                if !out[start..].iter().any(readable) {
                     out.truncate(start);
                     child.elements("mc:fallback").for_each(|f| collect(f, out));
                 }
@@ -366,7 +381,7 @@ struct Para {
     inlines: Vec<Inline>,
 }
 
-fn paragraphs_of(text_body: &Element, bulleted: bool, rels: &Rels, dir: &str) -> Vec<Para> {
+fn paragraphs_of(text_body: &Element, bulleted: bool, rels: &Rels, dir: &str, stats: &mut Stats) -> Vec<Para> {
     let _ = dir;
     let mut out = Vec::new();
     for p in text_body.elements("a:p") {
@@ -396,7 +411,7 @@ fn paragraphs_of(text_body: &Element, bulleted: bool, rels: &Rels, dir: &str) ->
                     push_text(&mut inlines, &t.all_text(), &marks_of(run.first("a:rpr"), rels));
                 }
                 "a:br" => inlines.push(Inline::HardBreak),
-                "a14:m" => push_equation(run, &mut inlines),
+                "a14:m" => push_equation(run, &mut inlines, stats),
                 _ => {}
             }
         }
@@ -411,8 +426,9 @@ fn paragraphs_of(text_body: &Element, bulleted: bool, rels: &Rels, dir: &str) ->
     out
 }
 
-/// Adds the equations of an `a14:m` as math, or as plain characters when they have no TeX.
-fn push_equation(element: &Element, out: &mut Vec<Inline>) {
+/// Adds the equations of an `a14:m` as math. One that has no TeX is counted: its bare characters would say
+/// something else, such as 23 for two thirds.
+fn push_equation(element: &Element, out: &mut Vec<Inline>, stats: &mut Stats) {
     let maths: Vec<&Element> = match element.first("m:omathpara") {
         Some(para) => para.elements("m:omath").collect(),
         None => element.elements("m:omath").collect(),
@@ -426,7 +442,7 @@ fn push_equation(element: &Element, out: &mut Vec<Inline>) {
                 };
                 push_math(out, &tex, &marks);
             }
-            None => push_text(out, &math.all_text(), &Marks::none()),
+            None => stats.equations += 1,
         }
     }
 }
@@ -507,7 +523,7 @@ fn list_from(paragraphs: &[Para], index: &mut usize, level: usize) -> Block {
     }
 }
 
-fn table_block(table: &Element, rels: &Rels, dir: &str) -> Block {
+fn table_block(table: &Element, rels: &Rels, dir: &str, stats: &mut Stats) -> Block {
     let header = table
         .first("a:tblpr")
         .and_then(|p| p.attr("firstrow"))
@@ -519,7 +535,7 @@ fn table_block(table: &Element, rels: &Rels, dir: &str) -> Block {
                 .map(|cell| {
                     let mut inlines = Vec::new();
                     if let Some(body) = cell.first("a:txbody") {
-                        for para in paragraphs_of(body, false, rels, dir) {
+                        for para in paragraphs_of(body, false, rels, dir, stats) {
                             if !inlines.is_empty() {
                                 inlines.push(Inline::HardBreak);
                             }
@@ -710,5 +726,33 @@ mod tests {
              </mc:AlternateContent></p:spTree></p:cSld></p:sld>",
         );
         assert_eq!(text, "The area is $\\pi r^{2}$");
+    }
+
+    #[test]
+    fn neighboring_equations_stay_apart_and_one_without_tex_is_reported() {
+        let math = |inner: &str| format!("<a14:m><m:oMath>{inner}</m:oMath></a14:m>");
+        let run = |text: &str| format!("<m:r><m:t>{text}</m:t></m:r>");
+        let slide = format!(
+            "<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p>{}{}</a:p><a:p><a:r><a:t>Then</a:t></a:r>{}</a:p>\
+             </p:txBody></p:sp></p:spTree></p:cSld></p:sld>",
+            math(&run("\u{3b1}")),
+            math(&run("x")),
+            math(&format!("<m:newThing>{}</m:newThing>", run("23"))),
+        );
+        let (text, report) = deck_of(&slide);
+        assert!(text.contains("$\\alpha$ $x$") && text.contains("Then"), "{text}");
+        assert!(!text.contains("23"), "{text}");
+        assert!(report.contains(&"1 equation".to_owned()), "{report:?}");
+    }
+
+    #[test]
+    fn newer_content_that_is_a_table_is_kept_over_its_stand_in() {
+        let (_, report) = deck_of(
+            "<p:sld><p:cSld><p:spTree><mc:AlternateContent><mc:Choice Requires=\"a14\"><p:graphicFrame><a:graphic>\
+             <a:graphicData><a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>cell</a:t></a:r></a:p></a:txBody></a:tc>\
+             </a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback><p:sp/>\
+             </mc:Fallback></mc:AlternateContent></p:spTree></p:cSld></p:sld>",
+        );
+        assert!(report.contains(&"1 table".to_owned()), "{report:?}");
     }
 }
