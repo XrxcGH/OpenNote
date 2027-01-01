@@ -46,7 +46,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 #### Importing
 
-- Word: equations, symbols, a picture at the start of a page, and rows in content controls come over.
+- Word: equations, symbols, a picture at the start of a page, and rows in content controls come over. Numbered lists in tables count on.
+- PowerPoint: text and tables with equations come over as text and math. The report counts the equations that can't.
 - Lists, code, quotes, and tables inside table cells come over from Evernote, web pages, and Word. Cells after a merged cell stay in their column.
 - Markdown: a note that starts with a line of three hyphens keeps its text. The report shows the properties that OpenNote has no place for.
 - Email: every part of the text comes over once, and attachments keep their names.
@@ -54,7 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - OneNote: pictures, files, and tables inside a table come over. A page that fails halfway leaves no half page behind.
 - Anki: every field of a note comes over, not only the first two. A package with a % in a picture's name imports, and importing a deck again makes no duplicates.
 - Spreadsheets: very small numbers no longer become 0, and times no longer become dates.
-- OpenDocument: deleted text and comments no longer come in as ordinary text.
+- OpenDocument: deleted text and comments no longer come in as ordinary text. Lists in tables and text boxes keep their numbers.
 - Files in a ZIP file whose names differ only in capitals or special characters all come over.
 - One file that is too big, or a folder that can't be read, no longer stops an import. The report names what was left out.
 - Encrypted Evernote text no longer leaves unreadable characters in code blocks.
