@@ -68,7 +68,10 @@ describe('the bar text sent to the table', () => {
   function fakeView() {
     let state = EditorState.create({ schema, plugins: [formulaRefsPlugin()] });
     const sent: Transaction[] = [];
+    // How many transactions had gone out each time the browser's selection was read.
+    const reads: number[] = [];
     const view = {
+      domObserver: { flush: () => reads.push(sent.length) },
       isDestroyed: false,
       get state() {
         return state;
@@ -78,7 +81,7 @@ describe('the bar text sent to the table', () => {
         state = state.apply(tr);
       },
     };
-    return { view: view as unknown as EditorView, sent, bar: () => formulaRefsKey.getState(state)?.bar };
+    return { view: view as unknown as EditorView, sent, reads, bar: () => formulaRefsKey.getState(state)?.bar };
   }
 
   it('waits for the next frame, off the key handler, and sends one text per frame', () => {
@@ -89,6 +92,13 @@ describe('the bar text sent to the table', () => {
     frames[0]!();
     expect(sent).toHaveLength(1);
     expect(bar()).toBe('=SUM(A1:J1000');
+  });
+
+  it('reads a click the editor has not heard of before it redraws', () => {
+    const { view, reads } = fakeView();
+    showBarFormula(view, '=A1');
+    frames[0]!();
+    expect(reads).toEqual([0]);
   });
 
   it('clears at once when the bar lets go, and drops the frame still waiting', () => {

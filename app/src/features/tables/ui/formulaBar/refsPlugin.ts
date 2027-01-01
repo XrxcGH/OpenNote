@@ -6,6 +6,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
+import { readBrowserSelection } from '../../../../editor/keySelection';
 import { cellOfPos, cellsOf, hasHeader, placedAt, textRange } from '../../keys/state';
 import type { GridCell } from '../../keys/grid';
 import { canPick, coloredRefs, cycleAnchor, gridRange, insertRef, refCells } from './refs';
@@ -74,6 +75,8 @@ function dispatchBar(view: EditorView, text: string | null): void {
   const old = formulaRefsKey.getState(view.state)?.bar ?? null;
   if (old !== null && text !== null && outlineKey(old) === outlineKey(text)) return;
   if (old === null && text === null) return;
+  // A redraw writes the editor's selection into the page, so a click it has not read yet would be lost.
+  readBrowserSelection(view);
   view.dispatch(view.state.tr.setMeta(formulaRefsKey, { bar: text } satisfies RefsMeta).setMeta('addToHistory', false));
 }
 
