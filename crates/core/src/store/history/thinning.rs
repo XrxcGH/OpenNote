@@ -38,25 +38,28 @@ impl Plan<'_> {
             || newest == Some(version.revision)
     }
 
+    /// How long ago the next version replaced each one. The newest has no age.
+    fn ages(&self, versions: &[VersionEntry]) -> HashMap<RevisionId, Duration> {
+        let mut by_time: Vec<&VersionEntry> = versions.iter().collect();
+        by_time.sort_by_key(|v| (v.saved_at, v.revision));
+        by_time
+            .iter()
+            .zip(by_time.iter().skip(1))
+            .map(|(version, next)| (version.revision, self.now.since(next.saved_at)))
+            .collect()
+    }
+
     /// The versions to drop by age: past the retention, or not the newest in their hour, day, week, or month.
     ///
     /// The age counts from when the next version replaced it. A page saved months ago and edited now still has the
     /// version from before the edit.
     pub fn drop_by_age(&self, versions: &[VersionEntry]) -> Vec<RevisionId> {
         let newest = newest(versions);
-        let mut by_time: Vec<&VersionEntry> = versions.iter().collect();
-        by_time.sort_by_key(|v| (v.saved_at, v.revision));
-        let replaced: HashMap<RevisionId, Timestamp> = by_time
-            .iter()
-            .zip(by_time.iter().skip(1))
-            .map(|(version, next)| (version.revision, next.saved_at))
-            .collect();
+        let ages = self.ages(versions);
         let mut best: HashMap<(u8, String), &VersionEntry> = HashMap::new();
         let mut dropped = Vec::new();
         for version in versions.iter().filter(|v| !self.pinned(v, newest)) {
-            let age = self
-                .now
-                .since(*replaced.get(&version.revision).unwrap_or(&version.saved_at));
+            let age = ages.get(&version.revision).copied().unwrap_or_default();
             if self.max_age.is_some_and(|max| age > max) {
                 dropped.push(version.revision);
                 continue;
@@ -79,7 +82,8 @@ impl Plan<'_> {
         dropped
     }
 
-    /// More versions to drop, oldest first, while the history passes its size limit.
+    /// More versions to drop, oldest first, while the history passes its size limit. One replaced in the last 24 hours
+    /// stays, so a large file someone replaced can still come back.
     pub fn drop_by_size(
         &self,
         versions: &[VersionEntry],
@@ -88,11 +92,13 @@ impl Plan<'_> {
     ) -> Vec<RevisionId> {
         let cap = Policy::default().history_bytes;
         let newest = newest(versions);
+        let ages = self.ages(versions);
+        let recent = |v: &VersionEntry| ages.get(&v.revision).is_some_and(|age| *age < DAY);
         let mut left: Vec<&VersionEntry> = versions.iter().filter(|v| !already.contains(&v.revision)).collect();
         left.sort_by_key(|v| (v.saved_at, v.revision));
         let mut dropped = Vec::new();
         while sizes.history_bytes(&left) > cap {
-            let Some(index) = left.iter().position(|v| !self.pinned(v, newest)) else {
+            let Some(index) = left.iter().position(|v| !self.pinned(v, newest) && !recent(v)) else {
                 break;
             };
             dropped.push(left.remove(index).revision);
@@ -237,7 +243,7 @@ mod tests {
     fn history_stays_within_its_size_limit() {
         const MIB: u64 = 1024 * 1024;
         let plan = Plan {
-            now: Timestamp::from_unix_ms(1_790_000_100_000),
+            now: Timestamp::from_unix_ms(1_790_000_100_000).saturating_add(DAY),
             offset_minutes: 0,
             max_age: None,
             protected: &[],
@@ -252,6 +258,14 @@ mod tests {
         sizes.sizes.insert(Id::from_parts(8, 2), 5 * MIB);
         let dropped = plan.drop_by_size(&versions, &[], &sizes);
         assert_eq!(dropped, [versions[0].revision], "an image only history uses counts too");
+        let today = Plan {
+            now: Timestamp::from_unix_ms(1_790_000_100_000),
+            ..plan
+        };
+        assert!(
+            today.drop_by_size(&versions, &[], &sizes).is_empty(),
+            "replaced a moment ago"
+        );
         sizes.current.insert(Id::from_parts(7, 2));
         assert!(
             plan.drop_by_size(&versions, &[], &sizes).is_empty(),

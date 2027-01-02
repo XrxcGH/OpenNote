@@ -41,7 +41,7 @@ struct Fixture {
 
 impl Fixture {
     /// A page with one attachment, in a protected section or a plain one.
-    fn new(protected: bool) -> (Fixture, AssetId) {
+    fn new(protected: bool, before: &[u8]) -> (Fixture, AssetId) {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path().join("data");
         let timings = Timings::for_crash_tests();
@@ -88,7 +88,7 @@ impl Fixture {
         // The empty page and the page with the file must not have the same time, or history keeps either one.
         f.clock.advance(Duration::from_secs(60));
         let handle = f.open();
-        let asset = f.import(&handle, BEFORE);
+        let asset = f.import(&handle, before);
         let block = NewBlock {
             id: block(),
             type_name: "file".into(),
@@ -173,7 +173,7 @@ fn holds(fs: &dyn Fs, dir: &Path, bytes: &[u8]) -> bool {
 }
 
 fn the_version_from_before_an_edit_stays(protected: bool) {
-    let (f, old) = Fixture::new(protected);
+    let (f, old) = Fixture::new(protected, BEFORE);
     f.core.set_retention(Retention::Days30);
     f.clock.advance(DAY * 31);
     let handle = f.open();
@@ -201,4 +201,23 @@ fn a_plain_page_keeps_the_version_from_before_an_edit() {
 #[test]
 fn a_protected_page_keeps_the_version_from_before_an_edit() {
     the_version_from_before_an_edit_stays(true);
+}
+
+#[test]
+fn replacing_a_large_attachment_keeps_the_version_from_before() {
+    let (f, old) = Fixture::new(false, &vec![7; 51 << 20]);
+    f.clock.advance(Duration::from_secs(3_600));
+    let handle = f.open();
+    f.save_back(&handle, old);
+    handle.save_now().unwrap();
+    handle.close(&f.client).unwrap();
+    f.tidy();
+    let handle = f.open();
+    let versions = handle.history().unwrap();
+    assert!(
+        versions.iter().any(|version| version.assets == [old]),
+        "the version from before the edit is listed: {versions:?}"
+    );
+    handle.close(&f.client).unwrap();
+    f.core.shutdown(Duration::from_secs(5));
 }

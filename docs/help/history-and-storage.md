@@ -14,6 +14,8 @@ A page with more than a handful of versions shows a Filter versions field above 
 
 Open Settings, then Editing, and choose how long history keeps versions: 30 days, 1 year, or forever. One year is the default. The choice applies at once. The time counts from when a newer version replaced the old one, so the version from before your last edit stays even if the page hadn't changed for years. Versions past the choice are removed page by page, each time a page is tidied after you close it. Named versions and the newest version of each page are always kept.
 
+Each page's history also has a size limit of 50 MB, including files only older versions use. Past it, the oldest versions go first, but never one replaced in the last 24 hours. To keep a large file longer, name its version.
+
 ### Delete history
 
 To clear old versions, open the page's History panel and choose Delete history. The same command is in a section's or a notebook's menu and in the command palette, where it acts on the open page's section or notebook. Choose whether to keep the versions you named. The page itself is not changed.

@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Typing that OpenNote couldn't save is no longer lost when you open another page. OpenNote keeps it, tries again every half minute, and shows it when you open the page again. If the text box changed in the meantime, what you typed goes into a text box of its own, so you have both. The message now says so, and you can copy the text from it.
 - Page history no longer drops the version from before an edit right after you close the page. This happened when the page had last changed longer ago than the time you chose for history. That time now counts from when a version was replaced.
 - Two schools in Canvas or Moodle that use the same number for a course no longer share one section. Before, the second school's assignments replaced the titles and due dates on the first school's pages.
+- Replacing or removing an attached file over 50 MB no longer drops the version from before right after you close the page. It stays for at least 24 hours, or for good if you name it.
 - OpenNote now keeps a file that a page stopped using for 30 days from that moment, not from the day you attached it.
 
 ## 0.1.0-beta.17 - 2027-01-01
