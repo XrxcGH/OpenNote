@@ -1,7 +1,7 @@
 // The palette's state: results for the typed query, the highlighted option, and the result count announcement.
 
 import { useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react';
-import { paletteProviders, useRegistry } from '../../registries';
+import { commands, paletteProviders, useRegistry } from '../../registries';
 import type { PaletteFilterId, PaletteResult } from '../../registries/types';
 import { t } from '../../strings/t';
 import { announce } from '../../ui';
@@ -18,9 +18,11 @@ export function usePaletteResults(mode: PaletteMode, query: string, filter: Pale
   const deferred = useDeferredValue(query);
   const [search] = useState(() => new PaletteSearch(mode === 'switcher' ? withCreate : undefined));
   const providers = useRegistry(paletteProviders);
+  // A command that loads, or turns on, while the palette is open is listed as it is now.
+  const registered = useRegistry(commands);
   useEffect(() => {
-    search.run(deferred, mode === 'switcher' ? switcherProviders() : providersFor(providers, filter));
-  }, [search, deferred, mode, filter, providers]);
+    search.run(deferred, mode === 'switcher' ? switcherProviders() : providersFor(providers, filter), filter);
+  }, [search, deferred, mode, filter, providers, registered]);
   useEffect(() => () => search.dispose(), [search]);
   const ranked = useSyncExternalStore(search.subscribe, search.get);
   return { ranked, search };

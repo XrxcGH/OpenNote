@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { getLocation, navigate } from '../../app/location';
-import { configureCommands } from '../../commands/registry';
+import { configureCommands, defineCommand } from '../../commands/registry';
+import { commands } from '../../registries';
 import { closeOverlay } from '../../shell/commandbar/overlays';
 import { announcements, expectFocus, expectNoAxeViolations, pressChord, renderApp, typeInto } from '../../test';
 import type { NodeId, NotesService } from '../../services/notes/types';
@@ -101,6 +102,48 @@ describe('the command palette', () => {
     const pages = screen.getByRole('radio', { name: 'Pages' });
     expect(pages.getAttribute('aria-checked')).toBe('true');
     await waitFor(() => expect(screen.queryByRole('option', { name: /Toggle dark mode/ })).toBeNull());
+  });
+});
+
+describe('an open palette', () => {
+  it('lists a command that loads while it is open', async () => {
+    await renderApp();
+    await openWith('Ctrl+K');
+    await userEvent.keyboard('toggle dark');
+    await waitFor(() => expect(screen.getAllByRole('option', { name: /Toggle dark mode/ })).toHaveLength(1));
+    const unregister = commands.register(
+      defineCommand<unknown>({ id: 'test.late', title: 'theme.commands.toggle', category: 'general', run() {} }),
+    );
+    try {
+      await waitFor(() => expect(screen.getAllByRole('option', { name: /Toggle dark mode/ })).toHaveLength(2));
+    } finally {
+      unregister();
+    }
+  });
+
+  it('lets a command that turns on be chosen', async () => {
+    await renderApp();
+    const late = (enabled: boolean) =>
+      defineCommand<unknown>({
+        id: 'test.turnsOn',
+        title: 'storage.sections.lockedPane',
+        category: 'general',
+        enabled: () => enabled,
+        run() {},
+      });
+    let unregister = commands.register(late(false));
+    try {
+      await openWith('Ctrl+K');
+      await userEvent.keyboard('this section is locked');
+      const options = () => screen.getAllByRole('option', { name: /This section is locked/ });
+      const dimmed = () => options().filter((option) => option.getAttribute('aria-disabled') === 'true').length;
+      await waitFor(() => expect([options().length, dimmed()]).toEqual([1, 1]));
+      unregister();
+      unregister = commands.register(late(true));
+      await waitFor(() => expect([options().length, dimmed()]).toEqual([1, 0]));
+    } finally {
+      unregister();
+    }
   });
 });
 
