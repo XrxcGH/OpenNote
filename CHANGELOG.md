@@ -32,7 +32,9 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 
 - **Keep your own copy of your notes.** This is still a beta.
 - **Check the tables you edited on a slow or busy PC.** In beta 16, your first click into a table could be lost. What you typed next then replaced the text in another cell, usually the first one.
-- **Look at your task list before you sync tasks.** If tasks are missing from it, don't sync: the first sync can remove them at Google or Microsoft too.
+- **Look at your task list before you update, if you sync tasks.** If it's empty or tasks are missing, open Settings, then **Connectors**, and choose **Disconnect** on the Google or Microsoft card first. Stay disconnected until you have copied the missing tasks from the service. Otherwise OpenNote can remove them there too: task sync runs by itself about a minute after OpenNote starts.
+- **Deleting all your notes doesn't delete them from sync.** They come back, because sync takes an empty notes folder for a missing one.
+- **If you update from beta 14 or earlier, read [what to know before beta 16](https://github.com/XrxcGH/OpenNote/blob/main/CHANGELOG.md#010-beta16---2026-12-31) too.** It covers deleted notes and tasks that come back once, sections you protected just before the update, and cloud copies that you need to send again.
 - **Import a file again if something was missing from it.** Notes you already imported don't change.
 
 ### Not tested
@@ -49,6 +51,7 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 - **If OpenNote says that it couldn't save a text box, stay on the page.** Copy the text somewhere else first. If you open another page, what you typed there since the last save can be lost.
 - If an ink file is missing or damaged, a page version you restore comes back without that ink, and OpenNote doesn't say so. The page from before is still in its history.
 - Keep OpenNote open if a protected section locked before your last changes were saved, for example when the PC went to sleep. They come back when you unlock the section.
+- If you remove a section's protection while another device changes that section, it stays protected. Its readable files stay on the device where you removed the protection until you unlock the section there again.
 - Sorting, filters, and conditional formats still read a number you typed in a column that also holds text as text. Totals, formulas, and charts count it.
 - If you close OpenNote while sync setup is stuck, the new recovery key can be lost.
 - In a narrow window, the bar for formatting cells sometimes stays hidden after you select cells. Select them again.
@@ -112,7 +115,7 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 - Ctrl+D and other table keys that you press while a table still loads run once it's ready.
 - A click on a cell is no longer lost when the formula bar redraws the table at that moment.
 - On a slow or busy PC, your first click into a table is no longer lost. What you typed next could replace the text in another cell, usually the first one. Check the tables you edited on a slow PC with an earlier beta.
-- The first key you type in a very large table is no longer slower than the rest.
+- The first key you type in a very large table shows faster than before.
 
 #### Typing and editing
 
