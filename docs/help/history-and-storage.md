@@ -12,7 +12,7 @@ A page with more than a handful of versions shows a Filter versions field above 
 
 ### How long history is kept
 
-Open Settings, then Editing, and choose how long history keeps versions: 30 days, 1 year, or forever. One year is the default. The choice applies at once. Versions older than the choice are removed page by page, each time a page is tidied after you close it. Named versions and the newest version of each page are always kept.
+Open Settings, then Editing, and choose how long history keeps versions: 30 days, 1 year, or forever. One year is the default. The choice applies at once. The time counts from when a newer version replaced the old one, so the version from before your last edit stays even if the page hadn't changed for years. Versions past the choice are removed page by page, each time a page is tidied after you close it. Named versions and the newest version of each page are always kept.
 
 ### Delete history
 

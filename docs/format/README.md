@@ -2069,7 +2069,7 @@ Autosave runs often, so only some saves become versions:
 
 Thinning is writer policy. OpenNote keeps:
 
-| Age | Versions kept |
+| Time since the next version replaced it | Versions kept |
 |---|---|
 | Under 24 hours | All |
 | 1 to 7 days | The newest in each hour |
@@ -2492,8 +2492,8 @@ A writer deletes only the files in this list without being asked. Before each de
 | The writer's temporary files | `~<name>.<8 hex digits>.tmp` | Older than 24 hours |
 | Empty folders left by an interrupted create | A page or section ID | Older than 24 hours, and empty except for temporary files |
 | Partial copies | `~<ID>.copying` and `~<ID>.moving` | Older than 24 hours |
-| Ink segments that nothing refers to | `<ID>.onk` in `ink/` | Unchanged for 30 days |
-| Assets that nothing refers to | `<ID>.<ext>` or `<ID>-<stem>.<ext>` in `assets/` | Unchanged for 30 days |
+| Ink segments that nothing refers to | `<ID>.onk` in `ink/` | 30 days after this device first found it unused |
+| Assets that nothing refers to | `<ID>.<ext>` or `<ID>-<stem>.<ext>` in `assets/` | 30 days after this device first found it unused |
 | History snapshots dropped by thinning | `<revision ID>.json.gz` in `.history/` | When thinning runs (section 13.3) |
 | Trash items | A Trash item ID | After `expiresAt`, or when the person purges them |
 | Leftover purge folders | `~purge-<ID>` | At the next start |

@@ -23,7 +23,7 @@ pub struct Plan<'a> {
     pub now: Timestamp,
     /// The local time's offset from UTC, for day, week, and month boundaries.
     pub offset_minutes: i32,
-    /// Versions older than this go, unless they are always kept.
+    /// Versions replaced longer ago than this go, unless they are always kept.
     pub max_age: Option<Duration>,
     /// Revisions an open conflict or a journal still needs.
     pub protected: &'a [RevisionId],
@@ -39,12 +39,24 @@ impl Plan<'_> {
     }
 
     /// The versions to drop by age: past the retention, or not the newest in their hour, day, week, or month.
+    ///
+    /// The age counts from when the next version replaced it. A page saved months ago and edited now still has the
+    /// version from before the edit.
     pub fn drop_by_age(&self, versions: &[VersionEntry]) -> Vec<RevisionId> {
         let newest = newest(versions);
+        let mut by_time: Vec<&VersionEntry> = versions.iter().collect();
+        by_time.sort_by_key(|v| (v.saved_at, v.revision));
+        let replaced: HashMap<RevisionId, Timestamp> = by_time
+            .iter()
+            .zip(by_time.iter().skip(1))
+            .map(|(version, next)| (version.revision, next.saved_at))
+            .collect();
         let mut best: HashMap<(u8, String), &VersionEntry> = HashMap::new();
         let mut dropped = Vec::new();
         for version in versions.iter().filter(|v| !self.pinned(v, newest)) {
-            let age = self.now.since(version.saved_at);
+            let age = self
+                .now
+                .since(*replaced.get(&version.revision).unwrap_or(&version.saved_at));
             if self.max_age.is_some_and(|max| age > max) {
                 dropped.push(version.revision);
                 continue;
@@ -96,7 +108,7 @@ fn newest(versions: &[VersionEntry]) -> Option<RevisionId> {
         .map(|v| v.revision)
 }
 
-/// The thinning bucket of a version: `None` under 24 hours, where every version stays. Then the local hour
+/// The thinning bucket of a version by its age since it was replaced: `None` under 24 hours, where every version stays. Then the local hour
 /// up to 7 days, the local day up to 30 days, the ISO week up to a year, and the month after that.
 pub fn bucket(saved_at: Timestamp, age: Duration, offset_minutes: i32) -> Option<(u8, String)> {
     if age < DAY {
