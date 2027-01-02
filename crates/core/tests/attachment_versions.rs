@@ -206,7 +206,8 @@ fn a_protected_page_keeps_the_version_from_before_an_edit() {
 #[test]
 fn replacing_a_large_attachment_keeps_the_version_from_before() {
     let (f, old) = Fixture::new(false, &vec![7; 51 << 20]);
-    f.clock.advance(Duration::from_secs(3_600));
+    // The version of the empty page is older than a day by now.
+    f.clock.advance(Duration::from_secs(2 * 86_400));
     let handle = f.open();
     f.save_back(&handle, old);
     handle.save_now().unwrap();
@@ -217,6 +218,10 @@ fn replacing_a_large_attachment_keeps_the_version_from_before() {
     assert!(
         versions.iter().any(|version| version.assets == [old]),
         "the version from before the edit is listed: {versions:?}"
+    );
+    assert!(
+        versions.iter().any(|version| version.assets.is_empty()),
+        "and so is the older one: {versions:?}"
     );
     handle.close(&f.client).unwrap();
     f.core.shutdown(Duration::from_secs(5));

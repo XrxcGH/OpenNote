@@ -82,8 +82,10 @@ impl Plan<'_> {
         dropped
     }
 
-    /// More versions to drop, oldest first, while the history passes its size limit. One replaced in the last 24 hours
-    /// stays, so a large file someone replaced can still come back.
+    /// More versions to drop when the history passes its size limit: from the newest to the oldest, each one that
+    /// doesn't fit beside those kept so far. One replaced in the last 24 hours stays, so a large file someone replaced
+    /// can still come back. When the ones that stay pass the limit alone, dropping the others can't help, so the
+    /// others have the limit for themselves.
     pub fn drop_by_size(
         &self,
         versions: &[VersionEntry],
@@ -94,14 +96,26 @@ impl Plan<'_> {
         let newest = newest(versions);
         let ages = self.ages(versions);
         let recent = |v: &VersionEntry| ages.get(&v.revision).is_some_and(|age| *age < DAY);
-        let mut left: Vec<&VersionEntry> = versions.iter().filter(|v| !already.contains(&v.revision)).collect();
-        left.sort_by_key(|v| (v.saved_at, v.revision));
+        let left: Vec<&VersionEntry> = versions.iter().filter(|v| !already.contains(&v.revision)).collect();
+        if sizes.history_bytes(&left) <= cap {
+            return Vec::new();
+        }
+        let (mut kept, mut others): (Vec<&VersionEntry>, Vec<&VersionEntry>) =
+            left.into_iter().partition(|v| self.pinned(v, newest) || recent(v));
+        let staying = sizes.history_bytes(&kept);
+        let limit = if staying > cap {
+            staying.saturating_add(cap)
+        } else {
+            cap
+        };
+        others.sort_by_key(|v| std::cmp::Reverse((v.saved_at, v.revision)));
         let mut dropped = Vec::new();
-        while sizes.history_bytes(&left) > cap {
-            let Some(index) = left.iter().position(|v| !self.pinned(v, newest) && !recent(v)) else {
-                break;
-            };
-            dropped.push(left.remove(index).revision);
+        for version in others {
+            kept.push(version);
+            if sizes.history_bytes(&kept) > limit {
+                kept.pop();
+                dropped.push(version.revision);
+            }
         }
         dropped
     }
@@ -200,7 +214,7 @@ pub fn shared_sizes(files: &PageFiles<'_>, limits: &Limits) -> SharedSizes {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
     use super::*;
 
@@ -276,5 +290,46 @@ mod tests {
             ..entry(1, 60 * MIB, &[])
         }];
         assert!(plan.drop_by_size(&named, &[], &sizes).is_empty());
+    }
+
+    #[test]
+    fn a_large_version_replaced_today_costs_no_older_version() {
+        const MIB: u64 = 1024 * 1024;
+        const REPLACED: u64 = 90_000_000;
+        let today = Plan {
+            now: Timestamp::from_unix_ms(1_790_000_100_000 + REPLACED as i64),
+            offset_minutes: 0,
+            max_age: None,
+            protected: &[],
+        };
+        // Three small versions, then one with a large file, which was replaced 100 seconds ago.
+        let mut versions = vec![
+            entry(1, MIB, &[]),
+            entry(2, MIB, &[]),
+            entry(3, MIB, &[]),
+            entry(4, MIB, &[7]),
+            entry(REPLACED, MIB, &[]),
+        ];
+        let mut sizes = SharedSizes::default();
+        sizes.sizes.insert(Id::from_parts(7, 2), 60 * MIB);
+        assert!(
+            today.drop_by_size(&versions, &[], &sizes).is_empty(),
+            "dropping them can't help"
+        );
+        let later = Plan {
+            now: today.now.saturating_add(DAY),
+            ..today
+        };
+        assert_eq!(
+            later.drop_by_size(&versions, &[], &sizes),
+            [versions[3].revision],
+            "only the large one doesn't fit"
+        );
+        versions[0].bytes = 49 * MIB;
+        assert_eq!(
+            today.drop_by_size(&versions, &[], &sizes),
+            [versions[0].revision],
+            "the older ones still have a limit"
+        );
     }
 }
