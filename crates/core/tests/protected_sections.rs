@@ -172,9 +172,9 @@ fn inside(section: opennote_core::id::SectionId) -> NodePlacement {
 /// Leaves [`GONE`] in the page's history and not on the page.
 fn write_and_delete(notebook: &NotebookHandle, page: PageId, client: &ClientId, n: u128) {
     let id = BlockId(Id::from_parts(1_800_000_000_000, n));
-    for (seq, edit) in [(1, text(n, GONE)), (2, Edit::DeleteBlocks { blocks: vec![id] })] {
+    for edit in [text(n, GONE), Edit::DeleteBlocks { blocks: vec![id] }] {
         let handle = notebook.open_page(page, client.clone()).unwrap();
-        handle.apply(request(page, seq, vec![edit])).unwrap();
+        handle.apply(request(page, 1, vec![edit])).unwrap();
         handle.save_now().unwrap();
         handle.close(client).unwrap();
     }
