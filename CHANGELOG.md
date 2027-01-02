@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Typing that OpenNote couldn't save is no longer lost when you open another page. OpenNote keeps it, tries again every half minute, and shows it when you open the page again. If the text box changed in the meantime, what you typed goes into a text box of its own, so you have both. The message now says so, and you can copy the text from it.
 - Page history no longer drops the version from before an edit right after you close the page. This happened when the page had last changed longer ago than the time you chose for history. That time now counts from when a version was replaced.
+- A command that loads or turns on while the command palette is open can be chosen right away, such as Lab notebook.
+- A password for a WebDAV server can end with a space.
+- Signing in again while OpenNote renews a sign-in no longer risks storing the old token over the new one. Pen settings are not written when the account changes during a sync.
 - Remove protection asks whether to keep the pages' history as readable files or delete it. History can hold text you deleted.
 - A protected section names pages that are not encrypted yet because another device changed them before it knew about the protection.
 - After an update from beta 16 or earlier, the first task sync no longer deletes tasks at Google or Microsoft because they are missing from Upcoming. OpenNote asks whether to bring them back or delete them there too, and syncs nothing until you choose.

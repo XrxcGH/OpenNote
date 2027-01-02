@@ -7,7 +7,7 @@ import type { PenSlot } from '../../../platform/bindings/PenSlot';
 import { MockServer } from '../../../../../tests/mock-servers/server';
 import { addAppFolders } from '../../../../../tests/mock-servers/storage';
 import { createFakeConnectors } from '../../connectors';
-import { channelFor } from './channel';
+import { channelFor, forConnection } from './channel';
 import type { Channel } from './channel';
 import { collect, patchesFor, PREF_KEYS } from './items';
 import type { Patches, PenState } from './items';
@@ -243,6 +243,15 @@ describe('a change of account', () => {
       ['a', 'b'],
       ['a', 'b'],
     ]);
+  });
+
+  it('writes and changes nothing when the account changed while the file was read', async () => {
+    const one = account();
+    await syncPenSettings(one.channel, device(stateOf([pen('theirs')])), EMPTY_SYNC, 1);
+    const here = device(stateOf([pen('a')]));
+    const changed = forConnection(one.channel, 1, () => Promise.resolve(2));
+    await expect(syncPenSettings(changed, here, EMPTY_SYNC, 1)).rejects.toThrow('notConnected');
+    expect([ids(here.state.pens), one.pens()]).toEqual([['a'], ['theirs']]);
   });
 
   it('keeps the pens here when the file at the service is gone or damaged', async () => {

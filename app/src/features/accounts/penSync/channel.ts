@@ -1,7 +1,7 @@
 // The settings channel: one small JSON file in the app's own hidden folder of the linked cloud account. On Google that is
 // the app data folder of Drive (only OpenNote can see it, and it does not show in the person's Drive). On Microsoft it is
 // the app folder of OneDrive (`Apps/OpenNote`). The file holds the items and nothing else; no token is in it.
-import { ConnectorHttpError, requestConnector } from '../../connectors';
+import { ConnectorError, ConnectorHttpError, requestConnector } from '../../connectors';
 import type { ConnectorsClient } from '../../connectors';
 import type { RemoteDoc } from './merge';
 
@@ -86,6 +86,22 @@ function microsoft(client: ConnectorsClient): Channel {
       await requestConnector('microsoft', access, { method: 'PUT', url: APPROOT, json: doc }, client);
     },
   };
+}
+
+/**
+ * The channel for one connection, given as the time it was made. What was read is refused when the account changed
+ * meanwhile, so nothing of one account is written to another.
+ * shortcut: a change in the moment between this check and the write still gets through; have Rust compare the time.
+ */
+export function forConnection(channel: Channel, connected: number | undefined, now: () => Promise<number | undefined>) {
+  return {
+    async read() {
+      const doc = await channel.read();
+      if ((await now()) !== connected) throw new ConnectorError('notConnected');
+      return doc;
+    },
+    write: channel.write,
+  } satisfies Channel;
 }
 
 export function channelFor(service: PenService, client: ConnectorsClient): Channel {

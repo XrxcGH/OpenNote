@@ -243,12 +243,13 @@ impl Connectors {
     fn finish(&self, def: &ConnectorDef, new: NewConnection) -> Result<()> {
         let storage = || ConnectorError::new(Failure::Storage, def.id);
         let target = target_name(def.id, &new.account);
+        // Held throughout, so that a renewal for the connection before can't store its token over this one.
+        let mut state = self.lock();
         // With the file unread the save would fail, and that removes a credential the file may still point at.
-        if !self.lock().loaded {
+        if !state.loaded {
             return Err(storage());
         }
         self.0.store.put(&target, &new.secret).map_err(|_| storage())?;
-        let mut state = self.lock();
         let account = new.account.clone();
         let previous = state.connections.insert(
             def.id.to_owned(),
@@ -321,9 +322,9 @@ fn clean_token(text: &str) -> Option<Secret> {
 }
 
 /// A user name and a password as `name:password`. People choose both, so they may hold spaces and any letters, and be
-/// short.
+/// short. A space at the end belongs to the password, and only a line end that came with a paste goes.
 fn clean_sign_in(text: &str) -> Option<Secret> {
-    let text = text.trim();
+    let text = text.trim_start().trim_end_matches(['\r', '\n']);
     let named = text.split_once(':').is_some_and(|(name, _)| !name.is_empty());
     let plain = named && text.len() <= 4096 && !text.chars().any(char::is_control);
     plain.then(|| Secret::new(text))

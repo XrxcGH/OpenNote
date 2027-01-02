@@ -9,7 +9,7 @@ use super::{
     oauth::Exchange,
     registry::{Auth, ConnectorDef, Placement, Revoke, TokenDef},
     secret::Secret,
-    service::{Cached, Connectors},
+    service::{Cached, Connectors, State},
     store::target_name,
     view::{Disconnected, RevokeOutcome},
 };
@@ -99,6 +99,14 @@ fn expand(def: &ConnectorDef, wanted: &[&str]) -> Vec<String> {
     scopes
 }
 
+/// Whether this is still the account that is connected, from the same sign-in.
+fn is_current(state: &State, def: &ConnectorDef, connection: &Connection) -> bool {
+    state
+        .connections
+        .get(def.id)
+        .is_some_and(|now| now.account == connection.account && now.connected_unix == connection.connected_unix)
+}
+
 impl Connectors {
     /// A fresh access token for the given access. It is renewed first when it is about to end. This fails with
     /// `Offline` while Work offline is on, `NotConnected` or `Expired` when the person needs to connect, and
@@ -181,14 +189,19 @@ impl Connectors {
         };
         let tokens = match exchange.refresh(&refresh) {
             Ok(tokens) => tokens,
-            Err(Failure::Expired) if self.is_current(def, connection) => {
-                return Err(self.expire(def, Failure::Expired));
+            Err(Failure::Expired) => {
+                let mut state = self.lock();
+                if is_current(&state, def, connection) {
+                    self.mark_expired(&mut state, def);
+                }
+                return Err(fail(Failure::Expired));
             }
             Err(failure) => return Err(fail(failure)),
         };
         // The person may have disconnected, or signed in as someone else, while the service answered. What came back
-        // belongs to the account from before, so it is not kept and not used.
-        if !self.is_current(def, connection) {
+        // belongs to the account from before, so it is not kept and not used. The lock is held until it is kept.
+        let mut state = self.lock();
+        if !is_current(&state, def, connection) {
             return Err(fail(Failure::NotConnected));
         }
         // A service that rotates refresh tokens sends a new one, and the old one stops working.
@@ -200,7 +213,7 @@ impl Connectors {
         }
         let expires_unix = Some(self.now() + tokens.expires_in.unwrap_or(DEFAULT_LIFETIME));
         let token = tokens.access.clone();
-        self.lock().access.insert(
+        state.access.insert(
             def.id.to_owned(),
             Cached {
                 token: tokens.access,
@@ -210,24 +223,19 @@ impl Connectors {
         Ok(token)
     }
 
-    /// Whether this is still the account that is connected, from the same sign-in.
-    fn is_current(&self, def: &ConnectorDef, connection: &Connection) -> bool {
-        self.lock()
-            .connections
-            .get(def.id)
-            .is_some_and(|now| now.account == connection.account && now.connected_unix == connection.connected_unix)
-    }
-
     /// Marks the connection as needing a new sign-in, and forgets its access token.
     fn expire(&self, def: &ConnectorDef, failure: Failure) -> ConnectorError {
-        let mut state = self.lock();
+        self.mark_expired(&mut self.lock(), def);
+        ConnectorError::new(failure, def.id)
+    }
+
+    fn mark_expired(&self, state: &mut State, def: &ConnectorDef) {
         state.access.remove(def.id);
         if let Some(connection) = state.connections.get_mut(def.id) {
             connection.expired = true;
         }
         // Failing to save the mark is not worth hiding the real reason for.
-        let _ = self.save(&state, def.id);
-        ConnectorError::new(failure, def.id)
+        let _ = self.save(state, def.id);
     }
 
     /// Runs a request with the connection's token added. The address must be HTTPS on one of the connector's
@@ -314,12 +322,13 @@ impl Connectors {
             });
         };
         let revoke = self.revoke(def, &connection);
-        self.0
-            .store
-            .delete(&target_name(id, &connection.account))
-            .map_err(|_| ConnectorError::new(Failure::Storage, id))?;
         {
+            // Held throughout, so that a renewal can't store a token again after it was deleted.
             let mut state = self.lock();
+            self.0
+                .store
+                .delete(&target_name(id, &connection.account))
+                .map_err(|_| ConnectorError::new(Failure::Storage, id))?;
             state.connections.remove(id);
             state.access.remove(id);
             self.save(&state, id)?;
