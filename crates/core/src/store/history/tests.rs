@@ -145,6 +145,7 @@ fn thinning_keeps_one_version_per_bucket_and_the_pinned_ones() {
         .collect();
     let hour_a = version(&h, 10, at("2026-11-08T09:10:00.000Z"), None);
     let hour_b = version(&h, 11, at("2026-11-08T09:40:00.000Z"), None);
+    version(&h, 16, at("2026-11-08T11:00:00.000Z"), None);
     let named = version(&h, 12, at("2026-11-08T09:20:00.000Z"), Some("Keep me"));
     let protected = version(&h, 13, at("2026-11-08T09:30:00.000Z"), None);
     let ancient = version(&h, 14, at("2024-01-01T00:00:00.000Z"), None);
