@@ -188,7 +188,7 @@ describe('two devices through the cloud', () => {
 });
 
 describe('a change of account', () => {
-  const ids = (pens: PenSlot[]) => pens.map((one) => one.id).sort();
+  const ids = (pens: readonly PenSlot[]) => pens.map((one) => one.id).sort();
   /** An account's file in memory. */
   function account() {
     let doc: RemoteDoc | null = null;
