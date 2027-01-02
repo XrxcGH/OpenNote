@@ -51,37 +51,47 @@ export interface SyncOptions {
    * with the list? Without an answer, nothing is synced.
    */
   askMissing?: (titles: string[]) => Promise<MissingAnswer | null>;
+  /** The state as it is saved now. Another sync may have run while the question was open. */
+  reload?: () => Promise<TasksState>;
 }
 
 export async function syncTasks(options: SyncOptions): Promise<{ state: TasksState; result: SyncResult }> {
   const { api, local } = options;
   const now = options.now ?? Date.now();
   const stamp = new Date(now).toISOString();
-  const state: TasksState = structuredClone(options.state);
   const result: SyncResult = { pulled: 0, pushed: 0, removed: 0, conflicts: 0 };
-  const list = await api.listId();
-  const remote = new Map((await api.list()).map((task) => [task.id, task]));
-  // Lost: nothing is stored, or what is stored is not the list these links belong to, such as a list that was lost and
-  // then written again. A state from an older version has no mark, and its list counts as the same one.
-  let lost = (local.isLost?.() ?? false) || (state.mark !== undefined && local.mark?.() !== state.mark);
+  const read = async (from: TasksState) => {
+    const state: TasksState = structuredClone(from);
+    const list = await api.listId();
+    const remote = new Map((await api.list()).map((task) => [task.id, task]));
+    // Lost: nothing is stored, or what is stored is not the list these links belong to, such as a list that was lost
+    // and then written again. A state from an older version has no mark, and its list counts as the same one.
+    const lost = (local.isLost?.() ?? false) || (state.mark !== undefined && local.mark?.() !== state.mark);
+    const here = new Map(local.read().map((task) => [task.id, task]));
+    const unmarked = !lost && local.setMark && state.mark === undefined && state.list === list;
+    const missing = Object.entries(unmarked ? state.links : {}).flatMap(([id, entry]) => {
+      const theirs = here.has(id) || local.has?.(id) ? undefined : remote.get(entry.remote);
+      return theirs ? [{ id, title: theirs.title }] : [];
+    });
+    return { state, list, remote, lost, here, missing, ids: missing.map((one) => one.id).join('\n') };
+  };
+  let found = await read(options.state);
+  let answer: MissingAnswer | null = null;
+  for (let asked = ''; found.ids !== '' && found.ids !== asked;) {
+    answer = (await options.askMissing?.(found.missing.map((one) => one.title))) ?? null;
+    if (!answer) return { state: options.state, result: { ...result, held: found.missing.length } };
+    asked = found.ids;
+    // The question may have stayed open for hours. The answer counts only for the tasks it was about.
+    found = await read((await options.reload?.()) ?? options.state);
+  }
+  const { state, list, remote, here } = found;
+  const lost = found.lost || (found.ids !== '' && answer === 'restore');
   const tie = (): void => {
     if (!local.setMark) return;
     const mark = local.mark?.() ?? crypto.randomUUID();
     local.setMark(mark);
     state.mark = mark;
   };
-  const here = new Map(local.read().map((task) => [task.id, task]));
-  if (!lost && local.setMark && state.mark === undefined && state.list === list) {
-    const missing = Object.entries(state.links).flatMap(([id, entry]) => {
-      const theirs = here.has(id) || local.has?.(id) ? undefined : remote.get(entry.remote);
-      return theirs ? [theirs.title] : [];
-    });
-    if (missing.length > 0) {
-      const answer = (await options.askMissing?.(missing)) ?? null;
-      if (!answer) return { state: options.state, result: { ...result, held: missing.length } };
-      lost = answer === 'restore';
-    }
-  }
   // Before any link is made. A lost list is tied only at the end, so a sync that stops halfway still counts as lost.
   if (!lost) tie();
   let put: LocalTask[] = [];

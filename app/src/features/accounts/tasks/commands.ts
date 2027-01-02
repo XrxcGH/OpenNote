@@ -38,9 +38,10 @@ export async function runSync(
   askMissing?: (titles: string[]) => Promise<MissingAnswer | null>,
 ): Promise<SyncResult> {
   const host = accountsHost();
-  const state = await loadState<TasksState>(stateName(service), EMPTY_STATE, host);
+  const reload = (): Promise<TasksState> => loadState<TasksState>(stateName(service), EMPTY_STATE, host);
+  const state = await reload();
   const save = (next: TasksState): Promise<void> => saveState(stateName(service), next, host);
-  return (await syncTasks({ api: apiFor(service), local: upcomingTasks(), state, save, askMissing })).result;
+  return (await syncTasks({ api: apiFor(service), local: upcomingTasks(), state, save, askMissing, reload })).result;
 }
 
 const labelOf = (service: TasksService): string => (service === 'google' ? 'Google Tasks' : 'Microsoft To Do');
