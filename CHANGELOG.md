@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Known problems
+
+- **A photo or attachment you delete disappears from the page, but its file stays in the page's folder, even after you choose Delete history.** The file goes along with backups, sync, shared notebook folders, and duplicated pages. Markdown, web page, Word, and PDF exports leave it out, and so does Share as a file, unless you include page history and an earlier version shows it. We found this by reading the code, not with a test, and plan to fix it in beta 19.
+
 ### Fixed
 
 - Typing that OpenNote couldn't save is no longer lost when you open another page. OpenNote keeps it, tries again every half minute, and shows it when you open the page again. If the text box changed in the meantime, what you typed goes into a text box of its own, so you have both. The message now says so, and you can copy the text from it.
@@ -27,11 +31,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A command that loads or turns on while the command palette is open can be chosen right away, such as Lab notebook.
 - A password for a WebDAV server can end with a space.
 - Signing in again while OpenNote renews a sign-in no longer risks storing the old token over the new one. Pen settings are not written when the account changes during a sync.
-- Remove protection asks whether to keep the pages' history as readable files or delete it. History can hold text you deleted.
+- Remove protection asks whether to keep the pages' history as readable files or delete it. History can hold text, attached files, and ink you deleted, and deleting it deletes those too.
 - A protected section names pages that are not encrypted yet because another device changed them before it knew about the protection.
-- After an update from beta 16 or earlier, the first task sync no longer deletes tasks at Google or Microsoft because they are missing from Upcoming. OpenNote asks whether to bring them back or delete them there too, and syncs nothing until you choose.
-- Two schools in Canvas or Moodle that use the same number for a course no longer share one section. Before, the second school's assignments replaced the titles and due dates on the first school's pages.
-- Replacing or removing an attached file over 50 MB no longer drops the version from before right after you close the page. It stays for at least 24 hours, or for good if you name it.
+- After an update from beta 16 or earlier, the first task sync no longer deletes tasks at Google or Microsoft because they are missing from Upcoming. OpenNote asks whether to bring them back or delete them there too, and syncs nothing until you choose. If more tasks go missing before you answer, it asks again.
+- Two schools in Canvas or Moodle that use the same number for a course no longer share one section. Before, the second school's assignments replaced the titles and due dates on the first school's pages. When the two courses have the same name too, the second section has the school's address in its name.
+- Replacing or removing an attached file over 50 MB no longer drops the version from before right after you close the page. It stays for at least 24 hours, or for good if you name it. Older, smaller versions no longer go because of it.
+- A tool window that opens on a busy PC no longer takes the focus back while you already type in it. Before, the next Escape could close the window.
+- On a busy PC, the text further down a long page no longer waits for the PC to be idle before it shows.
 - OpenNote now keeps a file that a page stopped using for 30 days from that moment, not from the day you attached it.
 
 ## 0.1.0-beta.17 - 2027-01-01

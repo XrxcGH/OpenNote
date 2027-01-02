@@ -4,6 +4,16 @@ OpenNote keeps every notebook as an ordinary folder in your notes folder. This g
 
 ![The page history panel with earlier versions and the compare view of one of them](../screens/page-history-light.png)
 
+## Contents
+
+- [Page history](#page-history)
+- [Trash](#trash)
+- [Where your notes live](#where-your-notes-live)
+- [Edits from other apps, and files in the cloud](#edits-from-other-apps-and-files-in-the-cloud)
+- [Check a notebook](#check-a-notebook)
+- [Lock an entry](#lock-an-entry)
+- [Protect a section with a password](#protect-a-section-with-a-password)
+
 ## Page history
 
 OpenNote saves versions of a page while you work. Open a page's History panel to compare two versions or restore part of one.
@@ -14,11 +24,13 @@ A page with more than a handful of versions shows a Filter versions field above 
 
 Open Settings, then Editing, and choose how long history keeps versions: 30 days, 1 year, or forever. One year is the default. The choice applies at once. The time counts from when a newer version replaced the old one, so the version from before your last edit stays even if the page hadn't changed for years. Versions past the choice are removed page by page, each time a page is tidied after you close it. Named versions and the newest version of each page are always kept.
 
-Each page's history also has a size limit of 50 MB, including files only older versions use. Past it, the oldest versions go first, but never one replaced in the last 24 hours. To keep a large file longer, name its version.
+Each page's history also has a size limit of 50 MB, including files only older versions use. Past it, versions go until the rest fits: the oldest ones, or one too large to fit beside the newer ones. One replaced in the last 24 hours always stays. To keep a large file longer, name its version.
 
 ### Delete history
 
 To clear old versions, open the page's History panel and choose Delete history. The same command is in a section's or a notebook's menu and in the command palette, where it acts on the open page's section or notebook. Choose whether to keep the versions you named. The page itself is not changed.
+
+Deleting history doesn't remove the file of a photo or attachment you deleted. It disappears from the page, but its file stays in the page's folder. It goes along with backups, sync, shared notebook folders, and duplicated pages. Markdown, web page, Word, and PDF exports leave it out, and so does Share as a file, unless you include page history and an earlier version shows it.
 
 ## Trash
 
