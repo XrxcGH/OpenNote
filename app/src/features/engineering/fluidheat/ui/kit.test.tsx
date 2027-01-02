@@ -81,6 +81,17 @@ describe('the fluid and heat transfer kit window', () => {
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
   });
 
+  it('gives a choice with long option names the whole row, so they are not cut off', async () => {
+    saveTab('hx');
+    renderUi(<FluidHeatKit />);
+    const choice = await screen.findByRole('combobox', { name: 'Flow arrangement' });
+    const label = choice.closest('label')!;
+    const row = label.parentElement!;
+    expect(label.getBoundingClientRect().width).toBeGreaterThanOrEqual(row.getBoundingClientRect().width - 2);
+  });
+});
+
+describe('the fluid and heat transfer kit and the page', () => {
   it('puts the answer, the equation, the table, the steps, and the picture into the page', async () => {
     saveTab('statics');
     renderUi(<FluidHeatKit />);
@@ -123,15 +134,6 @@ describe('the fluid and heat transfer kit window', () => {
         typed,
       ),
     );
-  });
-
-  it('gives a choice with long option names the whole row, so they are not cut off', async () => {
-    saveTab('hx');
-    renderUi(<FluidHeatKit />);
-    const choice = await screen.findByRole('combobox', { name: 'Flow arrangement' });
-    const label = choice.closest('label')!;
-    const row = label.parentElement!;
-    expect(label.getBoundingClientRect().width).toBeGreaterThanOrEqual(row.getBoundingClientRect().width - 2);
   });
 
   it('opens on the tool a palette command names', async () => {
