@@ -140,6 +140,10 @@ class Sync implements TextSyncHandle {
   private idle: ReturnType<typeof setTimeout> | null = null;
   private ceiling: ReturnType<typeof setTimeout> | null = null;
   private detached = false;
+  /** The document when the editor went away: what a refused batch sends again. */
+  private last: PMNode | null = null;
+  /** Batches that wait for their turn in the chain. */
+  private queued = 0;
   private composeWaiters: (() => void)[] = [];
   private readonly untrack: () => void;
 
@@ -164,6 +168,9 @@ class Sync implements TextSyncHandle {
       flush: (reason) => this.flush(reason),
       composing: () => this.composing(),
       compositionDone: () => this.compositionDone(),
+      typing: () => this.pending !== null || this.queued > 0,
+      took: (data) => this.took(data),
+      takeOver: (insert) => this.takeOver(insert),
     });
     accepted.set(this, (markdown) => {
       this.sent = markdown;
@@ -199,12 +206,31 @@ class Sync implements TextSyncHandle {
     if (this.detached) return;
     void this.flush('unmount');
     this.detached = true;
+    this.last = this.editor.state.doc;
     this.clearTimers();
     this.editor.off('transaction', this.onTransaction);
     this.editor.off('blur', this.onBlur);
     this.editor.view.dom.removeEventListener('compositionend', this.onCompositionEnd);
     this.onCompositionEnd();
-    this.untrack();
+    // Typing still in the chain must hear what the core takes before it.
+    if (this.queued === 0) this.untrack();
+  }
+
+  private took(data: Record<string, unknown> | null): void {
+    // A table's next patch goes in full, as does a text the core holds another version of.
+    this.source.refused?.();
+    if (!data) this.whole = true;
+    else {
+      this.sent = this.source.kind === 'text' ? String(data.markdown) : '';
+      this.echo = null;
+    }
+  }
+
+  private takeOver(insert: PendingInsert): boolean {
+    if (this.detached) return false;
+    this.insert = insert;
+    this.keepUnsent();
+    return true;
   }
 
   private composing(): boolean {
@@ -276,7 +302,9 @@ class Sync implements TextSyncHandle {
   private enqueue(doc: PMNode, selections: EditBatch['ui'], target: string | null): Promise<void> {
     let before = { sent: this.sent, insert: this.insert };
     let tag: Edit | null = null;
+    this.queued++;
     const build = () => {
+      if (--this.queued === 0 && this.detached) this.untrack();
       before = { sent: this.sent, insert: this.insert };
       const batch = this.build(doc, selections, target);
       tag = batch ? this.tagNext : null;
@@ -292,13 +320,16 @@ class Sync implements TextSyncHandle {
       if (resync && !this.whole && !hasResyncListener(this.queue)) {
         // Nobody reopens the page, so the whole text goes instead, and nothing typed is lost.
         this.whole = true;
-        void this.enqueue(this.detached ? doc : this.editor.state.doc, undefined, null);
+        void this.enqueue(this.last ?? this.editor.state.doc, undefined, null);
         return;
       }
-      this.keepUnsent(doc);
+      this.keepUnsent();
     };
     return this.internals
-      .enqueue(build, this.block, failed)
+      .enqueue(build, this.block, failed, () => {
+        // An editor opened on this block meanwhile counts from the text before this batch.
+        if (this.last) this.internals.took(this.block, this.source.whole(doc));
+      })
       .then((ack) => (ack && tag ? this.internals.enqueue(() => ({ edits: [tag!] }), this.block) : null))
       .then(
         () => undefined,
@@ -314,13 +345,13 @@ class Sync implements TextSyncHandle {
 
   /**
    * Marks the text as not sent, so the next change, blur, page switch, or exit sends it again. Once the editor is
-   * gone, the queue holds the text in `doc` instead, also after the page is left.
+   * gone, the queue holds its last text instead, also after the page is left.
    */
-  private keepUnsent(doc: PMNode): void {
-    if (this.detached) {
+  private keepUnsent(): void {
+    if (this.last) {
       const { kind } = this.source;
       const type = kind === 'text' ? 'text' : 'table';
-      this.internals.keep({ block: this.block, type, data: this.source.whole(doc), insert: this.insert });
+      this.internals.keep({ block: this.block, type, data: this.source.whole(this.last), insert: this.insert });
       return;
     }
     if (this.pending) return;

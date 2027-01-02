@@ -89,6 +89,15 @@ export interface Flushable {
   composing(): boolean;
   /** Resolves when no composition is running in the block. */
   compositionDone(): Promise<void>;
+  /** Whether the editor holds typing the core does not have yet. */
+  typing?(): boolean;
+  /**
+   * The core now has `data` for the block, or null for not what this editor was told. The editor goes on with the
+   * text it holds, and its next batch starts from there.
+   */
+  took?(data: Record<string, unknown> | null): void;
+  /** Takes over a new block the core refused, which the editor shows. False once the editor is gone. */
+  takeOver?(insert: NonNullable<KeptTyping['insert']>): boolean;
 }
 
 /** What an editor that is gone typed and the core refused. */
@@ -120,11 +129,19 @@ export interface QueueInternals {
   track(handle: Flushable): () => void;
   /**
    * Puts a batch in the chain. The edits waiting for `block`, such as followers, join it when it's built. `failed`
-   * hears a refusal before the promise rejects, so a text sync can take its text back.
+   * hears a refusal before the promise rejects, so a text sync can take its text back. `after` runs before the next
+   * batch is built.
    */
-  enqueue(build: BatchBuilder, block: BlockId | null, failed?: (error: unknown) => void): Promise<TxnAck | null>;
+  enqueue(
+    build: BatchBuilder,
+    block: BlockId | null,
+    failed?: (error: unknown) => void,
+    after?: (ack: TxnAck) => Promise<void> | void,
+  ): Promise<TxnAck | null>;
   /** Holds typing the core refused after its editor went away, until the core takes it. */
   keep(typing: KeptTyping): void;
+  /** Tells the block's editors what the core took from an earlier editor of it. */
+  took(block: BlockId, data: Record<string, unknown>): void;
   /** Whether unsaved changes are being tried again on the timer, without another message. */
   readonly quiet: boolean;
   /** Sends what is unsaved again in half a minute, without another message. */
@@ -399,7 +416,25 @@ class Queue implements SyncQueue, QueueInternals {
 
   keep(typing: KeptTyping): void {
     this.kept = this.kept.filter((kept) => kept.adopted || kept.block !== typing.block);
-    this.kept.push({ ...typing, adopted: false, apart: null, alone: false });
+    this.hold({ ...typing, adopted: false, apart: null, alone: false });
+  }
+
+  /** Holds refused typing, unless an editor shows the new block it is for: that one sends it with what it has. */
+  private hold(kept: Kept): void {
+    const { insert, block } = kept;
+    const shown = kept.adopted ? [] : this.editorsOf(block);
+    if (insert && shown.some((handle) => handle.takeOver?.(insert))) return;
+    this.kept.push(kept);
+    // Opened while the core still had the batch, the editor counts from a text the core refused.
+    shown.forEach((handle) => handle.took?.(null));
+  }
+
+  took(block: BlockId, data: Record<string, unknown>): void {
+    this.editorsOf(block).forEach((handle) => handle.took?.(data));
+  }
+
+  private editorsOf(block: BlockId): Flushable[] {
+    return [...this.handles].filter((handle) => handle.block === block);
   }
 
   retryLater(): void {
@@ -441,7 +476,7 @@ class Queue implements SyncQueue, QueueInternals {
   private async sendKept(kept: Kept): Promise<void> {
     const build = () => {
       if (!this.kept.includes(kept)) return null;
-      if ([...this.handles].some((handle) => handle.block === kept.block && handle.pending())) {
+      if (this.typingIn(kept.block)) {
         // The editor on the same visit still has this typing in its text. On a later visit it holds other typing.
         if (!kept.adopted) return null;
         this.setApart(kept);
@@ -449,11 +484,14 @@ class Queue implements SyncQueue, QueueInternals {
       this.kept = this.kept.filter((other) => other !== kept);
       return { edits: [this.editFor(kept)] };
     };
+    const gone = (error: unknown) => (error as Partial<PageServiceError>).code === 'notFound';
+    const failed = (error: unknown) => {
+      if (!gone(error)) this.hold(kept);
+    };
     try {
-      const ack = await this.enqueue(build, kept.block);
-      if (ack && !this.forget) await this.showKept(kept, ack);
+      await this.enqueue(build, kept.block, failed, (ack) => this.tookKept(kept, ack));
     } catch (error) {
-      if ((error as Partial<PageServiceError>).code === 'notFound') {
+      if (gone(error)) {
         // Without the block and the one before it: after that, the page itself is gone, and no later try can save it.
         if (!kept.alone) {
           this.setApart(kept);
@@ -461,10 +499,30 @@ class Queue implements SyncQueue, QueueInternals {
           this.kept.push(kept);
           return this.sendKept(kept);
         }
-      } else {
-        this.kept.push(kept);
-        this.retryLater();
-      }
+      } else this.retryLater();
+      if (!this.quiet) reportUnsaved(error, kept.type === 'text' ? String(kept.data.markdown) : null);
+    }
+  }
+
+  /** Whether an editor of the block holds typing the core doesn't have. */
+  private typingIn(block: BlockId): boolean {
+    return this.editorsOf(block).some((handle) => handle.typing?.() ?? handle.pending());
+  }
+
+  /** Shows typing the core just took, or leaves the editor alone when the person typed in it meanwhile. */
+  private async tookKept(kept: Kept, ack: TxnAck): Promise<void> {
+    if (this.forget) return;
+    if (kept.apart || !this.typingIn(kept.block)) return this.showKept(kept, ack);
+    this.took(kept.block, kept.data);
+    if (!kept.adopted) return;
+    // The editor doesn't show this typing, and its next text replaces it: it stays in a block of its own.
+    this.setApart(kept);
+    try {
+      const copied = await this.run(() => ({ edits: [this.editFor(kept)] }), null);
+      if (copied) await this.showKept(kept, copied);
+    } catch (error) {
+      this.kept.push(kept);
+      this.retryLater();
       if (!this.quiet) reportUnsaved(error, kept.type === 'text' ? String(kept.data.markdown) : null);
     }
   }
@@ -486,18 +544,31 @@ class Queue implements SyncQueue, QueueInternals {
       canUndo: ack.canUndo,
       canRedo: ack.canRedo,
     };
-    await applyFrame(frame, this.host.frames, this.host.cache, 'remote');
+    await applyFrame(frame, this.host.frames, this.host.cache, 'remote', true);
     this.mirror.applied(frame);
   }
 
   track(handle: Flushable): () => void {
     this.handles.add(handle);
+    // What was refused before the editor opened again: the editor shows it.
+    const waiting = this.kept.filter((kept) => kept.block === handle.block && !kept.adopted);
+    this.kept = this.kept.filter((kept) => !waiting.includes(kept));
+    waiting.forEach((kept) => this.hold(kept));
     return () => void this.handles.delete(handle);
   }
 
-  enqueue(build: BatchBuilder, block: BlockId | null, failed?: (error: unknown) => void): Promise<TxnAck | null> {
+  enqueue(
+    build: BatchBuilder,
+    block: BlockId | null,
+    failed?: (error: unknown) => void,
+    after?: (ack: TxnAck) => Promise<void> | void,
+  ): Promise<TxnAck | null> {
     const sent = sendingPage();
-    const run = () => this.run(build, block, failed);
+    const run = async () => {
+      const ack = await this.run(build, block, failed);
+      if (ack) await after?.(ack);
+      return ack;
+    };
     const next = this.chain.then(run, run);
     this.chain = next.catch(() => undefined);
     next.then(sent, sent);

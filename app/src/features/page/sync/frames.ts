@@ -110,8 +110,14 @@ const WORKER_TRIES = 2;
  * editor shows, and a change worked out before the wait would land at old positions. So the change is worked out
  * again against the text shown after the wait, and the last try parses at once, with nothing to wait for.
  */
-async function replaceShownText(ctx: FrameContext, block: BlockId, markdown: string, cache: MarkdownCache) {
-  for (let tries = 0; ; tries++) {
+async function replaceShownText(
+  ctx: FrameContext,
+  block: BlockId,
+  markdown: string,
+  cache: MarkdownCache,
+  atOnce: boolean,
+) {
+  for (let tries = atOnce ? WORKER_TRIES : 0; ; tries++) {
     const text = ctx.textState(block);
     if (!text || text.markdown === markdown) return;
     const waits = tries < WORKER_TRIES;
@@ -123,17 +129,19 @@ async function replaceShownText(ctx: FrameContext, block: BlockId, markdown: str
   }
 }
 
+/** With `atOnce`, a frame of one block is shown before this returns, so nothing is typed in between. */
 export async function applyFrame(
   frame: AppliedFrame,
   ctx: FrameContext,
   cache: MarkdownCache,
   origin: 'undo' | 'redo' | 'remote',
+  atOnce = false,
 ): Promise<{ outsideFocus: boolean; changed: BlockId[] }> {
   const focused = ctx.focusedBlock();
   const changed: BlockId[] = [];
   for (const block of frame.blocks) {
     changed.push(block.id);
-    if (block.type === 'text') await replaceShownText(ctx, block.id, markdownOf(block), cache);
+    if (block.type === 'text') await replaceShownText(ctx, block.id, markdownOf(block), cache, atOnce);
     ctx.upsertBlock(block);
   }
   frame.removed.forEach((id) => ctx.removeBlock(id));
