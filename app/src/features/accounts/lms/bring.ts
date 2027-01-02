@@ -3,6 +3,7 @@
 // updates what the school changed and leaves everything the person wrote on a page alone.
 
 import type { PagesClient } from '../../../platform/types';
+import { NOTES_LIMITS } from '../../../services/notes/types';
 import type { NodeId, NotesService } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
 import { dueAt } from '../../tools/flags';
@@ -98,6 +99,18 @@ function header(assignment: Assignment, serviceLabel: string, zone: string): str
   return blocks;
 }
 
+/** The section named after the course. When another school's course has it, the school is in the name too. */
+async function sectionFor(deps: BringDeps, notebook: NodeId, course: Course, label: string, state: LmsState) {
+  const title = cleanTitle(course.name, label);
+  const section = await findOrCreate(deps.notes, notebook, 'section', title);
+  const own = keyOf({ ...course, id: '' });
+  const taken = Object.entries(state.courses).some(([key, one]) => one.section === section.id && !key.startsWith(own));
+  if (!taken) return section;
+  const school = ` (${course.school?.replace(/^https?:\/\//, '') ?? label})`;
+  const named = title.slice(0, NOTES_LIMITS.titleLength - school.length) + school;
+  return findOrCreate(deps.notes, notebook, 'section', named);
+}
+
 /** Writes the course and its assignments into the notebook and Upcoming. */
 export async function bringCourse(
   deps: BringDeps,
@@ -113,8 +126,7 @@ export async function bringCourse(
   const known = state.courses[key];
   const source = known?.upcoming ?? key;
   const knownSection = known ? await deps.notes.get(known.section as NodeId) : null;
-  const section =
-    knownSection ?? (await findOrCreate(deps.notes, notebook, 'section', cleanTitle(course.name, serviceLabel)));
+  const section = knownSection ?? (await sectionFor(deps, notebook, course, serviceLabel, state));
   const courseState: CourseState = {
     section: section.id,
     assignments: knownSection ? (known?.assignments ?? {}) : {},

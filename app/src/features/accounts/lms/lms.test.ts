@@ -339,5 +339,14 @@ describe('two schools with the same course number', () => {
       ['History', 'Essay'],
     ]);
     expect(sources).toEqual(['canvas:11', 'canvas:https://two.example.edu:11', 'canvas:11', 'canvas:11']);
+    // A third school's course has the first one's name too.
+    const third = { ...first, school: 'https://three.example.edu' };
+    await bringCourse(bring, notebook.id, third, 'Canvas', work(third.school, 'Cells'));
+    await bringCourse(bring, notebook.id, third, 'Canvas', work(third.school, 'Cells (revised)'));
+    expect(await titles()).toEqual([
+      ['Biology 101', 'Lab 4'],
+      ['History', 'Essay'],
+      ['Biology 101 (three.example.edu)', 'Cells (revised)'],
+    ]);
   });
 });
