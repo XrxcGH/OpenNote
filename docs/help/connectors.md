@@ -53,7 +53,7 @@ Connect Google or Microsoft, then press Ctrl+K and choose Sync pen settings acro
 
 After that, OpenNote keeps the devices in step quietly, about every half hour while it is open. Each pen is its own item, so a pen you add on one device and a different pen you add on another both stay. If you change the same pen on two devices, the newer change is kept. A device that has never synced takes the account's settings the first time, so a new tablet doesn't undo your set. The settings of each physical pen (its buttons and pressure curve) stay on the device they belong to. To stop, choose Stop syncing pen settings on this device.
 
-If you connect another account, the pens on this device and the pens in that account are both kept. A pen you removed in the meantime can come back once.
+If you connect another account, the pens on this device and the pens in that account are both kept. A pen you removed in the meantime can come back once. The same can happen after you sign in again with the same account, and after the update from beta 16.
 
 ### Tasks with Microsoft To Do and Google Tasks
 
@@ -62,6 +62,8 @@ Connect Microsoft or Google, then press Ctrl+K and choose Sync tasks with Micros
 With To Do, the time of day on a task is its reminder: set a time in Upcoming and To Do reminds you then, and a reminder set in To Do shows in Upcoming as the time. Google Tasks keeps dates only, so a time you set stays on this device.
 
 If you set a task to repeat or turn it into an event, it no longer syncs but stays in the service. If you connect another account, your tasks are sent to it and none are removed here. If you go back to an account you used before, a task you deleted in the meantime comes back once from that account. Delete it again if you don't want it.
+
+If tasks are missing from Upcoming the first time OpenNote syncs after an update from beta 16 or earlier, it asks whether to bring them back or delete them at the service too. Nothing syncs until you choose.
 
 After you have synced once, OpenNote keeps the lists in step while it is open, quietly, about every quarter of an hour. If the same task was changed in both places between two syncs, the newer change is kept and the other is written to the sync log (Ctrl+K, then Show task sync changes made in both places). A task you delete in one place is deleted in the other only if it has not changed there. Otherwise it comes back. Tasks that come from a page, a course, or a calendar file are not synced.
 

@@ -10,7 +10,7 @@ import type { InkPrefs } from '../../ink';
 import { attempt, isConnected, tellNotConnected } from '../run';
 import { loadState, saveState } from '../state';
 import { pickOne } from '../ui/prompts';
-import { channelFor } from './channel';
+import { channelFor, forConnection } from './channel';
 import type { PenService } from './channel';
 import { PREF_KEYS } from './items';
 import type { Patches, PenState } from './items';
@@ -73,9 +73,13 @@ export async function runPenSync(service: PenService) {
   const state = await loadState<PenSyncState>(stateName(service), EMPTY_SYNC);
   const client = connectors();
   // Asked each time: a list that can't be read stops the sync, so an old connection is never taken for this one.
-  const now = (await client.list()).find((item) => item.id === service)?.state;
-  const connected = now?.kind === 'connected' ? now.connectedUnix : undefined;
-  const done = await syncPenSettings(channelFor(service, client), thisDevice(), state, connected);
+  const connectedNow = async () => {
+    const now = (await client.list()).find((item) => item.id === service)?.state;
+    return now?.kind === 'connected' ? now.connectedUnix : undefined;
+  };
+  const connected = await connectedNow();
+  const channel = forConnection(channelFor(service, client), connected, connectedNow);
+  const done = await syncPenSettings(channel, thisDevice(), state, connected);
   await saveState(stateName(service), done.state);
   return done.result;
 }

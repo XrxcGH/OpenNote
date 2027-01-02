@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { renderApp } from '../../test';
+import { renderApp, typeInto } from '../../test';
 import { syncClient } from './runtime';
 import { Wizard } from './Wizard';
 
@@ -19,7 +19,7 @@ describe('the sync setup steps', () => {
     await renderApp();
     folderCheck('notWritable');
     render(<Wizard mode="create" onDone={() => {}} onCancel={() => {}} />);
-    await userEvent.type(screen.getByLabelText('Folder', { exact: true }), String.raw`Z:\Nowhere`);
+    await typeInto(screen.getByLabelText('Folder', { exact: true }), String.raw`Z:\Nowhere`);
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByText(/can’t save files in that folder/)).toBeTruthy();
     expect(screen.queryByLabelText('Passphrase', { exact: false })).toBeNull();
@@ -28,7 +28,7 @@ describe('the sync setup steps', () => {
   it('goes on to the passphrase when the folder can take files', async () => {
     await renderApp();
     render(<Wizard mode="create" onDone={() => {}} onCancel={() => {}} />);
-    await userEvent.type(screen.getByLabelText('Folder', { exact: true }), String.raw`C:\Users\Sam\OneDrive\Sync`);
+    await typeInto(screen.getByLabelText('Folder', { exact: true }), String.raw`C:\Users\Sam\OneDrive\Sync`);
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect((await screen.findAllByLabelText(/passphrase/i)).length).toBeGreaterThan(0);
   });
@@ -40,9 +40,9 @@ describe('the sync setup steps', () => {
     vi.spyOn(client, 'join').mockResolvedValue({ ...view, unfinished: true, recoveryKey: 'AAAA-BBBB-CCCC-DDDD' });
     const onDone = vi.fn();
     render(<Wizard mode="join" onDone={onDone} onCancel={() => {}} />);
-    await userEvent.type(screen.getByLabelText('Folder', { exact: true }), String.raw`C:\Users\Sam\OneDrive\Sync`);
+    await typeInto(screen.getByLabelText('Folder', { exact: true }), String.raw`C:\Users\Sam\OneDrive\Sync`);
     await userEvent.keyboard('{Enter}');
-    await userEvent.type(await screen.findByLabelText('Pairing code', { exact: true }), 'ABCD{Enter}');
+    await typeInto(await screen.findByLabelText('Pairing code', { exact: true }), 'ABCD{Enter}');
     expect((await screen.findByTestId('sync-recovery-key')).textContent).toBe('AAAA-BBBB-CCCC-DDDD');
     expect(onDone).not.toHaveBeenCalled();
   });

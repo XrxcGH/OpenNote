@@ -3,6 +3,7 @@
 // updates what the school changed and leaves everything the person wrote on a page alone.
 
 import type { PagesClient } from '../../../platform/types';
+import { NOTES_LIMITS } from '../../../services/notes/types';
 import type { NodeId, NotesService } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
 import { dueAt } from '../../tools/flags';
@@ -26,6 +27,8 @@ interface AssignmentState {
 interface CourseState {
   section: string;
   assignments: Record<string, AssignmentState>;
+  /** The source of its items in Upcoming, for a course from before the school was part of the key. */
+  upcoming?: string;
 }
 
 interface LmsState {
@@ -47,7 +50,30 @@ export interface BringResult {
   section: NodeId;
 }
 
-const keyOf = (course: Course): string => `${course.service}:${course.id}`;
+const keyOf = ({ service, school, id }: Course): string => [service, ...(school ? [school] : []), id].join(':');
+
+/** The pages link to the school, which tells whose course an entry without a school is. */
+async function linksTo(deps: BringDeps, known: CourseState, school: string): Promise<boolean> {
+  for (const { page } of Object.values(known.assignments)) {
+    if (!(await deps.notes.get(page as NodeId))) continue;
+    const open = await deps.pages.open(page, { viewport: null });
+    const found = open.initial.blocks.some((block) => String(block.data.markdown ?? '').includes(`${school}/`));
+    await open.close();
+    if (found) return true;
+  }
+  return false;
+}
+
+/** Moves the entry of a course brought in before the school was part of the key to its new key. */
+async function adoptEarlier(deps: BringDeps, state: LmsState, course: Course): Promise<void> {
+  const key = keyOf(course);
+  const old = keyOf({ ...course, school: undefined });
+  const earlier = state.courses[old];
+  if (!course.school || !earlier || state.courses[key]) return;
+  if (!(await linksTo(deps, earlier, course.school))) return;
+  state.courses[key] = { ...earlier, upcoming: old };
+  delete state.courses[old];
+}
 
 /** The words for when something is due, in the viewer's zone. */
 export function dueText(iso: string | null, zone: string): string {
@@ -73,6 +99,18 @@ function header(assignment: Assignment, serviceLabel: string, zone: string): str
   return blocks;
 }
 
+/** The section named after the course. When another school's course has it, the school is in the name too. */
+async function sectionFor(deps: BringDeps, notebook: NodeId, course: Course, label: string, state: LmsState) {
+  const title = cleanTitle(course.name, label);
+  const section = await findOrCreate(deps.notes, notebook, 'section', title);
+  const own = keyOf({ ...course, id: '' });
+  const taken = Object.entries(state.courses).some(([key, one]) => one.section === section.id && !key.startsWith(own));
+  if (!taken) return section;
+  const school = ` (${course.school?.replace(/^https?:\/\//, '') ?? label})`;
+  const named = title.slice(0, NOTES_LIMITS.titleLength - school.length) + school;
+  return findOrCreate(deps.notes, notebook, 'section', named);
+}
+
 /** Writes the course and its assignments into the notebook and Upcoming. */
 export async function bringCourse(
   deps: BringDeps,
@@ -83,12 +121,17 @@ export async function bringCourse(
 ): Promise<BringResult> {
   const zone = deps.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const state = await loadState<LmsState>(STATE_NAME, { courses: {} }, deps.host);
+  await adoptEarlier(deps, state, course);
   const key = keyOf(course);
   const known = state.courses[key];
+  const source = known?.upcoming ?? key;
   const knownSection = known ? await deps.notes.get(known.section as NodeId) : null;
-  const section =
-    knownSection ?? (await findOrCreate(deps.notes, notebook, 'section', cleanTitle(course.name, serviceLabel)));
-  const courseState: CourseState = { section: section.id, assignments: knownSection ? (known?.assignments ?? {}) : {} };
+  const section = knownSection ?? (await sectionFor(deps, notebook, course, serviceLabel, state));
+  const courseState: CourseState = {
+    section: section.id,
+    assignments: knownSection ? (known?.assignments ?? {}) : {},
+    upcoming: known?.upcoming,
+  };
   state.courses[key] = courseState;
 
   for (const assignment of assignments) {
@@ -121,12 +164,12 @@ export async function bringCourse(
   const items: UpcomingItem[] = assignments
     .filter((one) => one.due !== null)
     .map((one) => ({
-      id: `${keyOf(course)}:${one.id}`,
+      id: `${source}:${one.id}`,
       title: `${one.title || t('accounts.lms.untitled')} (${course.name})`,
       due: dueAt(new Date(one.due ?? 0).getTime(), zone),
       done: one.submitted,
       kind: 'task',
     }));
-  deps.setUpcoming(keyOf(course), items);
+  deps.setUpcoming(source, items);
   return { pages: assignments.length, dated: items.length, section: section.id };
 }

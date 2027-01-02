@@ -28,6 +28,7 @@ use crate::store::sealed::{is_unlocked, Protection};
 use crate::time::Clock;
 
 mod finish;
+pub(crate) use finish::core_error;
 mod read;
 mod rebuild;
 mod replay;

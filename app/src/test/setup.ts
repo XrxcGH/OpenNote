@@ -7,7 +7,7 @@ import '../styles/layers.css';
 import '../theme/fonts';
 import '../theme/tokens.css';
 import '../styles/base.css';
-import { cleanup, configure } from '@testing-library/react';
+import { cleanup, configure, getConfig } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { disposeApp } from './render';
 
@@ -18,7 +18,15 @@ scrollable.textContent = 'html, body, #root { overflow: visible; }';
 document.head.append(scrollable);
 
 // Finding a row can wait for the notes service and the tree's first load, which a loaded machine slows.
-configure({ asyncUtilTimeout: 5000 });
+// While a search waits, a failed try says only what is missing. Printing the page each time takes seconds on a long
+// list, such as the 2,000 rows of two shortcut lists. When the time is up, the page is printed once.
+configure(({ getElementError }) => ({
+  asyncUtilTimeout: 5000,
+  getElementError: (message, container) =>
+    (getConfig() as { _disableExpensiveErrorDiagnostics?: boolean })._disableExpensiveErrorDiagnostics
+      ? Object.assign(new Error(message ?? ''), { name: 'TestingLibraryElementError' })
+      : getElementError(message, container),
+}));
 
 let problems: string[] = [];
 

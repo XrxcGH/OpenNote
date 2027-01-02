@@ -8,7 +8,7 @@ import { userEvent } from 'vitest/browser';
 import { initFlags } from '../../../app/flags';
 import type { SetupDraft } from '../../../registries';
 import { resetStores } from '../../../state/store';
-import { expectNoAxeViolations, renderUi } from '../../../test';
+import { expectNoAxeViolations, renderUi, typeInto } from '../../../test';
 import { CHOICES_FILE } from '../cloud/store';
 import { installTestHost } from '../testing';
 import type { TestHost } from '../testing';
@@ -76,7 +76,7 @@ describe('Custom with a cloud key', () => {
     await screen.findByText(/sent to api\.openai\.com with your key/);
     const field = await screen.findByLabelText('Key for summaries and keywords');
     expect(field.getAttribute('type')).toBe('password');
-    await userEvent.type(field, KEY);
+    await typeInto(field, KEY);
     await userEvent.click(screen.getByRole('button', { name: 'Save key' }));
     const dialog = await screen.findByRole('dialog', { name: 'Send this to a cloud service?' });
     expect(dialog.textContent).toContain('api.openai.com');
@@ -93,7 +93,7 @@ describe('Custom with a cloud key', () => {
   it('keeps the feature here when the person says no', async () => {
     await openSummaries();
     await userEvent.click(screen.getByRole('radio', { name: /With my own key/ }));
-    await userEvent.type(await screen.findByLabelText('Key for summaries and keywords'), KEY);
+    await typeInto(await screen.findByLabelText('Key for summaries and keywords'), KEY);
     await userEvent.click(screen.getByRole('button', { name: 'Save key' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Keep it on this device' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

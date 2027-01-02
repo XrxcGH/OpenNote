@@ -105,7 +105,7 @@ describe('the pen gestures', () => {
   });
 
   it('adds a waiting circle before the queue goes on to an undo, a page switch, or exit', async () => {
-    const page = { initial: { blocks: [] }, onFrame: () => undefined };
+    const page = { initial: { blocks: [] }, onFrame: () => undefined, onExternal: () => undefined };
     const queue = createSyncQueue({ page } as unknown as SyncHost);
     const { gestures, surface, calls } = setup(queue);
     const loop = asStroke(circle(2, 80, { x: 0, y: 0 }));

@@ -20,7 +20,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
-Nothing yet.
+### Known problems
+
+- **A photo or attachment you delete disappears from the page, but its file stays in the page's folder, even after you choose Delete history.** The file goes along with backups, sync, shared notebook folders, and duplicated pages. Markdown, web page, Word, and PDF exports leave it out, and so does Share as a file, unless you include page history and an earlier version shows it. We found this by reading the code, not with a test, and plan to fix it in beta 19.
+
+### Fixed
+
+- Typing that OpenNote couldn't save is no longer lost when you open another page. OpenNote keeps it, tries again every half minute, and shows it when you open the page again. If the text box changed in the meantime, what you typed goes into a text box of its own, so you have both. The message now says so, and you can copy the text from it.
+- Page history no longer drops the version from before an edit right after you close the page. This happened when the page had last changed longer ago than the time you chose for history. That time now counts from when a version was replaced.
+- A command that loads or turns on while the command palette is open can be chosen right away, such as Lab notebook.
+- A password for a WebDAV server can end with a space.
+- Signing in again while OpenNote renews a sign-in no longer risks storing the old token over the new one. Pen settings are not written when the account changes during a sync.
+- Remove protection asks whether to keep the pages' history as readable files or delete it. History can hold text, attached files, and ink you deleted, and deleting it deletes those too.
+- A protected section names pages that are not encrypted yet because another device changed them before it knew about the protection.
+- After an update from beta 16 or earlier, the first task sync no longer deletes tasks at Google or Microsoft because they are missing from Upcoming. OpenNote asks whether to bring them back or delete them there too, and syncs nothing until you choose. If more tasks go missing before you answer, it asks again.
+- Two schools in Canvas or Moodle that use the same number for a course no longer share one section. Before, the second school's assignments replaced the titles and due dates on the first school's pages. When the two courses have the same name too, the second section has the school's address in its name.
+- Replacing or removing an attached file over 50 MB no longer drops the version from before right after you close the page. It stays for at least 24 hours, or for good if you name it. Older, smaller versions no longer go because of it.
+- A tool window that opens on a busy PC no longer takes the focus back while you already type in it. Before, the next Escape could close the window.
+- On a busy PC, the text further down a long page no longer waits for the PC to be idle before it shows.
+- OpenNote now keeps a file that a page stopped using for 30 days from that moment, not from the day you attached it.
 
 ## 0.1.0-beta.17 - 2027-01-01
 
@@ -48,7 +66,7 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 
 ### Known problems
 
-- **If OpenNote says that it couldn't save a text box, stay on the page.** Copy the text somewhere else first. If you open another page, what you typed there since the last save can be lost. We found this by reading the code and haven't seen it happen.
+- **If OpenNote says "That change couldn't be kept" or "that change wasn't kept", stay on the page.** Copy what you typed last somewhere else first. If you open another page, it can be lost. Go back and check what you typed last if the message appears while you change pages. We confirmed this in an automated test, not in the app itself, and plan to fix it in beta 18.
 - If an ink file is missing or damaged, a page version you restore comes back without that ink, and OpenNote doesn't say so. The page from before is still in its history.
 - Keep OpenNote open if a protected section locked before your last changes were saved, for example when the PC went to sleep. They come back when you unlock the section.
 - If you remove a section's protection while another device changes that section, it stays protected. Its readable files stay on the device where you removed the protection until you unlock the section there again.

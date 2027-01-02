@@ -1,7 +1,7 @@
 // The router and the page's own gestures in a real browser, through synthetic pointer events: one finger pans after
 // the slop and glides after a flick, two fingers pinch around their midpoint, holding the camera stops both, and
 // tools claim pointers by priority.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGestureTool, TOUCH_SLOP } from './gestures';
 import type { GestureTool } from './gestures';
 import { createRouter, registerPointerTool } from './router';
@@ -96,9 +96,17 @@ describe('touch gestures', () => {
   });
 
   it('glides after a flick and settles on whole device pixels', async () => {
-    await drag(1, 300, 150, -200, 0, 4);
-    const lifted = viewport.viewport.scrollLeft;
+    // The flick takes 64 ms on the page's clock, however long the machine takes to draw a frame.
+    const end = performance.now();
+    const clock = vi.spyOn(performance, 'now');
+    for (const [step, x] of [300, 250, 200, 150, 100].entries()) {
+      clock.mockReturnValue(end - 64 + step * 16);
+      pointer(step === 0 ? 'pointerdown' : 'pointermove', touch(1, x, 150));
+    }
     pointer('pointerup', touch(1, 100, 150));
+    clock.mockRestore();
+    const lifted = viewport.viewport.scrollLeft;
+    expect(lifted).toBeGreaterThan(600);
     await expect.poll(() => gestures.busy(), { timeout: 2000 }).toBe(false);
     expect(viewport.viewport.scrollLeft).toBeGreaterThan(lifted);
     const dpr = window.devicePixelRatio || 1;

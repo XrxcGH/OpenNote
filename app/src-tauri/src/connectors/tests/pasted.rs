@@ -297,6 +297,7 @@ fn a_webdav_sign_in_takes_any_user_name_and_password() {
         "sam:pw",
         "sam:a:b",
         "sam:",
+        "sam:ends with a space ",
     ] {
         let (http, _rig, outcome) = connect_webdav(token, "files.example.org/dav");
         assert_eq!(outcome, Ok(()), "{token}");
@@ -305,6 +306,12 @@ fn a_webdav_sign_in_takes_any_user_name_and_password() {
             .headers
             .contains(&("Authorization".to_owned(), sent)));
     }
+    let (http, _rig, outcome) = connect_webdav(" sam:pasted \r\n", "files.example.org/dav");
+    assert_eq!(outcome, Ok(()));
+    let sent = format!("Basic {}", STANDARD.encode("sam:pasted "));
+    assert!(http.seen.lock().expect("lock")[0]
+        .headers
+        .contains(&("Authorization".to_owned(), sent)));
     for bad in ["", "sam", ":secret", "sam:line\nbreak"] {
         assert_eq!(
             connect_webdav(bad, "files.example.org/dav").2,

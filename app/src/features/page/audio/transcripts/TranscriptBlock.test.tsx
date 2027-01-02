@@ -6,7 +6,7 @@ import { page, userEvent } from 'vitest/browser';
 import { initFlags } from '../../../../app/flags';
 import { navigate } from '../../../../app/location';
 import type { BlockJson } from '../../../../services/pages/types';
-import { renderUi } from '../../../../test';
+import { renderUi, typeInto } from '../../../../test';
 import { Toaster } from '../../../../ui';
 import { toastLift } from '../../../../ui/toastHooks';
 import type { NodeId } from '../../../../services/notes/types';
@@ -47,7 +47,7 @@ async function fixTheLine(): Promise<void> {
   await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
   const field = screen.getByRole('textbox', { name: /Words at 0:00/ });
   await userEvent.clear(field);
-  await userEvent.type(field, 'Today we cover the Calvin cycle in plants.');
+  await typeInto(field, 'Today we cover the Calvin cycle in plants.');
   await userEvent.tab();
 }
 

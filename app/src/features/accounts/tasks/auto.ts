@@ -3,7 +3,7 @@
 // the next time just tries again. Turning the flag off, or disconnecting the account, stops it.
 import { isEnabled } from '../../../app/flags';
 import { isConnected } from '../run';
-import { hasSynced, runSync } from './commands';
+import { hasSynced, runSync, tellHeld } from './commands';
 import type { TasksService } from './commands';
 
 const EVERY_MS = 15 * 60_000;
@@ -14,7 +14,9 @@ async function once(): Promise<void> {
   if (!isEnabled('accounts.tasksSync')) return;
   for (const service of ['microsoft', 'google'] as const satisfies readonly TasksService[]) {
     try {
-      if ((await hasSynced(service)) && (await isConnected(service))) await runSync(service);
+      if (!(await hasSynced(service)) || !(await isConnected(service))) continue;
+      const { held } = await runSync(service);
+      if (held) tellHeld(service, held);
     } catch {
       // Not now. The next run tries again.
     }

@@ -377,22 +377,67 @@ export async function lockAll(): Promise<void> {
   if (unlockedSections().length === 0) announce(t('storage.sections.lockedAll'));
 }
 
+/** Asks whether the page history is written back as readable files too. Resolves null when the person cancels. */
+function askKeepHistory(title: string): Promise<boolean | null> {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (keep: boolean | null) => {
+      if (done) return;
+      done = true;
+      queueMicrotask(() => {
+        root.unmount();
+        host.remove();
+      });
+      resolve(keep);
+    };
+    root.render(
+      <Dialog
+        title={t('storage.sections.unprotectTitle', { title })}
+        description={t('storage.sections.unprotectBody')}
+        initialFocus="leastDestructive"
+        onDismiss={() => finish(null)}
+        actions={[
+          {
+            id: 'cancel',
+            label: t('common.cancel'),
+            variant: 'secondary',
+            leastDestructive: true,
+            onPress: () => finish(null),
+          },
+          {
+            id: 'keep',
+            label: t('storage.sections.unprotectKeep'),
+            variant: 'secondary',
+            onPress: () => finish(true),
+          },
+          {
+            id: 'delete',
+            label: t('storage.sections.unprotectDelete'),
+            variant: 'danger',
+            onPress: () => finish(false),
+          },
+        ]}
+      />,
+    );
+  });
+}
+
 export async function unprotectSection(section: NodeSummary): Promise<boolean> {
   const title = titleOf(section);
-  const sure = await confirm({
-    title: t('storage.sections.unprotectTitle', { title }),
-    body: t('storage.sections.unprotectBody'),
-    confirmLabel: t('storage.sections.unprotectAction'),
-    danger: true,
-  });
-  if (!sure) return false;
+  const keepHistory = await askKeepHistory(title);
+  if (keepHistory === null) return false;
   try {
-    await shellCall('protect.unprotect', { id: section.id });
+    await shellCall('protect.unprotect', { id: section.id, keepHistory });
   } catch (error) {
+    const code = codeOf(error);
     const message =
-      codeOf(error) === 'otherVersion'
+      code === 'otherVersion'
         ? t('storage.sections.unprotectOtherVersion', { title })
-        : t('storage.sections.unlockFailed', { title });
+        : code === 'waiting'
+          ? t('storage.sections.unprotectWaiting', { title })
+          : t('storage.sections.unlockFailed', { title });
     showToast({ message, tone: 'danger' });
     return false;
   }
@@ -549,13 +594,19 @@ export function LockedSectionPane({ section }: { section: NodeSummary }) {
   );
 }
 
-/** The other versions of a protected section's sealed files that sync kept (ADR 0049), by name. */
-export async function sealedVersions(section: NodeSummary): Promise<string[]> {
+interface SyncLeftovers {
+  /** The other versions of the section's sealed files that sync kept (ADR 0049), by name. */
+  versions: string[];
+  /** The titles of pages that another device sent before it knew about the protection. They aren't sealed yet. */
+  readable: string[];
+}
+
+async function syncLeftovers(section: NodeSummary): Promise<SyncLeftovers> {
   try {
-    const result = await shellCall<{ versions?: string[] }>('protect.conflicts', { id: section.id });
-    return result.versions ?? [];
+    const result = await shellCall<Partial<SyncLeftovers>>('protect.conflicts', { id: section.id });
+    return { versions: result.versions ?? [], readable: result.readable ?? [] };
   } catch {
-    return [];
+    return { versions: [], readable: [] };
   }
 }
 
@@ -597,28 +648,45 @@ export async function removeVersion(section: NodeSummary, name: string): Promise
   return true;
 }
 
+/** A notice that names the pages which are still readable in a protected section's folder, and how to seal them. */
+function ReadablePagesNotice({ section, pages }: { section: NodeSummary; pages: string[] }) {
+  const locked = section.protected === 'locked';
+  return (
+    <div className={styles.notice} role="status">
+      <p className={styles.lockedTitle}>{t('storage.sections.readable', { pages: pages.join(', ') })}</p>
+      <p className={styles.help}>{t(locked ? 'storage.sections.readableLocked' : 'storage.sections.readableOpen')}</p>
+      <div className={styles.actions}>
+        <Button variant="primary" onClick={() => void (locked ? unlockSection(section) : lockSection(section))}>
+          {t(locked ? 'storage.sections.unlock' : 'storage.sections.lock')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * A notice over a protected section's pages when sync kept two versions of it, because two devices changed it
  * before syncing: like a page's conflict, the person looks at either one and keeps what they want.
  */
 export function SealedVersionsNotice({ section }: { section: NodeSummary }) {
-  const [versions, setVersions] = useState<string[]>([]);
+  const [{ versions, readable }, setFound] = useState<SyncLeftovers>({ versions: [], readable: [] });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
-    void sealedVersions(section).then((found) => {
-      if (live) setVersions(found);
+    void syncLeftovers(section).then((found) => {
+      if (live) setFound(found);
     });
     return () => {
       live = false;
     };
   }, [section, tick]);
   const name = versions[0];
-  if (!name) return null;
+  const plain = readable.length > 0 && <ReadablePagesNotice section={section} pages={readable} />;
+  if (!name) return plain || null;
   const again = (done: boolean) => {
     if (done) setTick((n) => n + 1);
   };
-  return (
+  const versionsNotice = (
     <div className={styles.notice} role="status">
       <p className={styles.lockedTitle}>{t('storage.sections.twoVersions')}</p>
       <p className={styles.help}>{t('storage.sections.twoVersionsHelp')}</p>
@@ -636,6 +704,12 @@ export function SealedVersionsNotice({ section }: { section: NodeSummary }) {
         </Button>
       </div>
     </div>
+  );
+  return (
+    <>
+      {versionsNotice}
+      {plain}
+    </>
   );
 }
 

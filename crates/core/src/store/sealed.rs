@@ -9,9 +9,10 @@
 //! is served from the manifest and the blobs, so the core reads and writes the section as if it were plain, while
 //! nothing but sealed bytes reaches the disk. Its `section.json` reads with `"unlocked": true` in the header,
 //! which lets the core edit the section while it still keeps every other rule of spec 5.7: no `page.md`, no
-//! `ink.svg`, no history, no cache entries, and nothing for the search index. Journals of its pages stay in
-//! memory, and what they still hold when the section locks stays there, sealed, until the next unlock. While a
-//! section is locked, its folder reads as it is on disk: a section with no pages, read-only.
+//! `ink.svg`, no cache entries, and nothing for the search index. Page history is kept, sealed like every other
+//! file; only the history from before protecting is dropped. Journals of its pages stay in memory, and what they
+//! still hold when the section locks stays there, sealed, until the next unlock. While a section is locked, its
+//! folder reads as it is on disk: a section with no pages, read-only.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -21,9 +22,12 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use crate::error::{FsError, FsErrorKind};
+use crate::format::CanonicalCodec;
 use crate::id::PageId;
+use crate::limits::Limits;
 use crate::store::fs::Fs;
-use crate::store::layout::SECTION_JSON;
+use crate::store::layout::{HISTORY_DIR, PAGE_JSON, SECTION_JSON};
+use crate::store::{gc, PageFiles};
 
 pub mod crypto;
 mod error;
@@ -278,6 +282,29 @@ impl SealedFs {
         }
     }
 
+    /// The titles of the pages in a protected section's folder that are still readable, such as one another device
+    /// changed before it knew about the protection. A page whose title can't be read is listed by its folder's name.
+    pub fn readable_pages(&self, dir: &Path) -> Vec<String> {
+        let mut left = Vec::new();
+        self.readable(dir, true, &mut left);
+        let folders: BTreeSet<PathBuf> = left
+            .iter()
+            .filter_map(|path| path.strip_prefix(dir).ok()?.components().next())
+            .map(|first| dir.join(first))
+            .collect();
+        folders
+            .iter()
+            .map(|folder| {
+                let bytes = self
+                    .inner
+                    .read(&folder.join(PAGE_JSON), Limits::default().page_json_bytes);
+                let title = bytes.ok().and_then(|b| take_in::parse_page(&b)).map(|page| page.title);
+                let name = || folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                title.filter(|t| !t.is_empty()).unwrap_or_else(name)
+            })
+            .collect()
+    }
+
     fn remove_tree(&self, path: &Path, is_dir: bool) {
         if !is_dir {
             // `remove_dir_all` takes files marked read-only too, and one left here would stay readable.
@@ -463,20 +490,51 @@ impl SealedFs {
         Ok(())
     }
 
-    /// Writes the unlocked section in `dir` back as plain files and forgets its key. The notebook is closed.
-    pub fn unprotect(&self, dir: &Path) -> Result<(), ProtectError> {
+    /// The files of the unlocked section that only its pages' history uses: the versions, and the ink and assets that
+    /// nothing else refers to.
+    fn history_files(&self, open: &Unlocked, files: &[String]) -> Result<BTreeSet<String>, ProtectError> {
+        let mut found: BTreeSet<String> = files
+            .iter()
+            .filter(|rel| rel.split('/').nth(1) == Some(HISTORY_DIR))
+            .cloned()
+            .collect();
+        let pages: BTreeSet<&str> = files
+            .iter()
+            .filter_map(|rel| rel.split_once('/'))
+            .map(|(page, _)| page)
+            .collect();
+        for page in pages {
+            let page_files = PageFiles {
+                fs: self,
+                codec: &CanonicalCodec,
+                dir: &open.path_of(page),
+            };
+            let unused = gc::without_history(&page_files)?;
+            found.extend(unused.into_iter().map(|name| format!("{page}/{name}")));
+        }
+        Ok(found)
+    }
+
+    /// Writes the unlocked section in `dir` back as plain files and forgets its key. The notebook is closed. Without
+    /// `keep_history`, the pages' history, with the ink and assets that only it uses, is never written and goes with
+    /// the sealed files.
+    pub fn unprotect(&self, dir: &Path, keep_history: bool) -> Result<(), ProtectError> {
         let open = self.find(dir).ok_or(ProtectError::Locked)?;
         self.check_no_version_needs_key(dir)?;
-        let (dirs, files): (Vec<String>, Vec<String>) = {
+        let before = {
             let mut st = open.state();
             open.refresh(self.inner.as_ref(), &mut st)?;
-            (
-                st.manifest.dirs.iter().cloned().collect(),
-                st.manifest.files.keys().cloned().collect(),
-            )
+            st.manifest.clone()
         };
+        let mut dirs: Vec<String> = before.dirs.iter().cloned().collect();
+        let mut files: Vec<String> = before.files.keys().cloned().collect();
+        if !keep_history {
+            let left_out = self.history_files(&open, &files)?;
+            dirs.retain(|rel| rel.split('/').nth(1) != Some(HISTORY_DIR));
+            files.retain(|rel| !left_out.contains(rel));
+        }
         let mut made = Vec::new();
-        if let Err(error) = self.write_plain(&open, &dirs, &files, &mut made) {
+        if let Err(error) = self.write_plain(&open, &before, (&dirs, &files), &mut made) {
             // Still protected, so what this wrote mustn't stay readable.
             if matches!(self.public_header(dir), Ok(Some(_))) {
                 for (path, is_dir) in made.iter().rev() {
@@ -495,13 +553,14 @@ impl SealedFs {
         Ok(())
     }
 
-    /// Writes the section's files back as plain ones, `section.json` last, which ends the protection. Records in
-    /// `made` each file and folder that wasn't there before, and whether it is a folder.
+    /// Writes the section's files back as plain ones and reads each back, `section.json` last, which ends the
+    /// protection. Fails before that when sync changed the sealed files since `before`, which would go unseen with
+    /// them. Records in `made` each file and folder that wasn't there before, and whether it is a folder.
     fn write_plain(
         &self,
         open: &Unlocked,
-        dirs: &[String],
-        files: &[String],
+        before: &Manifest,
+        (dirs, files): (&[String], &[String]),
         made: &mut Vec<(PathBuf, bool)>,
     ) -> Result<(), ProtectError> {
         for rel in dirs {
@@ -523,8 +582,17 @@ impl SealedFs {
                 Ok(_) => {}
             }
             self.inner.replace_durable(&path, &bytes)?;
+            if self.inner.read(&path, u64::MAX)? != *bytes.as_slice() {
+                return Err(fs_error(FsErrorKind::Io, &path).into());
+            }
         }
         let stored = open.read(self.inner.as_ref(), SECTION_JSON)?;
+        let mut st = open.state();
+        open.refresh(self.inner.as_ref(), &mut st)?;
+        if st.manifest != *before {
+            return Err(fs_error(FsErrorKind::Io, &open.sealed_dir()).into());
+        }
+        drop(st);
         self.inner
             .replace_durable(&open.path_of(SECTION_JSON), &with_encryption(&stored, None))?;
         Ok(())

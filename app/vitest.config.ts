@@ -31,6 +31,9 @@ export default defineConfig((env) =>
           extends: true,
           test: {
             name: 'components',
+            // Vitest sets this for Node only. Without it in the browser, the page registrations' late start-up work
+            // (registrations/intel.ts, audioMore.ts) ran in whichever test was under way when the browser was idle.
+            env: { VITEST: 'true' },
             include: ['src/**/*.test.tsx'],
             // A test of timing in a real browser can miss its wait on a 2-core runner, a different one each run: try a
             // failing test once more there, as the Playwright suite does.

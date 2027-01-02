@@ -216,8 +216,14 @@ impl Core {
     }
 
     /// Writes an unlocked section back as plain files and removes its protection. Refuses, before anything closes,
-    /// while a version that sync kept needs the section's key.
-    pub fn unprotect_section(&self, notebook: &Path, section: SectionId) -> Result<(), ProtectError> {
+    /// while a version that sync kept needs the section's key. The pages' history holds text that was deleted since, so
+    /// the person chooses whether it is written back too or deleted.
+    pub fn unprotect_section(
+        &self,
+        notebook: &Path,
+        section: SectionId,
+        keep_history: bool,
+    ) -> Result<(), ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
         let sealed = fs.sealed().ok_or(ProtectError::NotProtected)?;
@@ -225,12 +231,25 @@ impl Core {
             return Err(ProtectError::Locked);
         }
         sealed.check_no_version_needs_key(&dir)?;
+        let open = self.writable_open(notebook)?;
+        // Changes that couldn't be saved are only in the section's journals, which end with its protection.
+        let pages = section_pages(&open, section)?;
+        if pages.iter().any(|p| open.inner.deferred().contains_key(p)) {
+            return Err(ProtectError::Waiting);
+        }
+        drop(open);
         let mut all = self.unlocked_in(notebook);
         let index = all.iter().position(|p| p.dir() == dir).ok_or(ProtectError::Locked)?;
         let this = all.remove(index);
         self.closed(notebook, || {
             sealed.install(this);
-            let done = sealed.unprotect(&dir);
+            // What was deleted from a page stays in its own files too, for Undo and for its history.
+            let deleted_in = if keep_history { &[][..] } else { &pages[..] };
+            let done = deleted_in
+                .iter()
+                .try_for_each(|page| self.ctx().backend.drop_deleted(&dir.join(page.to_string())))
+                .map_err(ProtectError::from)
+                .and_then(|()| sealed.unprotect(&dir, keep_history));
             for other in all {
                 sealed.install(other);
             }
@@ -300,6 +319,16 @@ impl Core {
         };
         names.sort();
         Ok(names)
+    }
+
+    /// The titles of a protected section's pages that are still readable in its folder. The next unlock seals them.
+    pub fn readable_pages(&self, notebook: &Path, section: SectionId) -> Result<Vec<String>, CoreError> {
+        let dir = self.section_dir(notebook, section)?;
+        let fs = self.ctx().fs.clone();
+        Ok(match fs.sealed() {
+            Some(sealed) if sealed.protection(&dir) != Protection::None => sealed.readable_pages(&dir),
+            _ => Vec::new(),
+        })
     }
 
     /// Makes a kept version the section's own. The section locks first; its current sealed files become a kept

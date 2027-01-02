@@ -48,6 +48,7 @@ function isPromise<T>(value: T | Promise<T>): value is Promise<T> {
 /** One palette's searches. Subscribe to hear when results change; `settled` resolves when every provider answered. */
 export class PaletteSearch {
   private ranked: Ranked = NO_RESULTS;
+  private asked: string | null = null;
   private controller: AbortController | null = null;
   private pending: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
@@ -65,14 +66,21 @@ export class PaletteSearch {
     return this.pending.then(() => this.ranked);
   }
 
-  run(query: string, providers: readonly PaletteProvider[]): void {
+  /**
+   * Runs the query. The same query and filter again, as when a command loads, keep the list on screen until every
+   * provider has answered, so that the highlighted result never leaves for a moment.
+   */
+  run(query: string, providers: readonly PaletteProvider[], filter: PaletteFilterId = 'all'): void {
+    const asked = `${filter} ${query}`;
+    const again = this.asked === asked;
+    this.asked = asked;
     this.controller?.abort();
     const controller = new AbortController();
     this.controller = controller;
     const found: PaletteResult[] = [];
     let waiting = 0;
     const publish = () => {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || (again && waiting > 0)) return;
       this.ranked = { ...rank(this.adjust([...found], query)), settled: waiting === 0 };
       this.listeners.forEach((listener) => listener());
     };

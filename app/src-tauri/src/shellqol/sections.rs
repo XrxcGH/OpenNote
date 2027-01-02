@@ -119,8 +119,9 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
         "protect.lockAll" => lock_all(app, bridge, &mut Vec::new()).map(|n| json!({ "ok": true, "notebooks": n })),
         "protect.unprotect" => {
             let id = node_id(args, "id")?;
+            let keep_history = arg::<bool>(args, "keepHistory")?;
             reopening(app, bridge, &id, |b, root, section| {
-                b.core.unprotect_section(root, section)
+                b.core.unprotect_section(root, section, keep_history)
             })
         }
         "protect.changePassword" => {
@@ -136,11 +137,12 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> IpcResult<Value> {
         "protect.purgeTrashCopies" => purge_trash_copies(app, bridge, args),
         "protect.conflicts" => {
             let id = node_id(args, "id")?;
-            let names = run_notes(app, bridge, |b| {
+            let (versions, readable) = run_notes(app, bridge, |b| {
                 let (root, section) = section_of(b, &id)?;
-                b.core.sealed_conflicts(&root, section).map_err(from_core)
+                let versions = b.core.sealed_conflicts(&root, section).map_err(from_core)?;
+                Ok((versions, b.core.readable_pages(&root, section).map_err(from_core)?))
             })?;
-            Ok(json!({ "versions": names }))
+            Ok(json!({ "versions": versions, "readable": readable }))
         }
         "protect.switchVersion" => {
             let id = node_id(args, "id")?;

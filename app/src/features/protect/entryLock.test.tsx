@@ -4,7 +4,7 @@ import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { resetFakeShell, setFakeShell } from '../../platform/shellqol';
-import { pressChord, renderApp } from '../../test';
+import { pressChord, renderApp, typeInto } from '../../test';
 import { readingLock, shownQueue } from '../page';
 import type { MountedPage } from '../page';
 import { attachEntryLock, entryLockState, isLab, lockEntry, readLock, unlockEntry } from './entryLock';
@@ -116,7 +116,7 @@ describe('Lock entry', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
     expect(await within(dialog).findByText('Write a reason to unlock the entry.')).toBeTruthy();
     expect(sent).toEqual([]);
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Fixed a typo in sample 4');
+    await typeInto(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Fixed a typo in sample 4');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Unlock' }));
     expect(await unlocking).toBe(true);
     expect(named).toHaveLength(1);

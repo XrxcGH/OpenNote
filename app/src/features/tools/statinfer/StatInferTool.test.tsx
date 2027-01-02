@@ -2,7 +2,7 @@
 // A problem with the input is said in words. The Insert menu puts results into the page, and the palette has a
 // command for every tool.
 /* eslint-disable opennote/feature-boundaries -- The test reads the palette list the registration keeps. */
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { expectNoAxeViolations, renderUi } from '../../../test';
@@ -52,7 +52,7 @@ describe('the statistics kit window', () => {
     expect(await screen.findByText('Mean 5, standard deviation 2.13809, n = 8.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Insert into page' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Answer line' }));
-    expect(inserted.at(-1)?.text).toBe('Mean 5, standard deviation 2.13809, n = 8.');
+    await waitFor(() => expect(inserted.at(-1)?.text).toBe('Mean 5, standard deviation 2.13809, n = 8.'));
   });
 
   it('moves between tabs with the arrow keys', async () => {

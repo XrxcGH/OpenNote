@@ -12,7 +12,7 @@ import { upcomingTasks } from './local';
 import { syncTasks } from './sync';
 import { microsoftTodo } from './todo';
 import { EMPTY_STATE } from './types';
-import type { SyncResult, TasksApi, TasksState } from './types';
+import type { MissingAnswer, SyncResult, TasksApi, TasksState } from './types';
 import { currentLocale } from '../../../state/language';
 
 export type TasksService = 'microsoft' | 'google';
@@ -33,19 +33,57 @@ export async function hasSynced(service: TasksService): Promise<boolean> {
 }
 
 /** One sync, saved. Throws what the service says. */
-export async function runSync(service: TasksService): Promise<SyncResult> {
+export async function runSync(
+  service: TasksService,
+  askMissing?: (titles: string[]) => Promise<MissingAnswer | null>,
+): Promise<SyncResult> {
   const host = accountsHost();
-  const state = await loadState<TasksState>(stateName(service), EMPTY_STATE, host);
+  const reload = (): Promise<TasksState> => loadState<TasksState>(stateName(service), EMPTY_STATE, host);
+  const state = await reload();
   const save = (next: TasksState): Promise<void> => saveState(stateName(service), next, host);
-  return (await syncTasks({ api: apiFor(service), local: upcomingTasks(), state, save })).result;
+  return (await syncTasks({ api: apiFor(service), local: upcomingTasks(), state, save, askMissing, reload })).result;
+}
+
+const labelOf = (service: TasksService): string => (service === 'google' ? 'Google Tasks' : 'Microsoft To Do');
+
+function askAboutMissing(service: string, titles: string[]): Promise<MissingAnswer | null> {
+  const count = titles.length;
+  return pickOne<MissingAnswer>({
+    title: t('accounts.tasks.missing.title'),
+    description: t('accounts.tasks.missing.description', {
+      service,
+      count,
+      titles: titles.slice(0, 5).join(', ') + (count > 5 ? ', …' : ''),
+    }),
+    confirmLabel: t('accounts.common.choose'),
+    choices: [
+      { id: 'restore', label: t('accounts.tasks.missing.restore'), value: 'restore' },
+      { id: 'remove', label: t('accounts.tasks.missing.remove', { service }), value: 'remove' },
+    ],
+  });
+}
+
+const told = new Set<TasksService>();
+
+/** Says, once while the app is open, that the automatic sync waits for an answer. */
+export function tellHeld(service: TasksService, count: number): void {
+  if (told.has(service)) return;
+  told.add(service);
+  showToast({
+    id: `tasks-held-${service}`,
+    message: t('accounts.tasks.missing.held', { service: labelOf(service), count }),
+    keepOnPageChange: true,
+    action: { label: t('accounts.tasks.missing.check'), run: () => void syncNow(service) },
+  });
 }
 
 export async function syncNow(service: TasksService): Promise<void> {
-  const label = service === 'google' ? 'Google Tasks' : 'Microsoft To Do';
+  const label = labelOf(service);
   if (!(await isConnected(CONNECTOR[service]))) return tellNotConnected(label);
   await attempt(label, async () => {
     announce(t('accounts.tasks.working', { service: label }));
-    const result = await runSync(service);
+    const result = await runSync(service, (titles) => askAboutMissing(label, titles));
+    if (result.held) return void showToast({ message: t('accounts.tasks.missing.nothing', { service: label }) });
     const message =
       result.pulled + result.pushed + result.removed === 0
         ? t('accounts.tasks.upToDate', { service: label })

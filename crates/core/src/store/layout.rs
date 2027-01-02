@@ -217,6 +217,11 @@ impl DataLayout {
             .join(format!("{}-v{from}-to-v{to}", file_time(at)))
     }
 
+    /// When each file of a page that nothing uses anymore was first found unused.
+    pub fn unused_file(&self, page: PageId) -> PathBuf {
+        self.root.join("unused").join(format!("{page}.json"))
+    }
+
     /// Changes that recovery couldn't apply, as readable JSON.
     pub fn recovery_dir(&self) -> PathBuf {
         self.root.join("recovery")

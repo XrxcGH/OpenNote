@@ -8,7 +8,7 @@ import { setRunValue, toggleRunMark } from '../../../editor/commands/runFormat';
 import { mountEditor } from '../../../editor/commands/testing';
 import type { TestEditor } from '../../../editor/commands/testing';
 import { paraFormat } from '../../../editor/paragraph/attributes';
-import { expectNoAxeViolations } from '../../../test';
+import { expectNoAxeViolations, typeInto } from '../../../test';
 import { notebookStyles, pageSheet, configureStyleStorage, localStylesClient } from '../styles/store';
 import { TABS } from './fields';
 import { closeFormatPane, openFormatPane } from './mount';
@@ -43,7 +43,7 @@ const pane = () => document.querySelector<HTMLElement>('[data-region="format-pan
 async function typeIn(name: string | RegExp, text: string) {
   const box = within(pane()).getByRole('spinbutton', { name });
   await userEvent.clear(box);
-  await userEvent.type(box, `${text}{Enter}`);
+  await typeInto(box, `${text}{Enter}`);
 }
 
 describe('the Format pane', () => {

@@ -239,13 +239,17 @@ const openers = new Map<ToolId, HTMLElement>();
 
 /**
  * Moves focus to the window's header once it has rendered. The first tool opened in a session mounts the layer's root,
- * which renders after the next frame, so the window may not exist yet: it tries again for a few frames.
+ * which renders after the next frame, so the window may not exist yet: it tries again for a few frames. Focus that is
+ * already in the window stays: on a busy PC the frame can come after the person started to type there.
  */
 function focusWindow(id: ToolId, frames: number): void {
   requestAnimationFrame(() => {
     const header = document.querySelector<HTMLElement>(`[data-tool="${id}"] [data-move]`);
-    if (header) header.focus({ focusVisible: false } as FocusOptions);
-    else if (frames > 0) focusWindow(id, frames - 1);
+    if (header) {
+      if (!header.closest('[data-tool]')?.contains(document.activeElement)) {
+        header.focus({ focusVisible: false } as FocusOptions);
+      }
+    } else if (frames > 0) focusWindow(id, frames - 1);
   });
 }
 

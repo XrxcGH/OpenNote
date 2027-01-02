@@ -397,6 +397,10 @@ impl Backend for MemBackend {
         Ok(self.codec.read_page(&page_json, &self.limits)?)
     }
 
+    fn drop_deleted(&self, _dir: &Path) -> Result<(), CoreError> {
+        Ok(())
+    }
+
     fn delete_history(&self, _dir: &Path, _keep_named: bool) -> Result<ThinReport, CoreError> {
         Ok(ThinReport::default())
     }

@@ -25,7 +25,7 @@ fn damaged(path: &Path) -> FsError {
     fs_error(FsErrorKind::Io, path)
 }
 
-fn parse_page(bytes: &[u8]) -> Option<Page> {
+pub(super) fn parse_page(bytes: &[u8]) -> Option<Page> {
     read_page(bytes, &Limits::default()).ok().map(|read| read.page)
 }
 
@@ -335,7 +335,7 @@ impl SealedFs {
             unchanged &= self.remove_taken(&open.path_of(rel), sealed);
         }
         if is_dir {
-            // Readable copies and history, which a protected section keeps none of (spec 5.7).
+            // Readable copies, and history that is in plain text (spec 5.7).
             let page = open.dir.join(name);
             self.remove_tree(&page.join(PAGE_MD), false);
             self.remove_tree(&page.join(INK_SVG), false);

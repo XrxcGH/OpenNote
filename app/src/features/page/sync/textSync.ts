@@ -22,6 +22,7 @@ import type { BlockId, Edit, EditBatch, NewBlock, UiSelection } from '../../../s
 import { isEnabled } from '../../../app/flags';
 import { pageExtrasPrefs } from '../qol/prefs';
 import { tagEdit } from './inlineTags';
+import { reportUnsaved } from './internals';
 import { hasResyncListener, queueInternals, reportSendError } from './queue';
 import type { FlushReason, QueueInternals, SyncQueue } from './queue';
 
@@ -62,6 +63,10 @@ interface Source {
   target(doc: PMNode, selection: Selection): string;
   /** Whether a change is more than typing, such as a table's new row. */
   structural(before: PMNode, after: PMNode): boolean;
+  /** The block's data in full, also where `serialize` leaves out what the core has. */
+  whole(doc: PMNode): Record<string, unknown>;
+  /** The core refused what was last serialized, so the next one leaves nothing out. */
+  refused?(): void;
 }
 
 interface Pending {
@@ -135,6 +140,10 @@ class Sync implements TextSyncHandle {
   private idle: ReturnType<typeof setTimeout> | null = null;
   private ceiling: ReturnType<typeof setTimeout> | null = null;
   private detached = false;
+  /** The document when the editor went away: what a refused batch sends again. */
+  private last: PMNode | null = null;
+  /** Batches that wait for their turn in the chain. */
+  private queued = 0;
   private composeWaiters: (() => void)[] = [];
   private readonly untrack: () => void;
 
@@ -159,6 +168,9 @@ class Sync implements TextSyncHandle {
       flush: (reason) => this.flush(reason),
       composing: () => this.composing(),
       compositionDone: () => this.compositionDone(),
+      typing: () => this.pending !== null || this.queued > 0,
+      took: (data) => this.took(data),
+      takeOver: (insert) => this.takeOver(insert),
     });
     accepted.set(this, (markdown) => {
       this.sent = markdown;
@@ -194,12 +206,31 @@ class Sync implements TextSyncHandle {
     if (this.detached) return;
     void this.flush('unmount');
     this.detached = true;
+    this.last = this.editor.state.doc;
     this.clearTimers();
     this.editor.off('transaction', this.onTransaction);
     this.editor.off('blur', this.onBlur);
     this.editor.view.dom.removeEventListener('compositionend', this.onCompositionEnd);
     this.onCompositionEnd();
-    this.untrack();
+    // Typing still in the chain must hear what the core takes before it.
+    if (this.queued === 0) this.untrack();
+  }
+
+  private took(data: Record<string, unknown> | null): void {
+    // A table's next patch goes in full, as does a text the core holds another version of.
+    this.source.refused?.();
+    if (!data) this.whole = true;
+    else {
+      this.sent = this.source.kind === 'text' ? String(data.markdown) : '';
+      this.echo = null;
+    }
+  }
+
+  private takeOver(insert: PendingInsert): boolean {
+    if (this.detached) return false;
+    this.insert = insert;
+    this.keepUnsent();
+    return true;
   }
 
   private composing(): boolean {
@@ -271,7 +302,9 @@ class Sync implements TextSyncHandle {
   private enqueue(doc: PMNode, selections: EditBatch['ui'], target: string | null): Promise<void> {
     let before = { sent: this.sent, insert: this.insert };
     let tag: Edit | null = null;
+    this.queued++;
     const build = () => {
+      if (--this.queued === 0 && this.detached) this.untrack();
       before = { sent: this.sent, insert: this.insert };
       const batch = this.build(doc, selections, target);
       tag = batch ? this.tagNext : null;
@@ -281,32 +314,50 @@ class Sync implements TextSyncHandle {
     const failed = (error: unknown) => {
       this.sent = before.sent;
       this.insert = before.insert;
+      this.source.refused?.();
       const resync = error instanceof PageServiceError && error.resync;
-      // The page view reopens the page.
-      if (resync && hasResyncListener(this.queue)) return;
-      if (resync && !this.whole) {
+      // With a listener, the page view reopens the page, and the text waits for that like any other refused text.
+      if (resync && !this.whole && !hasResyncListener(this.queue)) {
         // Nobody reopens the page, so the whole text goes instead, and nothing typed is lost.
         this.whole = true;
-        void this.enqueue(this.editor.state.doc, undefined, null);
+        void this.enqueue(this.last ?? this.editor.state.doc, undefined, null);
         return;
       }
       this.keepUnsent();
     };
     return this.internals
-      .enqueue(build, this.block, failed)
+      .enqueue(build, this.block, failed, () => {
+        // An editor opened on this block meanwhile counts from the text before this batch.
+        if (this.last) this.internals.took(this.block, this.source.whole(doc));
+      })
       .then((ack) => (ack && tag ? this.internals.enqueue(() => ({ edits: [tag!] }), this.block) : null))
       .then(
         () => undefined,
-        (error: unknown) => reportSendError(this.queue, error),
+        (error: unknown) => {
+          if (error instanceof PageServiceError && error.resync) return reportSendError(this.queue, error);
+          if (!this.internals.quiet) {
+            reportUnsaved(error, this.source.kind === 'text' ? String(this.source.whole(doc).markdown) : null);
+          }
+          this.internals.retryLater();
+        },
       );
   }
 
-  /** Marks the text as not sent, so the next change, blur, page switch, or exit sends it again. */
+  /**
+   * Marks the text as not sent, so the next change, blur, page switch, or exit sends it again. Once the editor is
+   * gone, the queue holds its last text instead, also after the page is left.
+   */
   private keepUnsent(): void {
-    if (this.pending || this.detached) return;
-    const { doc, selection } = this.editor.state;
-    const target = this.source.target(doc, selection);
-    this.pending = { before: this.ui(selection), range: { from: 0, to: doc.content.size }, target };
+    if (this.last) {
+      const { kind } = this.source;
+      const type = kind === 'text' ? 'text' : 'table';
+      this.internals.keep({ block: this.block, type, data: this.source.whole(this.last), insert: this.insert });
+      return;
+    }
+    if (this.pending) return;
+    const { doc: now, selection } = this.editor.state;
+    const target = this.source.target(now, selection);
+    this.pending = { before: this.ui(selection), range: { from: 0, to: now.content.size }, target };
   }
 
   /** Sends the pending typing, as it was in `doc`, with the selection `after` it. */
@@ -411,6 +462,7 @@ export function attachTextSync(
     serialize: (doc) => ({ kind: 'text', markdown: serializeTextBlock(doc, cache) }),
     target: () => block,
     structural: () => false,
+    whole: (doc) => ({ markdown: serializeTextBlock(doc, cache) }),
   };
   return new Sync(editor, block, queue, source, { sent: initialMarkdown, insert });
 }
@@ -462,12 +514,12 @@ export function attachTableSync(
   toData: (doc: PMNode) => TableData,
   extra: (data: TableData) => Record<string, unknown> | null = () => null,
 ): TableSyncHandle {
-  let shaped = toData(editor.state.doc);
+  let shaped: TableData | null = toData(editor.state.doc);
   const source: Source = {
     kind: 'data',
     serialize(doc) {
       const data = toData(doc);
-      const same = sameShape(shaped, data);
+      const same = shaped !== null && sameShape(shaped, data);
       shaped = data;
       return { kind: 'data', data: { ...(same ? { rows: data.rows } : data), ...extra(data) } };
     },
@@ -478,6 +530,11 @@ export function attachTableSync(
       return `${block}/${data.rows[cell.row]?.id ?? cell.row}/${data.columns[cell.column]?.id ?? cell.column}`;
     },
     structural: (before, after) => !sameShape(toData(before), toData(after)),
+    whole(doc) {
+      const data = toData(doc);
+      return { ...data, ...extra(data) };
+    },
+    refused: () => void (shaped = null),
   };
   const initial = JSON.stringify({ rows: toData(editor.state.doc).rows });
   return new Sync(editor, block, queue, source, { sent: initial, insert: null });

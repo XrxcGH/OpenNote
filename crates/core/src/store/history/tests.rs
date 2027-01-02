@@ -145,9 +145,11 @@ fn thinning_keeps_one_version_per_bucket_and_the_pinned_ones() {
         .collect();
     let hour_a = version(&h, 10, at("2026-11-08T09:10:00.000Z"), None);
     let hour_b = version(&h, 11, at("2026-11-08T09:40:00.000Z"), None);
+    version(&h, 16, at("2026-11-08T11:00:00.000Z"), None);
     let named = version(&h, 12, at("2026-11-08T09:20:00.000Z"), Some("Keep me"));
     let protected = version(&h, 13, at("2026-11-08T09:30:00.000Z"), None);
     let ancient = version(&h, 14, at("2024-01-01T00:00:00.000Z"), None);
+    version(&h, 15, at("2024-01-02T00:00:00.000Z"), None);
     let report = thin(&files(&h), now, 0, Retention::Year1, &[protected]).unwrap();
     assert_eq!(report.dropped, [ancient, hour_a]);
     let left: Vec<RevisionId> = list_versions(&files(&h), &Limits::default())
@@ -173,7 +175,8 @@ fn thinning_places_day_boundaries_in_local_time_across_a_clock_change() {
         let h = Harness::new();
         let early = version(&h, 1, before, None);
         version(&h, 2, after, None);
-        version(&h, 3, now, None);
+        version(&h, 3, at("2026-11-02T12:00:00.000Z"), None);
+        version(&h, 4, now, None);
         let report = thin(&files(&h), now, offset, Retention::Forever, &[]).unwrap();
         assert_eq!(report.dropped.len(), dropped, "offset {offset}");
         if dropped == 1 {
@@ -187,12 +190,33 @@ fn retention_drops_old_versions_but_never_the_newest() {
     let h = Harness::new();
     let now = at("2026-11-10T12:00:00.000Z");
     let old = version(&h, 1, at("2026-09-01T12:00:00.000Z"), None);
+    version(&h, 3, at("2026-09-20T12:00:00.000Z"), None);
     let only_newest = Harness::new();
     let newest = version(&only_newest, 1, at("2026-01-01T12:00:00.000Z"), None);
     version(&h, 2, now, None);
     assert_eq!(thin(&files(&h), now, 0, Retention::Days30, &[]).unwrap().dropped, [old]);
     let report = thin(&files(&only_newest), now, 0, Retention::Days30, &[]).unwrap();
     assert!(report.dropped.is_empty() && report.kept == 1, "{newest}");
+}
+
+#[test]
+fn the_version_from_before_an_edit_stays_for_the_whole_retention() {
+    let saved = at("2026-01-05T12:00:00.000Z");
+    let edited = at("2027-11-10T12:00:00.000Z");
+    let day = Duration::from_secs(86_400);
+    for (keep, days) in [(Retention::Days30, 30), (Retention::Year1, 365)] {
+        let h = Harness::new();
+        let before = version(&h, 1, saved, None);
+        version(&h, 2, edited, None);
+        let dropped = |after| {
+            thin(&files(&h), edited.saturating_add(after), 0, keep, &[])
+                .unwrap()
+                .dropped
+        };
+        assert!(dropped(Duration::from_secs(30)).is_empty(), "{keep:?}");
+        assert!(dropped(day * days).is_empty(), "{keep:?}");
+        assert_eq!(dropped(day * (days + 1)), [before], "{keep:?}");
+    }
 }
 
 #[test]
@@ -203,7 +227,13 @@ fn a_shorter_retention_setting_thins_versions_a_longer_one_keeps() {
     for keep in [Retention::Forever, Retention::Year1, Retention::Days30] {
         let h = Harness::new();
         let old = version(&h, 1, two_months_ago, None);
-        version(&h, 2, now, None);
+        version(
+            &h,
+            2,
+            two_months_ago.saturating_add(Duration::from_secs(7 * 86_400)),
+            None,
+        );
+        version(&h, 3, now, None);
         let report = thin(&files(&h), now, 0, keep, &[]).unwrap();
         dropped.push(report.dropped.contains(&old));
     }

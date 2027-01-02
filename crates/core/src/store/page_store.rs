@@ -10,6 +10,7 @@ use crate::format::{DamagedRecord, DecodedSegment};
 use crate::id::{AssetId, RevisionId};
 use crate::limits::Limits;
 use crate::model::{DeviceRef, InkRecord, Page, Revision, SegmentRef, Stroke};
+use crate::ops::resolve::entry_lock;
 use crate::seams::{Codec, LinkResolver};
 use crate::session::journal_thread::JournalHandle;
 use crate::store::compact::CompactionPlan;
@@ -192,6 +193,42 @@ impl PageStore {
     /// can't be written doesn't stop the save (spec 20.12).
     pub fn save(&self, dir: &Path, req: SaveRequest<'_>) -> Result<SaveOutcome, SaveError> {
         self.save_page(dir, req)
+    }
+
+    /// Saves a page that is not open without what its deleted parts left in it: strokes that are gone stay in its ink
+    /// files until a compaction, and the file of a deleted photo or attachment stays listed. A page that can't be read
+    /// or written stays as it is. So does a file whose ID the page still names anywhere, a recording, and the files of
+    /// a locked entry, whose stamp covers them.
+    pub fn drop_deleted(&self, dir: &Path) -> Result<(), SaveError> {
+        let Ok(loaded) = self.load(dir) else {
+            return Ok(());
+        };
+        let mut page = loaded.page;
+        let Ok(serde_json::Value::Object(mut json)) = serde_json::from_slice(&loaded.bytes) else {
+            return Ok(());
+        };
+        if page.format.access.is_read_only() {
+            return Ok(());
+        }
+        json.remove("assets");
+        let named = serde_json::Value::Object(json).to_string().to_ascii_lowercase();
+        let listed = page.assets.len();
+        if !entry_lock::is_locked(&page) {
+            page.assets
+                .retain(|id, asset| asset.is_recording() || named.contains(&id.to_string()));
+        }
+        if page.assets.len() == listed && page.ink.dead_bytes() == 0 {
+            return Ok(());
+        }
+        let request = SaveRequest {
+            page: &page,
+            pending: &[],
+            through_seq: 0,
+            base_stamp: Some(loaded.stamp),
+            journal: None,
+            compaction: CompactionPlan::Major,
+        };
+        self.save(dir, request).map(|_| ())
     }
 
     /// The fingerprint of `page.json`, or `None` if it is missing.

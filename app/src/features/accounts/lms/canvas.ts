@@ -65,7 +65,7 @@ export function canvasApi({ client, host }: LmsDeps): LmsApi {
       });
       return found
         .filter((course) => course.name)
-        .map((course) => ({ service: 'canvas' as const, id: String(course.id), name: course.name ?? '' }));
+        .map(({ id, name = '' }) => ({ service: 'canvas' as const, school: base, id: String(id), name }));
     },
     async assignments(course: Course) {
       const base = await schoolAddress(client, 'canvas');

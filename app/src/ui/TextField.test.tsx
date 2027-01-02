@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { userEvent } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
-import { announcements, expectNoAxeViolations, renderUi } from '../test';
+import { announcements, expectNoAxeViolations, renderUi, typeInto } from '../test';
 import { TextField } from './TextField';
 import type { TextFieldProps } from './TextField';
 
@@ -60,7 +60,7 @@ describe('TextField rendering', () => {
 
   it('doesn’t change a read-only value', async () => {
     renderUi(<Fixture readOnly />);
-    await userEvent.type(input(), 'x');
+    await typeInto(input(), 'x');
     expect(input().value).toBe('Mitosis');
   });
 

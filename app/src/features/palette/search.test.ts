@@ -56,6 +56,19 @@ describe('PaletteSearch', () => {
     expect(ranked.settled).toBe(true);
   });
 
+  it('keeps the list while the same query runs again, and empties it for another one', async () => {
+    const search = new PaletteSearch();
+    const ids = () => search.get().flat.map((r) => r.id);
+    search.run('x', [now, later(5, 'page')]);
+    await search.settled();
+    search.run('x', [now, later(5, 'page'), { ...now, search: () => [result('late', 'commands', 4)] }]);
+    expect(ids()).toEqual(['page', 'now']);
+    await search.settled();
+    expect(ids()).toEqual(['page', 'now', 'late']);
+    search.run('y', [now, later(5, 'page')]);
+    expect(ids()).toEqual(['now']);
+  });
+
   it('drops answers that arrive after a newer query', async () => {
     const search = new PaletteSearch();
     search.run('a', [later(20, 'first')]);

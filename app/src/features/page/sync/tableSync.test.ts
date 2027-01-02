@@ -6,6 +6,7 @@ import { createBlockEditor } from '../../../editor/extensions/kit';
 import { tableSchema } from '../../../editor/schema/schema';
 import type { TableData } from '../../../editor/schema/specs';
 import { META_COMMAND } from '../../../editor/meta';
+import { PageServiceError } from '../../../services/pages/types';
 import { createEditorHost } from '../editorHost';
 import { attachTableSync } from './textSync';
 import { syncPage, syncRig } from './testSync';
@@ -74,5 +75,29 @@ describe('the table sync', () => {
       'columns',
       'rows',
     ]);
+  });
+
+  it('sends a refused new row again with its columns, also once the table is gone from view', async () => {
+    const data = { header: false, columns: [], rows: [] };
+    const rig = await syncRig(syncPage([], [{ id: T, type: 'table', order: 'a0', created: AT, modified: AT, data }]));
+    const root = document.body.appendChild(document.createElement('div'));
+    const doc = { type: 'doc', content: [{ type: 'table', content: [row('a', 'b')] }] };
+    const node = tableSchema.nodeFromJSON(doc);
+    const editor = createBlockEditor(root, node, { kind: 'table', block: T, host: createEditorHost() });
+    const sync = attachTableSync(editor, T, rig.queue, toData);
+    const refused = vi.spyOn(rig.page, 'send').mockRejectedValue(new PageServiceError('coreBusy', 'Busy'));
+    const end = editor.state.doc.child(0).nodeSize;
+    editor.view.dispatch(
+      editor.state.tr.insert(end - 1, editor.schema.nodeFromJSON(row('c', 'd'))).setMeta(META_COMMAND, true),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    await sync.flush('timer');
+    expect(refused.mock.lastCall![0].edits[0]).toMatchObject({ data: toData(editor.state.doc) });
+    sync.detach();
+    await rig.queue.flushAll('timer');
+    refused.mockRestore();
+    await rig.queue.flushAll('timer');
+    expect((await rig.held()).blocks[0].data).toEqual(toData(editor.state.doc));
+    expect(rig.queue.hasUnsent()).toBe(false);
   });
 });

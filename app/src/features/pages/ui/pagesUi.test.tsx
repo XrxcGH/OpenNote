@@ -3,7 +3,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { createTestPlatform } from '../../../test';
+import { createTestPlatform, typeInto } from '../../../test';
 import { createMemoryNotesService } from '../../../services/notes/memory';
 import type { NodeId } from '../../../services/notes';
 import { pageOf, textBlock } from '../testing/build';
@@ -227,7 +227,7 @@ describe('PrintDialog', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Shrink to fit the paper' }));
     const copies = screen.getByLabelText('Copies');
     await userEvent.clear(copies);
-    await userEvent.type(copies, '3');
+    await typeInto(copies, '3');
     await screen.findByText(/sheet on /, undefined, { timeout: 10_000 });
     await userEvent.click(screen.getByRole('button', { name: 'Print…' }));
     await waitFor(() => expect(submit).toHaveBeenCalledOnce(), { timeout: 10_000 });
@@ -260,7 +260,7 @@ describe('PrintDialog', () => {
     await userEvent.selectOptions(await screen.findByLabelText('Printer'), 'Studio Printer');
     const copies = await screen.findByLabelText('Copies');
     await userEvent.clear(copies);
-    await userEvent.type(copies, '0');
+    await typeInto(copies, '0');
     expect(await screen.findByText('Choose a whole number from 1 to 999.')).toBeTruthy();
     await screen.findByText(/sheet on /, undefined, { timeout: 10_000 });
     await userEvent.click(screen.getByRole('button', { name: 'Print…' }));

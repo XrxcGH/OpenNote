@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use crate::error::{CoreError, FsError, JournalError};
 use crate::format::ReadPage;
 use crate::id::{PageId, RevisionId};
@@ -23,15 +25,16 @@ use crate::session::journal_thread::{BaseSnapshot, JournalConfig, JournalHandle,
 use crate::store::assets::{AssetSource, ImportCtx};
 use crate::store::external::{classify_change, ExternalDecision};
 use crate::store::fs::{Durability, FileStamp, FolderIdentity, Fs};
-use crate::store::gc::RefSet;
+use crate::store::gc::{RefSet, Unused};
 use crate::store::history::{self, Retention, ThinReport};
 use crate::store::journal::format::decode_header;
 use crate::store::journal::reader::{list_journals, KeyJournals};
 use crate::store::layout::{DataLayout, NotebookKey, NotebookLayout};
+use crate::store::lock::ensure_dir_all;
 use crate::store::page_store::{
     LoadError, LoadedPage, PageStore, PageStoreConfig, SaveError, SaveOutcome, SaveRequest,
 };
-use crate::store::recovery::{recover_page_waiting, RecoverCtx};
+use crate::store::recovery::{core_error, recover_page_waiting, RecoverCtx};
 use crate::store::tree_log::IntentLog;
 use crate::store::verify::{verify_notebook, VerifyReport};
 use crate::store::PageFiles;
@@ -188,6 +191,8 @@ pub trait Backend: Send + Sync + 'static {
     fn open_version(&self, dir: &Path, rev: RevisionId) -> Result<ReadPage, CoreError>;
     /// Thins the history and collects garbage of a page that is not open.
     fn tidy_page(&self, dir: &Path, page: PageId, now: Timestamp, keep: Retention) -> Result<(), CoreError>;
+    /// Saves a page that is not open without what its deleted parts left in it.
+    fn drop_deleted(&self, dir: &Path) -> Result<(), CoreError>;
     /// Deletes the saved versions of a page, keeping the named ones when `keep_named` is set.
     fn delete_history(&self, dir: &Path, keep_named: bool) -> Result<ThinReport, CoreError>;
     /// Imports a file as an asset of a page.
@@ -304,6 +309,37 @@ impl StoreBackend {
         }
         Ok((refs, revisions))
     }
+
+    /// Deletes files of a page that nothing has used for the grace period. The days are counted on this device, in
+    /// its data folder, and start again when the page folder moved or the record can't be read.
+    fn collect(&self, dir: &Path, page: PageId, refs: &RefSet, now: Timestamp) -> Result<(), CoreError> {
+        let fs = self.config.fs.as_ref();
+        let path = self.config.data.unused_file(page);
+        let record: Option<UnusedRecord> = fs
+            .read(&path, self.config.limits.page_json_bytes)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let before = record.filter(|record| record.dir == dir).map(|record| record.files);
+        let mut files = before.clone().unwrap_or_default();
+        crate::store::gc::collect_garbage(&self.files(dir), refs, &mut files, now, self.config.timings.gc_grace)?;
+        if files == before.unwrap_or_default() {
+            return Ok(());
+        }
+        let dir = dir.to_path_buf();
+        let bytes = serde_json::to_vec(&UnusedRecord { dir, files }).unwrap_or_default();
+        if let Some(parent) = path.parent() {
+            ensure_dir_all(fs, parent)?;
+        }
+        fs.replace_durable(&path, &bytes)?;
+        Ok(())
+    }
+}
+
+/// The files of a page that nothing uses, by the time each was first found so.
+#[derive(Serialize, Deserialize)]
+struct UnusedRecord {
+    dir: PathBuf,
+    files: Unused,
 }
 
 impl Backend for StoreBackend {
@@ -420,6 +456,10 @@ impl Backend for StoreBackend {
         history::open_version(&self.files(dir), rev, &self.config.limits)
     }
 
+    fn drop_deleted(&self, dir: &Path) -> Result<(), CoreError> {
+        self.store.drop_deleted(dir).map_err(core_error)
+    }
+
     fn delete_history(&self, dir: &Path, keep_named: bool) -> Result<ThinReport, CoreError> {
         history::delete_versions(&self.files(dir), keep_named)
     }
@@ -428,8 +468,7 @@ impl Backend for StoreBackend {
         let files = self.files(dir);
         let (refs, protected) = self.journal_refs(page)?;
         history::thin(&files, now, 0, keep, &protected)?;
-        crate::store::gc::collect_garbage(&files, &refs, now, self.config.timings.gc_grace)?;
-        Ok(())
+        self.collect(dir, page, &refs, now)
     }
 
     fn import_asset(&self, dir: &Path, source: AssetSource, ctx: &ImportCtx<'_>) -> Result<Asset, CoreError> {

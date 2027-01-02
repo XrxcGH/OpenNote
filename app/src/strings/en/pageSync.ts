@@ -31,6 +31,13 @@ export const pageSync = {
     locked: 'That block is locked, so that change wasn’t kept.',
     other: 'That change couldn’t be kept. Try it again.',
   },
+  /** Typing the core refused. OpenNote holds it and sends it again, also after the page is left. */
+  unsaved: {
+    readOnly: 'This page is read-only, so your last change isn’t saved. Copy it if you need it.',
+    locked: 'That block is locked, so your last change isn’t saved. Copy it if you need it.',
+    other: 'Your last change isn’t saved yet. OpenNote keeps trying. Keep it open until then.',
+    copy: 'Copy text',
+  },
   /** The window stays open: a change the core refused is still on the page and not saved. */
   exitUnsaved: 'Some changes on this page aren’t saved yet. Try closing again in a moment.',
   reloaded: 'This page changed in another app, so it was reloaded.',

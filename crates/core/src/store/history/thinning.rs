@@ -23,7 +23,7 @@ pub struct Plan<'a> {
     pub now: Timestamp,
     /// The local time's offset from UTC, for day, week, and month boundaries.
     pub offset_minutes: i32,
-    /// Versions older than this go, unless they are always kept.
+    /// Versions replaced longer ago than this go, unless they are always kept.
     pub max_age: Option<Duration>,
     /// Revisions an open conflict or a journal still needs.
     pub protected: &'a [RevisionId],
@@ -38,13 +38,28 @@ impl Plan<'_> {
             || newest == Some(version.revision)
     }
 
+    /// How long ago the next version replaced each one. The newest has no age.
+    fn ages(&self, versions: &[VersionEntry]) -> HashMap<RevisionId, Duration> {
+        let mut by_time: Vec<&VersionEntry> = versions.iter().collect();
+        by_time.sort_by_key(|v| (v.saved_at, v.revision));
+        by_time
+            .iter()
+            .zip(by_time.iter().skip(1))
+            .map(|(version, next)| (version.revision, self.now.since(next.saved_at)))
+            .collect()
+    }
+
     /// The versions to drop by age: past the retention, or not the newest in their hour, day, week, or month.
+    ///
+    /// The age counts from when the next version replaced it. A page saved months ago and edited now still has the
+    /// version from before the edit.
     pub fn drop_by_age(&self, versions: &[VersionEntry]) -> Vec<RevisionId> {
         let newest = newest(versions);
+        let ages = self.ages(versions);
         let mut best: HashMap<(u8, String), &VersionEntry> = HashMap::new();
         let mut dropped = Vec::new();
         for version in versions.iter().filter(|v| !self.pinned(v, newest)) {
-            let age = self.now.since(version.saved_at);
+            let age = ages.get(&version.revision).copied().unwrap_or_default();
             if self.max_age.is_some_and(|max| age > max) {
                 dropped.push(version.revision);
                 continue;
@@ -67,7 +82,10 @@ impl Plan<'_> {
         dropped
     }
 
-    /// More versions to drop, oldest first, while the history passes its size limit.
+    /// More versions to drop when the history passes its size limit: from the newest to the oldest, each one that
+    /// doesn't fit beside those kept so far. One replaced in the last 24 hours stays, so a large file someone replaced
+    /// can still come back. When the ones that stay pass the limit alone, dropping the others can't help, so the
+    /// others have the limit for themselves.
     pub fn drop_by_size(
         &self,
         versions: &[VersionEntry],
@@ -76,14 +94,28 @@ impl Plan<'_> {
     ) -> Vec<RevisionId> {
         let cap = Policy::default().history_bytes;
         let newest = newest(versions);
-        let mut left: Vec<&VersionEntry> = versions.iter().filter(|v| !already.contains(&v.revision)).collect();
-        left.sort_by_key(|v| (v.saved_at, v.revision));
+        let ages = self.ages(versions);
+        let recent = |v: &VersionEntry| ages.get(&v.revision).is_some_and(|age| *age < DAY);
+        let left: Vec<&VersionEntry> = versions.iter().filter(|v| !already.contains(&v.revision)).collect();
+        if sizes.history_bytes(&left) <= cap {
+            return Vec::new();
+        }
+        let (mut kept, mut others): (Vec<&VersionEntry>, Vec<&VersionEntry>) =
+            left.into_iter().partition(|v| self.pinned(v, newest) || recent(v));
+        let staying = sizes.history_bytes(&kept);
+        let limit = if staying > cap {
+            staying.saturating_add(cap)
+        } else {
+            cap
+        };
+        others.sort_by_key(|v| std::cmp::Reverse((v.saved_at, v.revision)));
         let mut dropped = Vec::new();
-        while sizes.history_bytes(&left) > cap {
-            let Some(index) = left.iter().position(|v| !self.pinned(v, newest)) else {
-                break;
-            };
-            dropped.push(left.remove(index).revision);
+        for version in others {
+            kept.push(version);
+            if sizes.history_bytes(&kept) > limit {
+                kept.pop();
+                dropped.push(version.revision);
+            }
         }
         dropped
     }
@@ -96,7 +128,7 @@ fn newest(versions: &[VersionEntry]) -> Option<RevisionId> {
         .map(|v| v.revision)
 }
 
-/// The thinning bucket of a version: `None` under 24 hours, where every version stays. Then the local hour
+/// The thinning bucket of a version by its age since it was replaced: `None` under 24 hours, where every version stays. Then the local hour
 /// up to 7 days, the local day up to 30 days, the ISO week up to a year, and the month after that.
 pub fn bucket(saved_at: Timestamp, age: Duration, offset_minutes: i32) -> Option<(u8, String)> {
     if age < DAY {
@@ -182,7 +214,7 @@ pub fn shared_sizes(files: &PageFiles<'_>, limits: &Limits) -> SharedSizes {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::arithmetic_side_effects)]
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
     use super::*;
 
@@ -225,7 +257,7 @@ mod tests {
     fn history_stays_within_its_size_limit() {
         const MIB: u64 = 1024 * 1024;
         let plan = Plan {
-            now: Timestamp::from_unix_ms(1_790_000_100_000),
+            now: Timestamp::from_unix_ms(1_790_000_100_000).saturating_add(DAY),
             offset_minutes: 0,
             max_age: None,
             protected: &[],
@@ -240,6 +272,14 @@ mod tests {
         sizes.sizes.insert(Id::from_parts(8, 2), 5 * MIB);
         let dropped = plan.drop_by_size(&versions, &[], &sizes);
         assert_eq!(dropped, [versions[0].revision], "an image only history uses counts too");
+        let today = Plan {
+            now: Timestamp::from_unix_ms(1_790_000_100_000),
+            ..plan
+        };
+        assert!(
+            today.drop_by_size(&versions, &[], &sizes).is_empty(),
+            "replaced a moment ago"
+        );
         sizes.current.insert(Id::from_parts(7, 2));
         assert!(
             plan.drop_by_size(&versions, &[], &sizes).is_empty(),
@@ -250,5 +290,46 @@ mod tests {
             ..entry(1, 60 * MIB, &[])
         }];
         assert!(plan.drop_by_size(&named, &[], &sizes).is_empty());
+    }
+
+    #[test]
+    fn a_large_version_replaced_today_costs_no_older_version() {
+        const MIB: u64 = 1024 * 1024;
+        const REPLACED: u64 = 90_000_000;
+        let today = Plan {
+            now: Timestamp::from_unix_ms(1_790_000_100_000 + REPLACED as i64),
+            offset_minutes: 0,
+            max_age: None,
+            protected: &[],
+        };
+        // Three small versions, then one with a large file, which was replaced 100 seconds ago.
+        let mut versions = vec![
+            entry(1, MIB, &[]),
+            entry(2, MIB, &[]),
+            entry(3, MIB, &[]),
+            entry(4, MIB, &[7]),
+            entry(REPLACED, MIB, &[]),
+        ];
+        let mut sizes = SharedSizes::default();
+        sizes.sizes.insert(Id::from_parts(7, 2), 60 * MIB);
+        assert!(
+            today.drop_by_size(&versions, &[], &sizes).is_empty(),
+            "dropping them can't help"
+        );
+        let later = Plan {
+            now: today.now.saturating_add(DAY),
+            ..today
+        };
+        assert_eq!(
+            later.drop_by_size(&versions, &[], &sizes),
+            [versions[3].revision],
+            "only the large one doesn't fit"
+        );
+        versions[0].bytes = 49 * MIB;
+        assert_eq!(
+            today.drop_by_size(&versions, &[], &sizes),
+            [versions[0].revision],
+            "the older ones still have a limit"
+        );
     }
 }

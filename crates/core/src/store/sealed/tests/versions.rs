@@ -115,10 +115,10 @@ fn protection_stays_while_a_kept_version_needs_its_key() {
     mem.mkdir_all(&kept);
     let manifest = mem.get(&dir.join(SEALED_DIR).join(MANIFEST)).unwrap();
     mem.put(&kept.join(MANIFEST), &manifest);
-    assert!(matches!(fs.unprotect(&dir), Err(ProtectError::OtherVersion)));
+    assert!(matches!(fs.unprotect(&dir, true), Err(ProtectError::OtherVersion)));
     // Even beside another key's header, as sync writes when it doesn't know which key opens the version.
     mem.put(&kept.join(format!("{SEALED_HEADER}99aa")), b"{}");
-    assert!(matches!(fs.unprotect(&dir), Err(ProtectError::OtherVersion)));
+    assert!(matches!(fs.unprotect(&dir, true), Err(ProtectError::OtherVersion)));
     assert_eq!(fs.protection(&dir), Protection::Unlocked);
     assert_no_plain(&mem, &[SECRET_TEXT]);
 
@@ -127,7 +127,7 @@ fn protection_stays_while_a_kept_version_needs_its_key() {
         &kept.join(MANIFEST),
         b"sealed with the key of another device, and long enough",
     );
-    fs.unprotect(&dir).unwrap();
+    fs.unprotect(&dir, true).unwrap();
     assert!(mem.exists(&kept.join(MANIFEST)));
 }
 
@@ -170,7 +170,7 @@ fn a_kept_version_with_its_own_key_does_not_make_a_plain_section_protected() {
     );
     mem.put(&kept.join(format!("{SEALED_HEADER}99aa")), b"{}");
     assert!(has_sealed_files(&mem, &dir), "the files in use are sealed");
-    fs.unprotect(&dir).unwrap();
+    fs.unprotect(&dir, true).unwrap();
     assert!(!has_sealed_files(&mem, &dir));
     mem.put(&dir.join("section.json"), b"{");
     assert_eq!(fs.protection(&dir), Protection::None);

@@ -2069,7 +2069,7 @@ Autosave runs often, so only some saves become versions:
 
 Thinning is writer policy. OpenNote keeps:
 
-| Age | Versions kept |
+| Time since the next version replaced it | Versions kept |
 |---|---|
 | Under 24 hours | All |
 | 1 to 7 days | The newest in each hour |
@@ -2077,7 +2077,7 @@ Thinning is writer policy. OpenNote keeps:
 | 30 days to 1 year | The newest in each ISO week |
 | Over 1 year | The newest in each month |
 
-Some versions are always kept: named ones, ones marked `keep`, the newest one, and ones an open conflict or a journal on this device still needs. If a page's history (snapshots, plus the ink and assets only history uses) passes 50 MiB, the oldest unnamed versions go first. People can choose to keep versions for 30 days, for 1 year (the default), or forever.
+Some versions are always kept: named ones, ones marked `keep`, the newest one, and ones an open conflict or a journal on this device still needs. If a page's history (snapshots, plus the ink and assets only history uses) passes 50 MiB, unnamed versions go until it fits. Those replaced in the last 24 hours stay. From the newest to the oldest, a version goes when it doesn't fit beside the ones kept so far. When the versions that always stay and those replaced in the last 24 hours pass 50 MiB alone, the others have 50 MiB for themselves. People can choose to keep versions for 30 days, for 1 year (the default), or forever.
 
 A writer first writes the new `versions.json`, then deletes the dropped snapshot files. A crash between the two leaves extra files, which the next rebuild finds and thins again. History is best effort: losing a version never loses the page's current content.
 
@@ -2492,8 +2492,8 @@ A writer deletes only the files in this list without being asked. Before each de
 | The writer's temporary files | `~<name>.<8 hex digits>.tmp` | Older than 24 hours |
 | Empty folders left by an interrupted create | A page or section ID | Older than 24 hours, and empty except for temporary files |
 | Partial copies | `~<ID>.copying` and `~<ID>.moving` | Older than 24 hours |
-| Ink segments that nothing refers to | `<ID>.onk` in `ink/` | Unchanged for 30 days |
-| Assets that nothing refers to | `<ID>.<ext>` or `<ID>-<stem>.<ext>` in `assets/` | Unchanged for 30 days |
+| Ink segments that nothing refers to | `<ID>.onk` in `ink/` | 30 days after this device first found it unused |
+| Assets that nothing refers to | `<ID>.<ext>` or `<ID>-<stem>.<ext>` in `assets/` | 30 days after this device first found it unused |
 | History snapshots dropped by thinning | `<revision ID>.json.gz` in `.history/` | When thinning runs (section 13.3) |
 | Trash items | A Trash item ID | After `expiresAt`, or when the person purges them |
 | Leftover purge folders | `~purge-<ID>` | At the next start |

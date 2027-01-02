@@ -6,7 +6,7 @@ import { userEvent } from 'vitest/browser';
 import { chord, defineCommand } from '../../../commands/registry';
 import { commands } from '../../../registries';
 import { getSettings, settingsStore } from '../../../state/settings';
-import { expectNoAxeViolations, renderUi } from '../../../test';
+import { expectNoAxeViolations, renderUi, typeInto } from '../../../test';
 import { customHex, DrawPens, DrawTools, openPenSlotMenu } from './DrawBar';
 import { DrawOptions } from './DrawOptions';
 import PenSettings from './PenSettings';
@@ -72,7 +72,7 @@ describe('the Draw tab', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Color' }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Custom color' }));
     const field = await screen.findByRole('textbox', { name: 'Color as six hex digits, such as 3A6EA5' });
-    await userEvent.type(field, '3A6EA5');
+    await typeInto(field, '3A6EA5');
     await userEvent.click(screen.getByRole('button', { name: 'Use color' }));
     await expect
       .poll(() => getSettings().ink.pens.find((pen) => pen.id === 'p2')?.color)

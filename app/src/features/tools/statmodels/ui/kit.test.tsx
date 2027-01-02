@@ -138,6 +138,7 @@ describe('inserting from the statistical models kit', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
       await userEvent.click((await screen.findAllByRole('menuitem', { name }))[0]);
     }
+    await waitFor(() => expect(inserted).toHaveLength(names.length));
     expect(inserted[0].text).toContain('Odds or rate ratio, first predictor = 1.7224');
     expect(inserted[1].math?.source).toContain('\\operatorname{logit}(\\hat\\pi) = -2.4466 + 0.5437');
     expect(inserted[2].table?.rows.length).toBeGreaterThan(8);
@@ -156,6 +157,7 @@ describe('inserting from the statistical models kit', () => {
     await screen.findByRole('region', { name: 'Results' }, { timeout: 15_000 });
     await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Live calculation block' }));
+    await waitFor(() => expect(inserted).toHaveLength(1));
     const panel = (inserted[0] as { panel?: { data: { kit: string; tool: string; inputs: unknown } } }).panel;
     expect(panel?.data.kit).toBe('statmodels');
     expect(panel?.data.tool).toBe('glm');

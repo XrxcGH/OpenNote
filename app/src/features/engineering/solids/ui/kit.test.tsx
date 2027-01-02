@@ -80,6 +80,7 @@ describe('the solid mechanics kit window', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
       await userEvent.click(await screen.findByRole('menuitem', { name }));
     }
+    await waitFor(() => expect(inserted).toHaveLength(5));
     expect(inserted[0].text).toContain('Euler critical load, Pcr = 1754.6 kN');
     expect(inserted[1].math?.source).toContain('P_{cr} = 1754.6');
     expect(inserted[2].table?.rows.length).toBeGreaterThan(4);
@@ -102,7 +103,7 @@ describe('the solid mechanics kit window', () => {
       await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Example' }), 'johnson');
       await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
       await userEvent.click(await screen.findByRole('menuitem', { name: 'Live calculation' }));
-      expect(asked).toHaveLength(1);
+      await waitFor(() => expect(asked).toHaveLength(1));
       const data = asked[0].data;
       expect(data).toMatchObject({ tool: 'columns', system: 'si' });
       expect(data.texts.L).toBe('3 m');

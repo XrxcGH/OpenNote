@@ -42,5 +42,6 @@ export async function expectFocus(target: Element | Locator): Promise<void> {
  * placeholder, or role instead.
  */
 export function typeInto(field: HTMLElement, text: string): Promise<void> {
+  // eslint-disable-next-line no-restricted-syntax -- The one place that may: it passes a locator.
   return userEvent.type(page.elementLocator(field), text);
 }

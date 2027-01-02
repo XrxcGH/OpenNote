@@ -74,6 +74,9 @@ fn tidying_keeps_what_a_journal_base_snapshot_still_lists() {
         }
     }
     backend.tidy_page(&h.dir, page.id, later, Retention::Days30).unwrap();
+    assert!(h.fs.exists(&segment), "the 30 days start now");
+    let later = later.saturating_add(DAY * 30);
+    backend.tidy_page(&h.dir, page.id, later, Retention::Days30).unwrap();
     assert!(!h.fs.exists(&segment), "without the journal the segment is garbage");
     backend.shutdown(WAIT);
 }

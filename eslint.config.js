@@ -58,6 +58,10 @@ export default tseslint.config(
           selector: 'JSXAttribute[name.name="tabIndex"] > JSXExpressionContainer > Literal[value>0]',
           message: 'No positive tabIndex: tab order follows reading order.',
         },
+        {
+          selector: 'CallExpression[callee.object.name="userEvent"][callee.property.name="type"]',
+          message: 'Type with typeInto from app/src/test.',
+        },
       ],
     },
   },
