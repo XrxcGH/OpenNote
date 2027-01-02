@@ -1551,6 +1551,8 @@ mod tests {
         let copy = setup.open();
         save_in_other_app(&copy, b"a,b\n5,5\n");
         eventually("the change comes back", || setup.shown() != setup.asset);
+        // The page shows the change a moment before the watch notes what the copy holds.
+        eventually("the watch notes the change", || in_sync(&copy));
         setup.with_window(|handle| {
             handle
                 .undo(handle.client())
