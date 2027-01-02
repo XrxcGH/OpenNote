@@ -431,10 +431,13 @@ export async function unprotectSection(section: NodeSummary): Promise<boolean> {
   try {
     await shellCall('protect.unprotect', { id: section.id, keepHistory });
   } catch (error) {
+    const code = codeOf(error);
     const message =
-      codeOf(error) === 'otherVersion'
+      code === 'otherVersion'
         ? t('storage.sections.unprotectOtherVersion', { title })
-        : t('storage.sections.unlockFailed', { title });
+        : code === 'waiting'
+          ? t('storage.sections.unprotectWaiting', { title })
+          : t('storage.sections.unlockFailed', { title });
     showToast({ message, tone: 'danger' });
     return false;
   }
@@ -678,11 +681,12 @@ export function SealedVersionsNotice({ section }: { section: NodeSummary }) {
     };
   }, [section, tick]);
   const name = versions[0];
-  if (!name) return readable.length > 0 ? <ReadablePagesNotice section={section} pages={readable} /> : null;
+  const plain = readable.length > 0 && <ReadablePagesNotice section={section} pages={readable} />;
+  if (!name) return plain || null;
   const again = (done: boolean) => {
     if (done) setTick((n) => n + 1);
   };
-  return (
+  const versionsNotice = (
     <div className={styles.notice} role="status">
       <p className={styles.lockedTitle}>{t('storage.sections.twoVersions')}</p>
       <p className={styles.help}>{t('storage.sections.twoVersionsHelp')}</p>
@@ -700,6 +704,12 @@ export function SealedVersionsNotice({ section }: { section: NodeSummary }) {
         </Button>
       </div>
     </div>
+  );
+  return (
+    <>
+      {versionsNotice}
+      {plain}
+    </>
   );
 }
 

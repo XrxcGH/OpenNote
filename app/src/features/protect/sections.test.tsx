@@ -300,6 +300,17 @@ describe('a protected section changed on two devices', () => {
     await expect.poll(() => calls.some(([name]) => name === 'protect.lock')).toBe(true);
   });
 
+  it('names them beside another version that sync kept', async () => {
+    await renderApp();
+    const section = seed('unlocked');
+    shell((name) =>
+      name === 'protect.conflicts' ? { versions: ['.sealed-conflict-aa11'], readable: ['Plans'] } : ok(name),
+    );
+    render(<SealedVersionsNotice section={section} />);
+    expect(await screen.findByText('Not encrypted yet: Plans')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove the other version' })).toBeTruthy();
+  });
+
   it('shows nothing when sync kept no other version', async () => {
     await renderApp();
     const section = seed('unlocked');

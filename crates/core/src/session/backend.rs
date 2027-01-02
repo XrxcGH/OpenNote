@@ -34,7 +34,7 @@ use crate::store::lock::ensure_dir_all;
 use crate::store::page_store::{
     LoadError, LoadedPage, PageStore, PageStoreConfig, SaveError, SaveOutcome, SaveRequest,
 };
-use crate::store::recovery::{recover_page_waiting, RecoverCtx};
+use crate::store::recovery::{core_error, recover_page_waiting, RecoverCtx};
 use crate::store::tree_log::IntentLog;
 use crate::store::verify::{verify_notebook, VerifyReport};
 use crate::store::PageFiles;
@@ -191,6 +191,8 @@ pub trait Backend: Send + Sync + 'static {
     fn open_version(&self, dir: &Path, rev: RevisionId) -> Result<ReadPage, CoreError>;
     /// Thins the history and collects garbage of a page that is not open.
     fn tidy_page(&self, dir: &Path, page: PageId, now: Timestamp, keep: Retention) -> Result<(), CoreError>;
+    /// Saves a page that is not open without what its deleted parts left in it.
+    fn drop_deleted(&self, dir: &Path) -> Result<(), CoreError>;
     /// Deletes the saved versions of a page, keeping the named ones when `keep_named` is set.
     fn delete_history(&self, dir: &Path, keep_named: bool) -> Result<ThinReport, CoreError>;
     /// Imports a file as an asset of a page.
@@ -452,6 +454,10 @@ impl Backend for StoreBackend {
 
     fn open_version(&self, dir: &Path, rev: RevisionId) -> Result<ReadPage, CoreError> {
         history::open_version(&self.files(dir), rev, &self.config.limits)
+    }
+
+    fn drop_deleted(&self, dir: &Path) -> Result<(), CoreError> {
+        self.store.drop_deleted(dir).map_err(core_error)
     }
 
     fn delete_history(&self, dir: &Path, keep_named: bool) -> Result<ThinReport, CoreError> {

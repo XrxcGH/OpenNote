@@ -38,7 +38,7 @@ Another device may add or edit plain files before it learns that the section was
 
 Protecting seals every file of the section, loose files and `.damaged/` copies included. It removes the plain files the way an unlock does, so one that a sync tool changed or added meanwhile is sealed first. It drops `page.md`, `ink.svg`, and the page history from before, and deletes the journals and recovery files of its pages on this PC. It is refused while a journal of one of them still waits to be recovered. Recovery never writes into a protected section that isn't unlocked. A readable file that can't be removed is reported, and the next unlock tries again for the section's folder and journals, not for the `recovery/` folder.
 
-While a section is protected, its pages keep their history, sealed like every other file. Removing protection asks whether to write that history back as plain files or delete it, because it can hold text that was deleted since.
+While a section is protected, its pages keep their history, sealed like every other file. Removing protection asks whether to write that history back as plain files or delete it, because it can hold text that was deleted since. Deleting it first saves each page without its deleted strokes and without the files of deleted blocks, and leaves out the ink and assets that nothing else refers to. A file stays when the page names it anywhere, when a conflict or a conflict copy needs it, or when one of them can't be read. A locked entry keeps its files, because its stamp covers them.
 
 Pages that another device changed before it learned of the protection stay plain until the next unlock takes them in. The section names them.
 

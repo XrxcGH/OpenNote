@@ -159,6 +159,9 @@ export const storage = {
     protectWaiting:
       // checks-disable-next-line length: one message kept whole
       "Couldn't protect “{title}”. Changes to one of its pages still wait to be recovered. Restart OpenNote, then try again.",
+    unprotectWaiting:
+      // checks-disable-next-line length: one message kept whole
+      "Couldn't remove the protection from “{title}”. Changes to one of its pages still wait to be recovered. Restart OpenNote, then try again.",
     leftReadable:
       // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
       '“{title}” still has {count, plural, one {# readable file or folder} other {# readable files or folders}}, perhaps because another program has one open. Close that program, then lock the section and unlock it again.',

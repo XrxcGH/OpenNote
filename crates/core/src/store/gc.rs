@@ -64,7 +64,7 @@ pub fn collect_garbage(
     grace: Duration,
 ) -> Result<GcReport, CoreError> {
     let mut report = GcReport::default();
-    let Some(refs) = references(files, extra)? else {
+    let Some(refs) = references(files, extra, true)? else {
         return Ok(report);
     };
     let mut still = Unused::new();
@@ -74,7 +74,7 @@ pub fn collect_garbage(
         since.saturating_add(grace) <= now
     };
     for entry in list(files, INK_DIR)? {
-        let Some(id) = entry.name.strip_suffix(".onk").and_then(|s| SegmentId::parse(s).ok()) else {
+        let Some(id) = segment_of(&entry.name) else {
             continue;
         };
         if !refs.segments.contains(&id) && old(id.0) {
@@ -84,10 +84,10 @@ pub fn collect_garbage(
         }
     }
     for entry in list(files, ASSETS_DIR)? {
-        let Some(id) = entry.name.get(..Id::TEXT_LEN).and_then(|s| AssetId::parse(s).ok()) else {
+        let Some(id) = asset_of(&entry.name) else {
             continue;
         };
-        if check_asset_file_name(id, &entry.name) && !refs.assets.contains(&id) && old(id.0) {
+        if !refs.assets.contains(&id) && old(id.0) {
             remove(files, &files.dir.join(ASSETS_DIR).join(&entry.name))?;
             report.assets.push(id);
             report.bytes = report.bytes.saturating_add(entry.len);
@@ -98,26 +98,57 @@ pub fn collect_garbage(
     Ok(report)
 }
 
+fn segment_of(name: &str) -> Option<SegmentId> {
+    SegmentId::parse(name.strip_suffix(".onk")?).ok()
+}
+
+fn asset_of(name: &str) -> Option<AssetId> {
+    let id = AssetId::parse(name.get(..Id::TEXT_LEN)?).ok()?;
+    check_asset_file_name(id, name).then_some(id)
+}
+
+/// The segments and assets that nothing but the page's history refers to, as paths in the page folder such as
+/// `ink/….onk`. None when the page, a conflict, or a conflict copy can't be read, because it may need any of them.
+pub(crate) fn without_history(files: &PageFiles<'_>) -> Result<Vec<String>, CoreError> {
+    let Some(refs) = references(files, &RefSet::default(), false)? else {
+        return Ok(Vec::new());
+    };
+    let mut unused = Vec::new();
+    for entry in list(files, INK_DIR)? {
+        if segment_of(&entry.name).is_some_and(|id| !refs.segments.contains(&id)) {
+            unused.push(format!("{INK_DIR}/{}", entry.name));
+        }
+    }
+    for entry in list(files, ASSETS_DIR)? {
+        if asset_of(&entry.name).is_some_and(|id| !refs.assets.contains(&id)) {
+            unused.push(format!("{ASSETS_DIR}/{}", entry.name));
+        }
+    }
+    Ok(unused)
+}
+
 /// Every segment and asset that a file in the page folder or `extra` refers to, or `None` when one of those
-/// files can't be read.
-fn references(files: &PageFiles<'_>, extra: &RefSet) -> Result<Option<RefSet>, CoreError> {
+/// files can't be read. The page's versions count only with `history`.
+fn references(files: &PageFiles<'_>, extra: &RefSet, history: bool) -> Result<Option<RefSet>, CoreError> {
     let limits = Limits::default();
     let mut refs = extra.clone();
     let Some(page) = read_page(files, &files.dir.join(PAGE_JSON), &limits) else {
         return Ok(None);
     };
     refs.add_page(&page);
-    let snapshots = list(files, HISTORY_DIR)?
-        .iter()
-        .filter(|e| e.name.ends_with(".json.gz"))
-        .count();
-    let versions = list_versions(files, &limits)?;
-    if versions.versions.len() != snapshots {
-        return Ok(None);
-    }
-    for version in &versions.versions {
-        refs.segments.extend(version.segments.iter().copied());
-        refs.assets.extend(version.assets.iter().copied());
+    if history {
+        let snapshots = list(files, HISTORY_DIR)?
+            .iter()
+            .filter(|e| e.name.ends_with(".json.gz"))
+            .count();
+        let versions = list_versions(files, &limits)?;
+        if versions.versions.len() != snapshots {
+            return Ok(None);
+        }
+        for version in &versions.versions {
+            refs.segments.extend(version.segments.iter().copied());
+            refs.assets.extend(version.assets.iter().copied());
+        }
     }
     let conflicts = list(files, CONFLICTS_DIR)?
         .into_iter()

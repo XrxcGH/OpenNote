@@ -231,12 +231,25 @@ impl Core {
             return Err(ProtectError::Locked);
         }
         sealed.check_no_version_needs_key(&dir)?;
+        let open = self.writable_open(notebook)?;
+        // Changes that couldn't be saved are only in the section's journals, which end with its protection.
+        let pages = section_pages(&open, section)?;
+        if pages.iter().any(|p| open.inner.deferred().contains_key(p)) {
+            return Err(ProtectError::Waiting);
+        }
+        drop(open);
         let mut all = self.unlocked_in(notebook);
         let index = all.iter().position(|p| p.dir() == dir).ok_or(ProtectError::Locked)?;
         let this = all.remove(index);
         self.closed(notebook, || {
             sealed.install(this);
-            let done = sealed.unprotect(&dir, keep_history);
+            // What was deleted from a page stays in its own files too, for Undo and for its history.
+            let deleted_in = if keep_history { &[][..] } else { &pages[..] };
+            let done = deleted_in
+                .iter()
+                .try_for_each(|page| self.ctx().backend.drop_deleted(&dir.join(page.to_string())))
+                .map_err(ProtectError::from)
+                .and_then(|()| sealed.unprotect(&dir, keep_history));
             for other in all {
                 sealed.install(other);
             }
