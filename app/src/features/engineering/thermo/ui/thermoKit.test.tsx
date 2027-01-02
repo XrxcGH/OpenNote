@@ -6,7 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { kitThermo } from '../../../../strings/en/kitThermo';
-import { expectNoAxeViolations, renderUi } from '../../../../test';
+import { expectNoAxeViolations, renderUi, typeInto } from '../../../../test';
 import { INSERT_EVENT } from '../../../tools/flags';
 import { THERMO_META, THERMO_TOOL_IDS } from '../meta';
 import { chooseTool } from './store';
@@ -69,11 +69,12 @@ describe('the thermodynamics kit', () => {
     await userEvent.selectOptions(screen.getByLabelText(kitThermo.ui.mode), 'solid');
     const temperature = screen.getByLabelText(kitThermo.field.temperature);
     await userEvent.clear(temperature);
-    await userEvent.type(temperature, '171.75');
+    await typeInto(temperature, '171.75');
     const table = await results();
     await waitFor(() => expect(within(table).getByText('2.4762')).toBeTruthy());
     await userEvent.click(screen.getByRole('button', { name: kitThermo.ui.insert }));
     await userEvent.click(await screen.findByRole('menuitem', { name: kitThermo.ui.insertAnswer }));
+    await waitFor(() => expect(inserted).toHaveLength(1));
     expect(String(inserted[0])).toContain('2.4762');
   });
 

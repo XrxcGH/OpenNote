@@ -5,7 +5,7 @@ import { initFlags } from '../../app/flags';
 import { chord, defineCommand } from '../../commands/registry';
 import { resetFakeShell, setFakeShell } from '../../platform/shellqol';
 import { commands } from '../../registries';
-import { renderUi } from '../../test';
+import { renderUi, typeInto } from '../../test';
 import { quickKeyProblem } from './quickCaptureControls';
 import WindowsSection from './WindowsSection';
 
@@ -67,10 +67,10 @@ describe('the quick capture settings', () => {
     const field = (await screen.findByRole('textbox', { name: 'Shortcut' })) as HTMLInputElement;
     await waitFor(() => expect(field.value).toBe('Win+Shift+Q'));
     await userEvent.clear(field);
-    await userEvent.type(field, 'zzz');
+    await typeInto(field, 'zzz');
     expect(field.getAttribute('aria-invalid')).toBe('true');
     await userEvent.clear(field);
-    await userEvent.type(field, 'Win+Shift+J');
+    await typeInto(field, 'Win+Shift+J');
     expect(field.getAttribute('aria-invalid')).toBeNull();
     await userEvent.tab();
     await waitFor(() => expect(shell.saved.key).toBe('Win+Shift+J'));
@@ -102,7 +102,7 @@ describe('the quick capture settings', () => {
     renderSection();
     const field = (await screen.findByRole('textbox', { name: 'Shortcut' })) as HTMLInputElement;
     await userEvent.clear(field);
-    await userEvent.type(field, 'Ctrl+Shift+K');
+    await typeInto(field, 'Ctrl+Shift+K');
     await screen.findByText(/OpenNote uses these keys for/);
     expect(shell.sets).toEqual([]);
   });

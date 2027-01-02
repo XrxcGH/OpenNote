@@ -386,14 +386,21 @@ describe('render benchmark', () => {
       paras: withParas ? paras : {},
     });
 
-  function best(doc: PMNode): number {
-    let min = Infinity;
-    for (let run = 0; run < 20; run++) {
-      const root = host();
-      const start = performance.now();
-      renderStatic(doc, root);
-      min = Math.min(min, performance.now() - start);
-      root.remove();
+  function time(doc: PMNode): number {
+    const root = host();
+    const start = performance.now();
+    renderStatic(doc, root);
+    const took = performance.now() - start;
+    root.remove();
+    return took;
+  }
+
+  /** The best time of each page. They take turns, so other work on the machine slows both alike. */
+  function best(a: PMNode, b: PMNode): [number, number] {
+    const min: [number, number] = [Infinity, Infinity];
+    for (let run = 0; run < 60; run++) {
+      min[0] = Math.min(min[0], time(a));
+      min[1] = Math.min(min[1], time(b));
     }
     return min;
   }
@@ -409,9 +416,7 @@ describe('render benchmark', () => {
     expect(probe.querySelectorAll('span[style*="font-family"]').length).toBeGreaterThan(50);
     expect(probe.querySelectorAll('p[style*="margin-block-end: 0"]').length).toBeGreaterThan(10);
     probe.remove();
-    best(base);
-    best(rich);
-    const [a, b] = [best(base), best(rich)];
+    const [a, b] = best(base, rich);
     expect(b).toBeLessThanOrEqual(a * 1.75);
   });
 });

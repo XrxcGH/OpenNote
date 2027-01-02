@@ -2,6 +2,7 @@
 // The custom color dialog (owner: text:format-pane): the full picker in a dialog.
 import { screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
+import { typeInto } from '../../../test';
 import { afterEach, describe, expect, it } from 'vitest';
 import { chooseCustomColor, normalizeHex } from './CustomColor';
 
@@ -40,10 +41,10 @@ describe('the custom color dialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'More colors' }));
     const field = screen.getByRole('textbox', { name: 'Hex' });
     await userEvent.clear(field);
-    await userEvent.type(field, hash('12zz'));
+    await typeInto(field, hash('12zz'));
     expect(screen.getByText(/Enter a color as/)).toBeTruthy();
     await userEvent.clear(field);
-    await userEvent.type(field, hash('12AB34'));
+    await typeInto(field, hash('12AB34'));
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(await answer).toBe(hash('12ab34'));
   });

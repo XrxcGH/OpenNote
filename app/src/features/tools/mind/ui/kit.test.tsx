@@ -82,6 +82,7 @@ describe('the psychology and behavior kit window', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
       await userEvent.click(await screen.findByRole('menuitem', { name }));
     }
+    await waitFor(() => expect(inserted).toHaveLength(names.length));
     expect(inserted[0].text).toContain('Sensitivity d′ = 1.68324');
     expect(inserted[1].math?.source).toContain("d' = 1.68324");
     expect(inserted[2].table?.rows.length).toBeGreaterThan(4);
@@ -97,6 +98,7 @@ describe('the psychology and behavior kit window', () => {
     await waitFor(() => expect(screen.getAllByText('200').length).toBeGreaterThan(0));
     await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Live calculation block' }));
+    await waitFor(() => expect(inserted).toHaveLength(1));
     const block = inserted[0].panel!;
     expect(block.type).toBe('ext:org.opennote/kitcalc');
     expect(block.data.kit).toBe('mind');

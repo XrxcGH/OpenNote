@@ -4,7 +4,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { getSettings } from '../../../state/settings';
-import { renderUi } from '../../../test';
+import { renderUi, typeInto } from '../../../test';
 import CodeSettingsSection from './CodeSettingsSection';
 
 describe('the code limit fields', () => {
@@ -12,14 +12,14 @@ describe('the code limit fields', () => {
     renderUi(<CodeSettingsSection />);
     const memory = await screen.findByLabelText('Memory limit (MiB)');
     await userEvent.clear(memory);
-    await userEvent.type(memory, '128');
+    await typeInto(memory, '128');
     expect((memory as HTMLInputElement).value).toBe('128');
     await userEvent.tab();
     await waitFor(() => expect(getSettings().code.memoryLimitMib).toBe(128));
 
     const time = screen.getByLabelText('Time limit (seconds)');
     await userEvent.clear(time);
-    await userEvent.type(time, '45');
+    await typeInto(time, '45');
     expect((time as HTMLInputElement).value).toBe('45');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(getSettings().code.timeLimitSeconds).toBe(45));
@@ -29,7 +29,7 @@ describe('the code limit fields', () => {
     renderUi(<CodeSettingsSection />);
     const memory = await screen.findByLabelText('Memory limit (MiB)');
     await userEvent.clear(memory);
-    await userEvent.type(memory, '9999');
+    await typeInto(memory, '9999');
     await userEvent.tab();
     await waitFor(() => expect(getSettings().code.memoryLimitMib).toBe(256));
   });

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { executeCommand } from '../../commands/registry';
 import { closeOverlay } from '../../shell/commandbar/overlays';
-import { announcements, expectFocus, expectNoAxeViolations, pressChord, renderApp } from '../../test';
+import { announcements, expectFocus, expectNoAxeViolations, pressChord, renderApp, typeInto } from '../../test';
 
 afterEach(() => closeOverlay());
 
@@ -243,7 +243,7 @@ describe('Export as LaTeX', () => {
     await waitFor(() => expect(preview.textContent).toContain('\\documentclass[11pt,letterpaper]{article}'));
     await userEvent.click(within(dialog).getByRole('radio', { name: 'A4' }));
     await waitFor(() => expect(preview.textContent).toContain('\\documentclass[11pt,a4paper]{article}'));
-    await userEvent.type(within(dialog).getByLabelText('Author'), 'Ada Lovelace');
+    await typeInto(within(dialog).getByLabelText('Author'), 'Ada Lovelace');
     await userEvent.click(within(dialog).getByRole('switch', { name: 'Add a table of contents' }));
     await waitFor(() => expect(preview.textContent).toContain('\\author{Ada Lovelace}'));
     expect(preview.textContent).toContain('\\tableofcontents');
@@ -271,11 +271,11 @@ describe('Share as a file', () => {
     const dialog = await screen.findByRole('dialog', { name: /^Share "Lectures" as a file/ });
     expect(within(dialog).queryByRole('radiogroup', { name: 'Format' })).toBeNull();
     const secret = ['blue', 'pencil'].join(' ');
-    await userEvent.type(within(dialog).getByLabelText('Password (optional)'), secret);
-    await userEvent.type(within(dialog).getByLabelText('Type the password again'), 'blue pen');
+    await typeInto(within(dialog).getByLabelText('Password (optional)'), secret);
+    await typeInto(within(dialog).getByLabelText('Type the password again'), 'blue pen');
     await within(dialog).findByText('The two passwords are not the same.');
     await userEvent.clear(within(dialog).getByLabelText('Type the password again'));
-    await userEvent.type(within(dialog).getByLabelText('Type the password again'), secret);
+    await typeInto(within(dialog).getByLabelText('Type the password again'), secret);
     await userEvent.click(within(dialog).getByRole('switch', { name: 'Include page history' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Choose a folder…' }));
     await within(dialog).findByText('C:\\Users\\Sample\\Documents');
@@ -291,7 +291,7 @@ describe('Share as a file', () => {
     const dialog = await openImport();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Choose a file…' }));
     const field = await within(dialog).findByLabelText('Password');
-    await userEvent.type(field, 'pencil');
+    await typeInto(field, 'pencil');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
     await within(dialog).findByRole('heading', { name: /will come into a new notebook/ });
   });

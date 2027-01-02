@@ -98,6 +98,7 @@ describe('the mechanisms and dynamics kit window', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
       await userEvent.click((await screen.findAllByRole('menuitem', { name }))[0]);
     }
+    await waitFor(() => expect(inserted).toHaveLength(names.length));
     expect(inserted[0].text).toContain('Steady amplitude, X = 54.054 mm');
     expect(inserted[1].math?.source).toContain('X = 54.054\\,\\mathrm{mm}');
     expect(inserted[2].table?.rows.length).toBeGreaterThan(8);
@@ -114,6 +115,7 @@ describe('the kit window and the page', () => {
     await userEvent.fill(await screen.findByRole('textbox', { name: 'Mass, m' }), '12.5 kg');
     await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
     await userEvent.click((await screen.findAllByRole('menuitem', { name: 'Live calculation block' }))[0]);
+    await waitFor(() => expect(inserted).toHaveLength(1));
     const panel = inserted[0].panel!;
     expect(panel.type).toBe(PANEL_TYPES.mechDynCalc);
     expect(panel.fallback).toContain('Single-degree-of-freedom vibration');
@@ -132,6 +134,8 @@ describe('the kit window and the page', () => {
       },
       { timeout: 15_000 },
     );
+    // The button also opens the kit window, a moment later: wait for it, or it opens in the next test.
+    await waitFor(() => expect(openTools()).toContain('kit-mechdyn'), { timeout: 15_000 });
   });
 
   it('steps the linkage through its sweep and inserts the frame on screen', async () => {

@@ -2,6 +2,7 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { typeInto } from '../../../test';
 import type { InkHost } from './host';
 import { inkLinks, linksOf } from './inkLinks';
 import { askLinkTarget, showLinkList } from './linkDialogs';
@@ -57,11 +58,11 @@ describe('Make link', () => {
     await userEvent.click(within(dialog).getByRole('radio', { name: 'A web address' }));
     const field = within(dialog).getByRole('textbox', { name: 'Web address' });
     await userEvent.clear(field);
-    await userEvent.type(field, 'javascript:alert(1)');
+    await typeInto(field, 'javascript:alert(1)');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make link' }));
     expect(dialog.textContent).toContain('Use an address that starts with');
     await userEvent.clear(field);
-    await userEvent.type(field, 'https://example.com/lab');
+    await typeInto(field, 'https://example.com/lab');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Make link' }));
     expect(await answer).toEqual({
       target: { kind: 'url', url: 'https://example.com/lab' },

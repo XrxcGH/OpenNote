@@ -112,8 +112,10 @@ export const MAX_RUNS = 2;
 export const MAX_WARM = 1;
 
 const defaultIdle = (task: () => void): void => {
-  const idle = (globalThis as { requestIdleCallback?: (callback: () => void) => number }).requestIdleCallback;
-  if (idle) idle(task);
+  // With no time limit, a page that stays busy would never load the next worker.
+  const idle = (globalThis as { requestIdleCallback?: (callback: () => void, options: { timeout: number }) => number })
+    .requestIdleCallback;
+  if (idle) idle(task, { timeout: 2000 });
   else setTimeout(task, 0);
 };
 

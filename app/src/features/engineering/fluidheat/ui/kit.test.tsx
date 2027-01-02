@@ -89,6 +89,7 @@ describe('the fluid and heat transfer kit window', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Insert' }));
       await userEvent.click(await screen.findByRole('menuitem', { name }));
     }
+    await waitFor(() => expect(inserted).toHaveLength(5));
     expect(inserted[0].text).toMatch(
       /^<p>Fluid statics, Bernoulli, and flow measurement: Resultant force, F = 51485 N; [^<]*<\/p>$/,
     );

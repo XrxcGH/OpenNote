@@ -2,7 +2,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { createTestPlatform } from '../../../test';
+import { createTestPlatform, typeInto } from '../../../test';
 import { EMPTY_LIBRARY } from '../elements';
 import type { ElementEntry, ElementLibrary } from '../elements';
 import { elementLibrary, loadElementLibrary, useLibraryStorage } from '../host/elementStore';
@@ -55,7 +55,7 @@ describe('ElementsDialog organizing', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Rename folder Labs' }));
     const field = screen.getByRole('textbox', { name: 'New folder name' });
     await userEvent.clear(field);
-    await userEvent.type(field, 'Practicals{Enter}');
+    await typeInto(field, 'Practicals{Enter}');
     await waitFor(() => expect(elementLibrary.get().entries.find((e) => e.id === '2')?.folder).toBe('Practicals'));
 
     await userEvent.click(await screen.findByRole('button', { name: 'Move folder Practicals' }));

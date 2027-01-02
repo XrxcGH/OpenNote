@@ -10,7 +10,7 @@ import { mountEditor } from '../../../editor/commands/testing';
 import type { TestEditor } from '../../../editor/commands/testing';
 import { commandBar, commands } from '../../../registries';
 import { t } from '../../../strings/t';
-import { renderApp, setViewport } from '../../../test';
+import { renderApp, setViewport, typeInto } from '../../../test';
 import { closeFormattingBar } from '../formattingBar/bar';
 import { shownPool } from '../pool/shown';
 import { MenuTool } from './components';
@@ -139,7 +139,7 @@ describe('the Home tab controls run their commands', () => {
     const { toolbar } = await open('abcd');
     const box = within(toolbar).getByRole('combobox', { name: t('textFonts.sizeLabel') });
     await userEvent.clear(box);
-    await userEvent.type(box, '18{Enter}');
+    await typeInto(box, '18{Enter}');
     await waitFor(() => expect(calls).toContainEqual(['format.fontSize', { value: 18 }]));
   });
 
@@ -147,7 +147,7 @@ describe('the Home tab controls run their commands', () => {
     const { toolbar } = await open('abcd');
     const box = within(toolbar).getByRole('combobox', { name: t('textFonts.pickerLabel') });
     await userEvent.clear(box);
-    await userEvent.type(box, 'Georgia{Enter}');
+    await typeInto(box, 'Georgia{Enter}');
     await waitFor(() => expect(calls.find(([name]) => name === 'format.font')?.[1]).toEqual({ value: 'Georgia' }));
   });
 

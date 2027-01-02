@@ -2,7 +2,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { expectNoAxeViolations, renderUi, setViewport } from '../../test';
+import { expectNoAxeViolations, renderUi, setViewport, typeInto } from '../../test';
 import { ColorPalette } from './ColorPalette';
 import { recentColors, setRecentStorage } from './recent';
 
@@ -25,7 +25,7 @@ const open = (props: Partial<Parameters<typeof ColorPalette>[0]> = {}) => {
 async function typeHex(text: string) {
   const field = screen.getByRole('textbox', { name: 'Hex' });
   await userEvent.clear(field);
-  await userEvent.type(field, text);
+  await typeInto(field, text);
 }
 
 async function applyHex(text: string) {
@@ -157,7 +157,7 @@ describe('More colors number fields', () => {
     const set = async (name: string, value: string) => {
       const input = field(name);
       await userEvent.clear(input);
-      await userEvent.type(input, `${value}{Enter}`);
+      await typeInto(input, `${value}{Enter}`);
     };
     await set('Hue', '200');
     expect(field('Hue').value).toBe('200');

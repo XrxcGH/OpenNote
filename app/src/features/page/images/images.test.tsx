@@ -4,7 +4,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Edit } from '../../../services/pages/types';
-import { expectNoAxeViolations, renderUi } from '../../../test';
+import { expectNoAxeViolations, renderUi, typeInto } from '../../../test';
 import { imageHandle } from '../blocks/imageBlock';
 import { selectOnPage } from '../seams/selectionStore';
 import { cleanupPages, renderPage } from '../test/harness';
@@ -195,7 +195,7 @@ describe('Size and position for an image', () => {
     expect(screen.getByRole('button', { name: 'Reset crop' })).toBeDisabled();
     const before = page.sent().length;
     await userEvent.clear(left);
-    await userEvent.type(left, '20{Enter}');
+    await typeInto(left, '20{Enter}');
     await vi.waitFor(() => expect(page.sent().length).toBe(before + 1));
     const [patch, move] = page.sent().at(-1)!.edits;
     expect(patch).toMatchObject({ edit: 'patchBlock', data: { crop: { x: 0.2, y: 0, w: 0.8, h: 1 } } });
@@ -211,13 +211,13 @@ describe('Size and position for an image', () => {
     const left = await vi.waitFor(() => screen.getByLabelText('Crop left'), { timeout: 10_000 });
     const before = page.sent().length;
     await userEvent.clear(left);
-    await userEvent.type(left, '20');
+    await typeInto(left, '20');
     await userEvent.tab();
     // Leaving a field neither sends half a crop nor closes the popover.
     expect(screen.getByLabelText('Crop top')).toBe(document.activeElement);
     expect(page.sent().length).toBe(before);
     await userEvent.clear(screen.getByLabelText('Crop top'));
-    await userEvent.type(screen.getByLabelText('Crop top'), '10');
+    await typeInto(screen.getByLabelText('Crop top'), '10');
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     await vi.waitFor(() => expect(page.sent().length).toBe(before + 1));
     expect(page.sent().at(-1)!.edits[0]).toMatchObject({ data: { crop: { x: 0.2, y: 0.1, w: 0.8, h: 0.9 } } });
@@ -231,7 +231,7 @@ describe('editing alt text', () => {
     const { editAltText } = await import('./AltTextDialog');
     const done = editAltText(handle);
     const field = await vi.waitFor(() => screen.getByLabelText('Description'), { timeout: 10_000 });
-    await userEvent.type(field, 'A black box');
+    await typeInto(field, 'A black box');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(handle.element.getAttribute('aria-label')).toBe('Image: A black box');
     expect(page.mounted.layer.block(id)!.data.alt).toBe('A black box');
@@ -244,7 +244,7 @@ describe('the alt text dialog', () => {
     const onSave = vi.fn();
     renderUi(<AltTextDialog initial={{ alt: '', decorative: false }} onSave={onSave} onCancel={() => {}} />);
     const field = screen.getByLabelText('Description');
-    await userEvent.type(field, 'A bar chart of rainfall');
+    await typeInto(field, 'A bar chart of rainfall');
     await expectNoAxeViolations(document.body);
     await userEvent.click(screen.getByLabelText('Decorative (screen readers skip it)'));
     expect(field).toBeDisabled();
@@ -264,7 +264,7 @@ describe('the crop fields', () => {
     await expectNoAxeViolations(document.body);
     const left = screen.getByLabelText('Crop left');
     await userEvent.clear(left);
-    await userEvent.type(left, '10{Enter}');
+    await typeInto(left, '10{Enter}');
     expect(onChange).toHaveBeenLastCalledWith({ x: 0.1, y: 0, w: 0.9, h: 1 });
     rerender(
       <main>
