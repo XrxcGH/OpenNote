@@ -201,7 +201,7 @@ fn strokes_still_being_drawn_become_strokes() {
 
 #[test]
 fn a_recovered_version_keeps_the_segments_its_save_wrote() {
-    use crate::store::gc::{collect_garbage, RefSet};
+    use crate::store::gc::{collect_garbage, RefSet, Unused};
     use crate::store::history::list_versions;
 
     let mut sim = Sim::new(fast());
@@ -243,7 +243,9 @@ fn a_recovered_version_keeps_the_segments_its_save_wrote() {
     assert!(saved.iter().any(|id| compacted.segments.iter().all(|s| s.id != *id)));
     let day = Duration::from_secs(86_400);
     let later = clock().now().saturating_add(day * 365);
-    let report = collect_garbage(&files, &RefSet::default(), later, day * 30).unwrap();
+    let mut unused = Unused::new();
+    collect_garbage(&files, &RefSet::default(), &mut unused, clock().now(), day * 30).unwrap();
+    let report = collect_garbage(&files, &RefSet::default(), &mut unused, later, day * 30).unwrap();
     for id in &saved {
         assert!(
             !report.segments.contains(id),

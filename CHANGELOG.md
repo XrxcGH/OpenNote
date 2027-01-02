@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - Typing that OpenNote couldn't save is no longer lost when you open another page. OpenNote keeps it, tries again every half minute, and shows it when you open the page again. If the text box changed in the meantime, what you typed goes into a text box of its own, so you have both. The message now says so, and you can copy the text from it.
+- In a protected section, the earlier version of an attached file is no longer deleted right after you change the file in another app. OpenNote now keeps files that a page stopped using for 30 days from that moment, not from the day you attached them.
 
 ## 0.1.0-beta.17 - 2027-01-01
 

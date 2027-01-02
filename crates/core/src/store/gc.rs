@@ -6,7 +6,7 @@
 //! these files can't be read, nothing is deleted. Call it only for a page that is not open, because undo can
 //! bring back a deleted image.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -50,13 +50,16 @@ pub struct GcReport {
     pub bytes: u64,
 }
 
-/// Deletes unreferenced segments and assets of a page that is not open, once they are older than `grace`, and
-/// damaged files moved aside more than 90 days ago.
-///
-/// Segment and asset files never change, so their age is the time in their ID.
+/// When each file was first found unused. The time in a file's ID can't tell: it is the day the file was made, and a
+/// file in use for months may have been replaced a moment ago.
+pub type Unused = BTreeMap<Id, Timestamp>;
+
+/// Deletes segments and assets of a page that is not open once `unused` says nothing has referred to them for
+/// `grace`, and damaged files moved aside more than 90 days ago. Brings `unused` up to date; the caller keeps it.
 pub fn collect_garbage(
     files: &PageFiles<'_>,
     extra: &RefSet,
+    unused: &mut Unused,
     now: Timestamp,
     grace: Duration,
 ) -> Result<GcReport, CoreError> {
@@ -64,8 +67,12 @@ pub fn collect_garbage(
     let Some(refs) = references(files, extra)? else {
         return Ok(report);
     };
-    let old =
-        |id: Id| Timestamp::from_unix_ms(i64::try_from(id.time_ms()).unwrap_or(i64::MAX)).saturating_add(grace) <= now;
+    let mut still = Unused::new();
+    let mut old = |id: Id| {
+        let since = unused.get(&id).copied().unwrap_or(now);
+        still.insert(id, since);
+        since.saturating_add(grace) <= now
+    };
     for entry in list(files, INK_DIR)? {
         let Some(id) = entry.name.strip_suffix(".onk").and_then(|s| SegmentId::parse(s).ok()) else {
             continue;
@@ -86,6 +93,7 @@ pub fn collect_garbage(
             report.bytes = report.bytes.saturating_add(entry.len);
         }
     }
+    *unused = still;
     report.bytes = report.bytes.saturating_add(expire_damaged(files, now)?);
     Ok(report)
 }

@@ -21,6 +21,40 @@ fn files(h: &Harness) -> PageFiles<'_> {
     }
 }
 
+/// Collects garbage when every file was last in use at the time in its ID.
+fn collect(files: &PageFiles<'_>, extra: &RefSet, now: Timestamp, grace: Duration) -> Result<GcReport, CoreError> {
+    let mut unused = Unused::new();
+    for folder in [INK_DIR, ASSETS_DIR] {
+        for entry in list(files, folder)? {
+            if let Some(id) = entry.name.get(..Id::TEXT_LEN).and_then(|s| Id::parse(s).ok()) {
+                unused.insert(id, Timestamp::from_unix_ms(i64::try_from(id.time_ms()).unwrap()));
+            }
+        }
+    }
+    collect_garbage(files, extra, &mut unused, now, grace)
+}
+
+#[test]
+fn the_grace_period_starts_when_a_file_is_first_found_unused() {
+    let h = Harness::new();
+    let (old, _, _) = two_bases(&h);
+    let mut unused = Unused::new();
+    let year = h.clock.now().saturating_add(DAY * 365);
+    let mut run = |refs: &RefSet, now| {
+        collect_garbage(&files(&h), refs, &mut unused, now, DAY * 30)
+            .unwrap()
+            .segments
+    };
+    let none = RefSet::default();
+    assert!(run(&none, year).is_empty(), "in use until a moment ago");
+    assert!(run(&none, year.saturating_add(DAY * 29)).is_empty());
+    let mut used = RefSet::default();
+    used.segments.insert(old);
+    assert!(run(&used, year.saturating_add(DAY * 29)).is_empty());
+    assert!(run(&none, year.saturating_add(DAY * 31)).is_empty(), "used again since");
+    assert_eq!(run(&none, year.saturating_add(DAY * 61)), [old]);
+}
+
 /// A page saved twice, the second time with major compaction, so the first segment is unreferenced.
 fn two_bases(h: &Harness) -> (SegmentId, SegmentId, Page) {
     let mut page = sample_page();
@@ -36,9 +70,9 @@ fn deletes_unreferenced_segments_after_the_grace_period() {
     let h = Harness::new();
     let (old, live, _) = two_bases(&h);
     let now = h.clock.now();
-    let early = collect_garbage(&files(&h), &RefSet::default(), now.saturating_add(DAY * 10), DAY * 30).unwrap();
+    let early = collect(&files(&h), &RefSet::default(), now.saturating_add(DAY * 10), DAY * 30).unwrap();
     assert_eq!(early, GcReport::default());
-    let report = collect_garbage(&files(&h), &RefSet::default(), now.saturating_add(DAY * 31), DAY * 30).unwrap();
+    let report = collect(&files(&h), &RefSet::default(), now.saturating_add(DAY * 31), DAY * 30).unwrap();
     assert_eq!(report.segments, [old]);
     assert!(report.bytes > 0);
     assert!(!h.fs.exists(&NotebookLayout::segment_path(&h.dir, old)));
@@ -52,7 +86,7 @@ fn history_conflicts_copies_and_journals_keep_files_alive() {
     let later = h.clock.now().saturating_add(DAY * 31);
     let mut protect = RefSet::default();
     protect.segments.insert(old);
-    assert!(collect_garbage(&files(&h), &protect, later, DAY * 30)
+    assert!(collect(&files(&h), &protect, later, DAY * 30)
         .unwrap()
         .segments
         .is_empty());
@@ -71,7 +105,7 @@ fn history_conflicts_copies_and_journals_keep_files_alive() {
     older.revision.id = "01m3sa8yf8bryf28a7sjgb7mmz".parse().unwrap();
     let copy = h.dir.join("page-LAPTOP.json");
     h.fs.put(&copy, &h.codec.write_page(&older));
-    assert!(collect_garbage(&files(&h), &RefSet::default(), later, DAY * 30)
+    assert!(collect(&files(&h), &RefSet::default(), later, DAY * 30)
         .unwrap()
         .segments
         .is_empty());
@@ -80,14 +114,14 @@ fn history_conflicts_copies_and_journals_keep_files_alive() {
         &NotebookLayout::conflict_path(&h.dir, older.revision.id),
         &h.codec.write_page(&older),
     );
-    assert!(collect_garbage(&files(&h), &RefSet::default(), later, DAY * 30)
+    assert!(collect(&files(&h), &RefSet::default(), later, DAY * 30)
         .unwrap()
         .segments
         .is_empty());
     h.fs.remove_file(&NotebookLayout::conflict_path(&h.dir, older.revision.id))
         .unwrap();
     write_version(&files(&h), b"old", &older, VersionReason::Closed, None).unwrap();
-    assert!(collect_garbage(&files(&h), &RefSet::default(), later, DAY * 30)
+    assert!(collect(&files(&h), &RefSet::default(), later, DAY * 30)
         .unwrap()
         .segments
         .is_empty());
@@ -102,7 +136,7 @@ fn unreadable_references_stop_every_deletion() {
     let good = h.fs.get(&json).unwrap();
     h.fs.put(&json, b"damaged");
     assert_eq!(
-        collect_garbage(&files(&h), &RefSet::default(), later, DAY * 30).unwrap(),
+        collect(&files(&h), &RefSet::default(), later, DAY * 30).unwrap(),
         GcReport::default()
     );
     h.fs.put(&json, &good);
@@ -110,7 +144,7 @@ fn unreadable_references_stop_every_deletion() {
         &h.dir.join(".conflicts").join("01m3sa8yf8bryf28a7sjgb7mmz.json"),
         b"damaged",
     );
-    assert!(collect_garbage(&files(&h), &RefSet::default(), later, DAY * 30)
+    assert!(collect(&files(&h), &RefSet::default(), later, DAY * 30)
         .unwrap()
         .segments
         .is_empty());
@@ -132,7 +166,7 @@ fn only_files_with_the_patterns_of_spec_19_are_deleted() {
     h.fs.put(&damaged.join("20260101T000000Z-page.json"), b"old");
     h.fs.put(&damaged.join("20260930T140000Z-page.json"), b"new");
     h.fs.put(&damaged.join("notes.txt"), b"mine");
-    let report = collect_garbage(
+    let report = collect(
         &files(&h),
         &RefSet::default(),
         h.clock.now().saturating_add(DAY * 31),

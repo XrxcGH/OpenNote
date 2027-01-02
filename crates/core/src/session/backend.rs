@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use crate::error::{CoreError, FsError, JournalError};
 use crate::format::ReadPage;
 use crate::id::{PageId, RevisionId};
@@ -23,11 +25,12 @@ use crate::session::journal_thread::{BaseSnapshot, JournalConfig, JournalHandle,
 use crate::store::assets::{AssetSource, ImportCtx};
 use crate::store::external::{classify_change, ExternalDecision};
 use crate::store::fs::{Durability, FileStamp, FolderIdentity, Fs};
-use crate::store::gc::RefSet;
+use crate::store::gc::{RefSet, Unused};
 use crate::store::history::{self, Retention, ThinReport};
 use crate::store::journal::format::decode_header;
 use crate::store::journal::reader::{list_journals, KeyJournals};
 use crate::store::layout::{DataLayout, NotebookKey, NotebookLayout};
+use crate::store::lock::ensure_dir_all;
 use crate::store::page_store::{
     LoadError, LoadedPage, PageStore, PageStoreConfig, SaveError, SaveOutcome, SaveRequest,
 };
@@ -304,6 +307,37 @@ impl StoreBackend {
         }
         Ok((refs, revisions))
     }
+
+    /// Deletes files of a page that nothing has used for the grace period. The days are counted on this device, in
+    /// its data folder, and start again when the page folder moved or the record can't be read.
+    fn collect(&self, dir: &Path, page: PageId, refs: &RefSet, now: Timestamp) -> Result<(), CoreError> {
+        let fs = self.config.fs.as_ref();
+        let path = self.config.data.unused_file(page);
+        let record: Option<UnusedRecord> = fs
+            .read(&path, self.config.limits.page_json_bytes)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let before = record.filter(|record| record.dir == dir).map(|record| record.files);
+        let mut files = before.clone().unwrap_or_default();
+        crate::store::gc::collect_garbage(&self.files(dir), refs, &mut files, now, self.config.timings.gc_grace)?;
+        if files == before.unwrap_or_default() {
+            return Ok(());
+        }
+        let dir = dir.to_path_buf();
+        let bytes = serde_json::to_vec(&UnusedRecord { dir, files }).unwrap_or_default();
+        if let Some(parent) = path.parent() {
+            ensure_dir_all(fs, parent)?;
+        }
+        fs.replace_durable(&path, &bytes)?;
+        Ok(())
+    }
+}
+
+/// The files of a page that nothing uses, by the time each was first found so.
+#[derive(Serialize, Deserialize)]
+struct UnusedRecord {
+    dir: PathBuf,
+    files: Unused,
 }
 
 impl Backend for StoreBackend {
@@ -428,8 +462,7 @@ impl Backend for StoreBackend {
         let files = self.files(dir);
         let (refs, protected) = self.journal_refs(page)?;
         history::thin(&files, now, 0, keep, &protected)?;
-        crate::store::gc::collect_garbage(&files, &refs, now, self.config.timings.gc_grace)?;
-        Ok(())
+        self.collect(dir, page, &refs, now)
     }
 
     fn import_asset(&self, dir: &Path, source: AssetSource, ctx: &ImportCtx<'_>) -> Result<Asset, CoreError> {
