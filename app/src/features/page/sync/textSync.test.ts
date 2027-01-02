@@ -263,7 +263,7 @@ describe('a change the core refuses', () => {
     await tick(150);
     expect(rig.queue.hasUnsent()).toBe(true);
     expect(showToast).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'page-sync-not-kept', message: t('pageSync.notKept.other'), tone: 'danger' }),
+      expect.objectContaining({ id: 'page-sync-not-kept', message: t('pageSync.unsaved.other'), tone: 'danger' }),
     );
     await rig.queue.flushAll('exit');
     const held = await rig.held();

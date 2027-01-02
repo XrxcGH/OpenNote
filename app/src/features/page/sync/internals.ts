@@ -20,6 +20,20 @@ export function notKept(error: unknown): string {
   return t('pageSync.notKept.other');
 }
 
+/** Says that typing isn't saved yet, also once its page is left, with a way to copy it where it is text. */
+export function reportUnsaved(error: unknown, text: string | null): void {
+  const code = (error as Partial<PageServiceError>).code;
+  const key = code === 'readOnly' || code === 'locked' ? code : 'other';
+  const copy = () => navigator.clipboard.writeText(text ?? '').catch(() => undefined);
+  showToast({
+    id: 'page-sync-not-kept',
+    message: t(`pageSync.unsaved.${key}`),
+    tone: 'danger',
+    keepOnPageChange: true,
+    ...(text ? { action: { label: t('pageSync.unsaved.copy'), run: copy } } : {}),
+  });
+}
+
 /** Reports a failed flush: a resync goes to the page view, and anything else is a toast. */
 export function reportSendError(queue: SyncQueue, error: unknown): void {
   if (error instanceof PageServiceError && error.resync) {
