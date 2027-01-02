@@ -37,7 +37,11 @@ export interface PageBlockLayer extends BlockLayer {
   destroy(): void;
 }
 
-type IdleWindow = Window & { requestIdleCallback?: (callback: () => void) => number };
+type IdleWindow = Window & {
+  requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+};
+/** The longest the rest waits for idle time. A machine busy with other work may never be idle. */
+const IDLE_TIMEOUT_MS = 500;
 
 class Layer implements PageBlockLayer {
   private readonly entries = new Map<BlockId, Entry>();
@@ -216,7 +220,9 @@ class Layer implements PageBlockLayer {
         lazy.render();
       }
     };
-    this.idle = view.requestIdleCallback ? view.requestIdleCallback(run) : view.setTimeout(run, 0);
+    this.idle = view.requestIdleCallback
+      ? view.requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS })
+      : view.setTimeout(run, 0);
   }
 
   private changed(): void {
