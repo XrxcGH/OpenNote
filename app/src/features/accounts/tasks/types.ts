@@ -54,6 +54,9 @@ export interface LocalTasks {
   setMark?(mark: string): void;
 }
 
+/** What to do with tasks that are at the service but no longer here. */
+export type MissingAnswer = 'restore' | 'remove';
+
 /** A task changed in both places between two syncs. The newer change was kept. */
 export interface Conflict {
   at: string;
@@ -90,4 +93,6 @@ export interface SyncResult {
   pushed: number;
   removed: number;
   conflicts: number;
+  /** Tasks missing here that only the person can explain. Nothing was synced until they choose. */
+  held?: number;
 }

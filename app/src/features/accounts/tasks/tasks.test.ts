@@ -440,21 +440,49 @@ describe('a list that was lost and written again', () => {
     vi.unstubAllGlobals();
   });
 
-  it('still removes a task deleted here when the list and the state are from before the mark', async () => {
-    const server = new MockServer();
-    const mock = addGoogleTasks(server);
-    const { client } = createFakeConnectors({ connected: { google: 'a@example.com' }, respond: server.respond });
-    const api = googleTasks(client);
-    const local = memoryList([task('a', 'A'), task('b', 'B')]);
-    const { state } = await syncTasks({ api, local, state: EMPTY_STATE });
-    expect(state.mark).toBeUndefined();
-    local.tasks.delete('a');
-    let mark: string | null = null;
-    const marked = { ...local, mark: () => mark, setMark: (next: string) => void (mark = next) };
-    const done = await syncTasks({ api, local: marked, state });
-    expect(done.result.removed).toBe(1);
-    expect(mock.tasks.size).toBe(1);
-    expect(done.state.mark).toBe(mark);
+  describe('on the first sync after an update from a version without the mark', () => {
+    async function updated() {
+      const server = new MockServer();
+      const mock = addGoogleTasks(server);
+      const { client } = createFakeConnectors({ connected: { google: 'a@example.com' }, respond: server.respond });
+      const api = googleTasks(client);
+      const local = memoryList([task('a', 'A'), task('b', 'B')]);
+      const { state } = await syncTasks({ api, local, state: EMPTY_STATE });
+      expect(state.mark).toBeUndefined();
+      local.tasks.delete('a');
+      let mark: string | null = null;
+      const marked = { ...local, mark: () => mark, setMark: (next: string) => void (mark = next) };
+      return { api, mock, local: marked, state };
+    }
+
+    it('syncs nothing while a missing task is not explained', async () => {
+      const { api, mock, local, state } = await updated();
+      const held = await syncTasks({ api, local, state });
+      expect(held).toEqual({ state, result: { pulled: 0, pushed: 0, removed: 0, conflicts: 0, held: 1 } });
+      expect(mock.tasks.size).toBe(2);
+      expect(local.mark()).toBeNull();
+    });
+
+    it('removes the task there when the person says so', async () => {
+      const { api, mock, local, state } = await updated();
+      const askMissing = vi.fn(() => Promise.resolve('remove' as const));
+      const done = await syncTasks({ api, local, state, askMissing });
+      expect(askMissing).toHaveBeenCalledWith(['A']);
+      expect(done.result.removed).toBe(1);
+      expect(mock.tasks.size).toBe(1);
+      expect(done.state.mark).toBe(local.mark());
+    });
+
+    it('brings the task back when the person says so, and asks no more', async () => {
+      const { api, mock, local, state } = await updated();
+      const done = await syncTasks({ api, local, state, askMissing: () => Promise.resolve('restore') });
+      expect(done.result).toMatchObject({ pulled: 1, removed: 0 });
+      expect([...local.tasks.keys()].sort()).toEqual(['a', 'b']);
+      expect(mock.tasks.size).toBe(2);
+      const askMissing = vi.fn(() => Promise.resolve(null));
+      expect((await syncTasks({ api, local, state: done.state, askMissing })).result.held).toBeUndefined();
+      expect(askMissing).not.toHaveBeenCalled();
+    });
   });
 });
 

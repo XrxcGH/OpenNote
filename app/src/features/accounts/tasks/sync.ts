@@ -12,6 +12,7 @@ import type {
   Link,
   LocalTask,
   LocalTasks,
+  MissingAnswer,
   RemoteTask,
   SyncResult,
   TaskFields,
@@ -45,6 +46,11 @@ export interface SyncOptions {
   now?: number;
   /** Keeps the state. It is called after every change at the service, so a sync that stops halfway can go on later. */
   save?: (state: TasksState) => void | Promise<void>;
+  /**
+   * Asks about tasks missing here on the first sync after an update from a version without the mark: deleted, or lost
+   * with the list? Without an answer, nothing is synced.
+   */
+  askMissing?: (titles: string[]) => Promise<MissingAnswer | null>;
 }
 
 export async function syncTasks(options: SyncOptions): Promise<{ state: TasksState; result: SyncResult }> {
@@ -57,16 +63,27 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
   const remote = new Map((await api.list()).map((task) => [task.id, task]));
   // Lost: nothing is stored, or what is stored is not the list these links belong to, such as a list that was lost and
   // then written again. A state from an older version has no mark, and its list counts as the same one.
-  const lost = (local.isLost?.() ?? false) || (state.mark !== undefined && local.mark?.() !== state.mark);
+  let lost = (local.isLost?.() ?? false) || (state.mark !== undefined && local.mark?.() !== state.mark);
   const tie = (): void => {
     if (!local.setMark) return;
     const mark = local.mark?.() ?? crypto.randomUUID();
     local.setMark(mark);
     state.mark = mark;
   };
+  const here = new Map(local.read().map((task) => [task.id, task]));
+  if (!lost && local.setMark && state.mark === undefined && state.list === list) {
+    const missing = Object.entries(state.links).flatMap(([id, entry]) => {
+      const theirs = here.has(id) || local.has?.(id) ? undefined : remote.get(entry.remote);
+      return theirs ? [theirs.title] : [];
+    });
+    if (missing.length > 0) {
+      const answer = (await options.askMissing?.(missing)) ?? null;
+      if (!answer) return { state: options.state, result: { ...result, held: missing.length } };
+      lost = answer === 'restore';
+    }
+  }
   // Before any link is made. A lost list is tied only at the end, so a sync that stops halfway still counts as lost.
   if (!lost) tie();
-  const here = new Map(local.read().map((task) => [task.id, task]));
   let put: LocalTask[] = [];
   let drop: string[] = [];
 
