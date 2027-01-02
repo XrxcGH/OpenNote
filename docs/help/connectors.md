@@ -53,6 +53,8 @@ Connect Google or Microsoft, then press Ctrl+K and choose Sync pen settings acro
 
 After that, OpenNote keeps the devices in step quietly, about every half hour while it is open. Each pen is its own item, so a pen you add on one device and a different pen you add on another both stay. If you change the same pen on two devices, the newer change is kept. A device that has never synced takes the account's settings the first time, so a new tablet doesn't undo your set. The settings of each physical pen (its buttons and pressure curve) stay on the device they belong to. To stop, choose Stop syncing pen settings on this device.
 
+If you connect another account, the pens on this device and the pens in that account are both kept. A pen you removed in the meantime can come back once.
+
 ### Tasks with Microsoft To Do and Google Tasks
 
 Connect Microsoft or Google, then press Ctrl+K and choose Sync tasks with Microsoft To Do or Sync tasks with Google Tasks. The tasks you keep in Upcoming (the ones you add and check off yourself) and the tasks in the service's main list are matched. The checkbox, the title, and the due date are copied both ways.

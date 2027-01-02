@@ -76,6 +76,7 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 - Task sync keeps a ticked task's time, makes no duplicates after it stops halfway, and never removes tasks at the service because this device lost its list.
 - Task sync makes no duplicates when you go back to an account or a main task list you used before. A task you deleted in the meantime comes back once from there.
 - A task you delete at Google or Microsoft no longer comes back there until the next sync.
+- Syncing pen settings with another account no longer removes the pens on this device. Both sets are kept.
 - WebDAV accounts connect, also on a server with its own port or a local address.
 - Sync with a WebDAV server works when the address has spaces, and makes the folder if it's missing.
 - Large files have enough time to transfer on a slow connection.

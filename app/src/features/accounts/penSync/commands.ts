@@ -4,7 +4,7 @@
 import { getSettings, updateSettings } from '../../../state/settings';
 import { t } from '../../../strings/t';
 import { announce, showToast } from '../../../ui';
-import { connectors } from '../../connectors';
+import { connectors, connectorsStore, refreshConnectors } from '../../connectors';
 import { inkPrefs, setInkPrefs } from '../../ink';
 import type { InkPrefs } from '../../ink';
 import { accountsHost } from '../host';
@@ -71,7 +71,10 @@ async function serviceToUse(): Promise<PenService | null> {
 export async function runPenSync(service: PenService) {
   const host = accountsHost();
   const state = await loadState<PenSyncState>(stateName(service), EMPTY_SYNC, host);
-  const done = await syncPenSettings(channelFor(service, connectors()), thisDevice(), state);
+  await refreshConnectors();
+  const now = connectorsStore.get().items.find((item) => item.id === service)?.state;
+  const connected = now?.kind === 'connected' ? now.connectedUnix : undefined;
+  const done = await syncPenSettings(channelFor(service, connectors()), thisDevice(), state, connected);
   await saveState(stateName(service), done.state, host);
   return done.result;
 }
