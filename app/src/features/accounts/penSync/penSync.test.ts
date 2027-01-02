@@ -235,9 +235,11 @@ describe('a change of account', () => {
       ['a', 'b'],
       ['a', 'b'],
     ]);
-    // The same account, with a pen missing here: it is not removed there.
-    here.state = stateOf([pen('a')]);
+    // The same account, with a pen missing here and the other one changed: nothing is removed, and the change is kept.
+    here.state = stateOf([pen('a', 'Honey')]);
     await syncPenSettings(one.channel, here, old, 1);
+    expect(here.state.pens.find((each) => each.id === 'a')?.color).toBe('Honey');
+    expect((await one.channel.read())?.items['pen:a']?.value).toMatchObject({ color: 'Honey' });
     expect([ids(here.state.pens), one.pens()]).toEqual([
       ['a', 'b'],
       ['a', 'b'],
