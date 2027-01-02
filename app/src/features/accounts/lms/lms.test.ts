@@ -282,7 +282,24 @@ describe('bringing a course in', () => {
     expect(texts().filter((one) => one.startsWith('Due '))).toHaveLength(1);
   });
 
-  it('keeps two schools with the same course number apart, also after an update from an older version', async () => {
+  it('keeps an answer in a block from an older version, which kept no mark of what it wrote', async () => {
+    const { pages } = storage();
+    const page = 'lab-3';
+    const texts = ['Due Friday', 'Write up the results.'];
+    const { blocks } = await updateHeader(pages, page, { blocks: [] }, texts);
+    const open = await pages.open(page, { viewport: null });
+    const answer = 'Write up the results.\n\nThe cells divided.';
+    await open.send({ edits: [{ edit: 'setText', block: blocks[1] ?? '', markdown: answer }] });
+    await open.close();
+    await updateHeader(pages, page, { blocks }, texts);
+    const held = pages.held(page)?.blocks.map((block) => String(block.data.markdown)) ?? [];
+    expect(held.filter((one) => one === 'Due Friday')).toHaveLength(1);
+    expect(held).toContain(answer);
+  });
+});
+
+describe('two schools with the same course number', () => {
+  it('stay apart, also after an update from an older version', async () => {
     const { notes, pages } = storage();
     const placement = { parentId: null, beforeId: null };
     const notebook = await notes.create({ kind: 'notebook', placement, title: 'School' });
@@ -322,20 +339,5 @@ describe('bringing a course in', () => {
       ['History', 'Essay'],
     ]);
     expect(sources).toEqual(['canvas:11', 'canvas:https://two.example.edu:11', 'canvas:11', 'canvas:11']);
-  });
-
-  it('keeps an answer in a block from an older version, which kept no mark of what it wrote', async () => {
-    const { pages } = storage();
-    const page = 'lab-3';
-    const texts = ['Due Friday', 'Write up the results.'];
-    const { blocks } = await updateHeader(pages, page, { blocks: [] }, texts);
-    const open = await pages.open(page, { viewport: null });
-    const answer = 'Write up the results.\n\nThe cells divided.';
-    await open.send({ edits: [{ edit: 'setText', block: blocks[1] ?? '', markdown: answer }] });
-    await open.close();
-    await updateHeader(pages, page, { blocks }, texts);
-    const held = pages.held(page)?.blocks.map((block) => String(block.data.markdown)) ?? [];
-    expect(held.filter((one) => one === 'Due Friday')).toHaveLength(1);
-    expect(held).toContain(answer);
   });
 });

@@ -1,6 +1,5 @@
-//! The file an attachment had before another app saved a change over it. The page's undo brings it back while the
-//! page is open. After that, page history has it, and in a protected section, which has no history, nothing does:
-//! the file itself must then stay for the grace period.
+//! The version of a page, and the file an attachment had, from before an edit to a page that last changed a long time
+//! ago. Both must stay for the whole time the history setting promises, in plain and protected sections.
 
 mod real_core;
 
@@ -17,6 +16,7 @@ use opennote_core::session::notebook::{NodePlacement, NotebookHandle, ParentRef}
 use opennote_core::session::page::PageHandle;
 use opennote_core::store::assets::AssetSource;
 use opennote_core::store::fs::Fs;
+use opennote_core::store::history::Retention;
 use opennote_core::store::layout::DataLayout;
 use opennote_core::store::sealed::SealedFs;
 use opennote_core::store::std_fs::StdFs;
@@ -172,42 +172,33 @@ fn holds(fs: &dyn Fs, dir: &Path, bytes: &[u8]) -> bool {
     })
 }
 
-fn replaced_after_31_days(protected: bool) -> Fixture {
+fn the_version_from_before_an_edit_stays(protected: bool) {
     let (f, old) = Fixture::new(protected);
-    assert!(f.on_disk(BEFORE), "the attachment's file is there");
+    f.core.set_retention(Retention::Days30);
     f.clock.advance(DAY * 31);
     let handle = f.open();
     f.save_back(&handle, old);
     handle.save_now().unwrap();
     handle.close(&f.client).unwrap();
     f.tidy();
-    assert!(f.on_disk(AFTER), "the new version is there");
-    f
-}
-
-#[test]
-fn page_history_keeps_the_file_from_before_a_save_back() {
-    let f = replaced_after_31_days(false);
-    assert!(f.on_disk(BEFORE), "the file from before is still there");
+    assert!(f.on_disk(AFTER), "the new file is there");
     let handle = f.open();
     let versions = handle.history().unwrap();
-    assert!(versions.iter().any(|version| version.assets.len() == 1), "{versions:?}");
+    assert!(
+        versions.iter().any(|version| version.assets == [old]),
+        "the version from before the edit is listed: {versions:?}"
+    );
     handle.close(&f.client).unwrap();
+    assert!(f.on_disk(BEFORE), "its file is there");
     f.core.shutdown(Duration::from_secs(5));
 }
 
 #[test]
-fn a_protected_page_keeps_the_file_from_before_a_save_back_for_the_grace_period() {
-    let f = replaced_after_31_days(true);
-    assert!(
-        f.on_disk(BEFORE),
-        "a file replaced a moment ago is deleted as soon as the page closes, because its age counts from the day \
-         it was attached"
-    );
-    f.clock.advance(DAY * 31);
-    f.open().close(&f.client).unwrap();
-    f.tidy();
-    assert!(!f.on_disk(BEFORE), "31 days after it was replaced, the file goes");
-    assert!(f.on_disk(AFTER), "the new version stays");
-    f.core.shutdown(Duration::from_secs(5));
+fn a_plain_page_keeps_the_version_from_before_an_edit() {
+    the_version_from_before_an_edit_stays(false);
+}
+
+#[test]
+fn a_protected_page_keeps_the_version_from_before_an_edit() {
+    the_version_from_before_an_edit_stays(true);
 }
