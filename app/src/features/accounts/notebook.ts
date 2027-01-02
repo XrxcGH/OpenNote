@@ -105,33 +105,60 @@ export async function replaceMarkdown(
   }
 }
 
+/** A short mark of a text, to tell later whether the person changed what a sync wrote. Spaces and escapes don't count. */
+export function markOf(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of text.replace(/[\s\\]+/g, '')) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+/** The blocks that a sync wrote at the top of a page, and the mark of the text it wrote in each. */
+export interface Header {
+  blocks: string[];
+  /** Absent in a state saved by an older version. */
+  marks?: string[];
+}
+
 /**
- * Replaces blocks that this code wrote at the top of a page with new text blocks, which go to the top again. The
- * blocks the person wrote below stay where they are. Answers the new IDs.
+ * Brings the blocks that this code wrote at the top of a page in step with new texts. A block whose text is still the
+ * same at the service stays as it is, with what the person wrote in it. One that is no longer needed goes, unless the
+ * person changed it. Answers the blocks there are now.
  */
-export async function replaceHeader(
+export async function updateHeader(
   pages: PagesClient,
   pageId: string,
-  blockIds: readonly string[],
-  markdown: readonly string[],
-): Promise<string[]> {
+  header: Header,
+  texts: readonly string[],
+): Promise<Required<Header>> {
   const open = await pages.open(pageId, { viewport: null });
   try {
-    const present = blockIds.filter((id) => open.initial.blocks.some((block) => block.id === id));
-    if (present.length > 0) await open.send({ edits: [{ edit: 'deleteBlocks', blocks: present }] });
-    const first = open.initial.blocks.find((block) => !present.includes(block.id));
-    const made: string[] = [];
-    let previous: string | undefined;
-    for (const text of markdown) {
+    const there = new Map(open.initial.blocks.map((block) => [block.id, markOf(String(block.data.markdown ?? ''))]));
+    const wanted = texts.map(markOf);
+    // Without a mark, only a text that is still wanted is known to be the sync's own. Any other may hold the person's.
+    const earlier = header.blocks.flatMap((id, at) => {
+      const now = there.get(id);
+      return now === undefined ? [] : [{ id, now, wrote: header.marks?.[at] ?? (wanted.includes(now) ? now : null) }];
+    });
+    const old = earlier.filter((one) => one.now === one.wrote && !wanted.includes(one.now)).map((one) => one.id);
+    if (old.length > 0) await open.send({ edits: [{ edit: 'deleteBlocks', blocks: old }] });
+    const first = open.initial.blocks.find((block) => !old.includes(block.id));
+    const blocks: string[] = [];
+    for (const [at, text] of texts.entries()) {
+      const same = earlier.find((one) => one.wrote === wanted[at] && !blocks.includes(one.id));
+      if (same) {
+        blocks.push(same.id);
+        continue;
+      }
       const id = newId();
-      const block: NewBlock = { id, type: 'text', data: { markdown: text } };
+      const previous = blocks.at(-1);
       const place = previous ? { after: previous } : first ? { before: first.id } : {};
-      await open.send({ edits: [{ edit: 'insertBlock', block, ...place }] });
-      made.push(id);
-      previous = id;
+      await open.send({
+        edits: [{ edit: 'insertBlock', block: { id, type: 'text', data: { markdown: text } }, ...place }],
+      });
+      blocks.push(id);
     }
     await open.saveNow();
-    return made;
+    return { blocks, marks: wanted };
   } finally {
     await open.close();
   }

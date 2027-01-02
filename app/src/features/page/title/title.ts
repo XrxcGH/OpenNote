@@ -3,10 +3,13 @@
 // name comes from its text, and the placeholder sits on a role that allows one. Typing sends setPage with the
 // title, coalesced as typing. Enter, or Arrow Down at its end, moves into the page.
 import { t } from '../../../strings/t';
+import { showToast } from '../../../ui/toast';
 import styles from './title.module.css';
 
 /** Typing in the title is sent this long after the last key, or at once on blur or Enter. */
 export const TITLE_FLUSH_MS = 300;
+/** The most a page title can be (crates/core/src/limits.rs), counted as the core counts: by code point. */
+export const TITLE_MAX_CHARS = 1_000;
 
 export interface TitleOptions {
   title: string;
@@ -31,6 +34,20 @@ export interface TitleBand {
   /** The title that waits to be sent, counted as sent from now, or null. */
   take(): string | null;
   destroy(): void;
+}
+
+/** Cuts a title that is too long for the core, in the field too, and says so. */
+function withinLimit(textbox: HTMLElement, title: string): string {
+  const chars = [...title];
+  if (chars.length <= TITLE_MAX_CHARS) return title;
+  const cut = chars.slice(0, TITLE_MAX_CHARS).join('').trimEnd();
+  textbox.textContent = cut;
+  if (textbox.ownerDocument.activeElement === textbox) {
+    textbox.ownerDocument.getSelection()?.selectAllChildren(textbox);
+    textbox.ownerDocument.getSelection()?.collapseToEnd();
+  }
+  showToast({ id: 'page-title-long', message: t('page.title.tooLong'), tone: 'danger' });
+  return cut;
 }
 
 function caretAtEnd(textbox: HTMLElement): boolean {
@@ -82,7 +99,7 @@ export function createTitle(world: HTMLElement, options: TitleOptions): TitleBan
   const take = () => {
     window.clearTimeout(timer);
     timer = 0;
-    const title = (textbox.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const title = withinLimit(textbox, (textbox.textContent ?? '').replace(/\s+/g, ' ').trim());
     if (title === sent) return null;
     sent = title;
     return title;

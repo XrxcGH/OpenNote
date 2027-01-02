@@ -13,12 +13,12 @@ export interface GTask {
 export function addGoogleTasks(
   server: MockServer,
   initial: GTask[] = [],
-  options: { pageSize?: number; clock?: () => string; listId?: string } = {},
+  options: { pageSize?: number; clock?: () => string; listId?: string; firstId?: number } = {},
 ) {
   const tasks = new Map<string, GTask>(initial.map((task) => [task.id, task]));
   const clock = options.clock ?? (() => new Date().toISOString());
   const size = options.pageSize ?? 2;
-  let next = 100;
+  let next = options.firstId ?? 100;
   const base = 'tasks.googleapis.com/tasks/v1/lists/@default/tasks';
   server.route('GET tasks.googleapis.com/tasks/v1/users/@me/lists/@default', () => ({
     json: { id: options.listId ?? 'GLIST' },

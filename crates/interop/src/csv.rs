@@ -108,9 +108,10 @@ impl Iterator for Rows<'_> {
                     self.push(&mut row, &mut field);
                     was_quoted = false;
                 }
-                '\r' => {}
-                '\n' if row.is_empty() && field.is_empty() && !was_quoted => {}
-                '\n' => {
+                // Half of a Windows line end. Alone, it ends a line, as older Mac programs write it.
+                '\r' if self.chars.peek() == Some(&'\n') => {}
+                '\n' | '\r' if row.is_empty() && field.is_empty() && !was_quoted => {}
+                '\n' | '\r' => {
                     self.push(&mut row, &mut field);
                     return Some(row);
                 }
@@ -131,7 +132,7 @@ fn detect_separator(text: &str) -> char {
     for c in text.chars() {
         match c {
             '"' => quoted = !quoted,
-            '\n' if !quoted => break,
+            '\n' | '\r' if !quoted => break,
             ',' if !quoted => counts[0] += 1,
             ';' if !quoted => counts[1] += 1,
             '\t' if !quoted => counts[2] += 1,
@@ -180,6 +181,17 @@ mod tests {
                 vec!["Bob", ""],
             ]
         );
+    }
+
+    #[test]
+    fn a_row_ends_at_any_kind_of_line_end() {
+        for text in ["a;b\r1,5;2\r3;4", "a;b\r\n1,5;2\r\n3;4\r\n", "a;b\n1,5;2\n\n3;4"] {
+            assert_eq!(
+                parse(text).rows,
+                vec![vec!["a", "b"], vec!["1,5", "2"], vec!["3", "4"]],
+                "{text:?}"
+            );
+        }
     }
 
     #[test]

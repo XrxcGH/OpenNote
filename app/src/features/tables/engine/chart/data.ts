@@ -69,7 +69,9 @@ function readPoints(table: Table, rows: readonly number[], xy: [number, number],
   let skipped = 0;
   for (const r of rows) {
     const cells = table.rows[r].cells;
-    const [xv, yv] = [cells[x].value, cells[y].value];
+    // A number typed in a column that reads as text counts, as it does for SUM. Categories keep the shown text.
+    const xv = asText ? cells[x].value : (cells[x].number ?? cells[x].value);
+    const yv = cells[y].number ?? cells[y].value;
     if (xv === null || xv === '' || isError(xv) || (!asText && !isNumber(xv))) continue;
     if (!isNumber(yv)) {
       skipped++;

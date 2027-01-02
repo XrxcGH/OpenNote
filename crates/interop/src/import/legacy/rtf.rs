@@ -369,4 +369,10 @@ mod tests {
         }
         assert!(read(b"plain text").is_err());
     }
+
+    #[test]
+    fn an_emoji_brings_no_question_mark() {
+        let got = blocks(r"{\rtf1\ansi\uc1 Hi \u-10179?\u-8704? there\par}");
+        assert_eq!(got, [Block::Paragraph(vec![Inline::text("Hi \u{1F600} there")])]);
+    }
 }

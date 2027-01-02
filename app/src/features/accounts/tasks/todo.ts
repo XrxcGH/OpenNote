@@ -7,7 +7,8 @@ import type { RemoteTask, TaskFields, TasksApi } from './types';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0/me/todo/lists';
 const ACCESS = ['tasksWrite'] as const;
-const MAX_PAGES = 30;
+/** Far more than anyone has. Reading on past it would only be a service that repeats itself. */
+const MAX_PAGES = 500;
 
 interface TodoTask {
   id: string;
@@ -47,7 +48,7 @@ function body(fields: TaskFields, zone: string): Record<string, unknown> {
   };
 }
 
-export function microsoftTodo(client: ConnectorsClient, zone: string): TasksApi {
+export function microsoftTodo(client: ConnectorsClient, zone: string, maxPages = MAX_PAGES): TasksApi {
   const headers = { Prefer: `outlook.timezone="${zone}"` };
   let listId: string | null = null;
 
@@ -89,7 +90,7 @@ export function microsoftTodo(client: ConnectorsClient, zone: string): TasksApi 
       const found: RemoteTask[] = [];
       let url: string | null = await tasksUrl();
       let query: Record<string, string | number> | undefined = { $top: 100 };
-      for (let page = 0; url && page < MAX_PAGES; page += 1) {
+      for (let page = 0; url && page < maxPages; page += 1) {
         const reply: { data?: Page<TodoTask> } = await requestConnector<Page<TodoTask>>(
           'microsoft',
           [...ACCESS],
@@ -100,6 +101,8 @@ export function microsoftTodo(client: ConnectorsClient, zone: string): TasksApi 
         url = reply.data?.['@odata.nextLink'] ?? null;
         query = undefined;
       }
+      // A task that was not read would look deleted there, and be removed here.
+      if (url) throw new ConnectorHttpError(413, JSON.stringify({ error: { message: 'There are too many tasks.' } }));
       return found;
     },
     async create(fields) {

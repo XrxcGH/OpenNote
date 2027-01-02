@@ -2,10 +2,10 @@
 
 use opennote_core::Timestamp;
 
-use super::body::{Item, Kind, Para};
+use super::body::{Fmt, Item, Kind, Para};
 use super::styles::StyleKind;
 use crate::dates::parse_long_date;
-use crate::doc::plain_text;
+use crate::doc::{plain_text, Inline};
 use crate::import::dateline::{looks_like_date, looks_like_time};
 
 /// How to cut a document into pages.
@@ -159,7 +159,7 @@ fn first_line(items: &[Item]) -> Option<&Para> {
 }
 
 fn short_line(para: &Para) -> bool {
-    !matches!(para.kind, Kind::ListItem { .. }) && plain_text(&para.inlines).trim().chars().count() <= 100
+    !matches!(para.kind, Kind::ListItem { .. }) && words(para).chars().count() <= 100
 }
 
 fn page(mut items: Vec<Item>, cut: Cut) -> RawPage {
@@ -214,10 +214,56 @@ fn take_first_line(items: &mut Vec<Item>, test: impl Fn(&Para) -> bool) -> (Opti
     if !test(para) || !short_line(para) && para.kind != Kind::Styled(StyleKind::Title) {
         return (None, Vec::new());
     }
-    let text = plain_text(&para.inlines).trim().to_owned();
+    let text = words(para);
+    if text.is_empty() {
+        return (None, Vec::new());
+    }
     let bookmarks = para.bookmarks.clone();
-    items.remove(index);
-    (Some(text).filter(|t| !t.is_empty()), bookmarks)
+    if let Some(Item::Para(para)) = items.get_mut(index) {
+        para.inlines = left_by_title(&para.inlines);
+        if para.inlines.iter().all(is_picture) {
+            // Pictures alone are no heading.
+            para.kind = Kind::default();
+            para.fmt = Fmt::default();
+        }
+        if para.inlines.is_empty() {
+            items.remove(index);
+        }
+    }
+    (Some(text), bookmarks)
+}
+
+/// The text of a paragraph, without the descriptions of its pictures and the TeX of its equations.
+fn words(para: &Para) -> String {
+    let text: Vec<Inline> = para
+        .inlines
+        .iter()
+        .filter(|i| !is_picture(i) && !is_math(i))
+        .cloned()
+        .collect();
+    plain_text(&text).trim().to_owned()
+}
+
+fn is_picture(inline: &Inline) -> bool {
+    matches!(inline, Inline::Image { .. })
+}
+
+fn is_math(inline: &Inline) -> bool {
+    matches!(inline, Inline::Text { marks, .. } if marks.math)
+}
+
+/// What stays on the page when a line becomes the title, which holds only text: its pictures, or the whole line when
+/// it has an equation, a note, a comment, or a suggestion.
+fn left_by_title(line: &[Inline]) -> Vec<Inline> {
+    let marked = line.iter().any(is_math)
+        || line.iter().any(|i| match i {
+            Inline::Note { .. } => true,
+            Inline::Text { marks, .. } => {
+                !marks.comments.is_empty() || marks.insertion.is_some() || marks.deletion.is_some()
+            }
+            _ => false,
+        });
+    line.iter().filter(|i| marked || is_picture(i)).cloned().collect()
 }
 
 /// OneNote writes the page's date, then its time, under the title. Reads and removes them.
@@ -256,7 +302,6 @@ fn take_date_lines(items: &mut Vec<Item>) -> Option<Timestamp> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::doc::Inline;
 
     fn para(kind: StyleKind, text: &str) -> Item {
         Item::Para(Para {

@@ -45,6 +45,8 @@ pub(super) struct Cached {
 
 #[derive(Default)]
 pub(super) struct State {
+    /// Whether the connections file has been read. Until it has, nothing is written over it.
+    pub loaded: bool,
     pub connections: BTreeMap<String, Connection>,
     pub access: HashMap<String, Cached>,
     /// The cancel flag of each sign-in that is waiting for the browser.
@@ -115,8 +117,7 @@ impl Connectors {
     }
 
     pub fn with(parts: Parts) -> Connectors {
-        let connections = files::read_connections(&parts.connections_file);
-        Connectors(Arc::new(Inner {
+        let connectors = Connectors(Arc::new(Inner {
             config_file: parts.config_file,
             connections_file: parts.connections_file,
             registry: parts.registry,
@@ -126,16 +127,24 @@ impl Connectors {
             offline: parts.offline,
             now: parts.now,
             wait: parts.wait,
-            state: Mutex::new(State {
-                connections,
-                ..State::default()
-            }),
+            state: Mutex::default(),
             refreshing: Mutex::default(),
-        }))
+        }));
+        // Read the connections now, as the app starts.
+        drop(connectors.lock());
+        connectors
     }
 
+    /// The state, with the connections file read. A file that couldn't be read is tried again each time.
     pub(super) fn lock(&self) -> MutexGuard<'_, State> {
-        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
+        let mut state = self.0.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if !state.loaded {
+            if let Ok(connections) = files::read_connections(&self.0.connections_file) {
+                state.connections = connections;
+                state.loaded = true;
+            }
+        }
+        state
     }
 
     pub(super) fn now(&self) -> u64 {
@@ -156,6 +165,9 @@ impl Connectors {
 
     /// Writes the connections file from the state that is passed in.
     pub(super) fn save(&self, state: &State, id: &str) -> Result<()> {
+        if !state.loaded {
+            return Err(ConnectorError::new(Failure::Storage, id));
+        }
         files::write_connections(&self.0.connections_file, &state.connections).map_err(|error| {
             ::log::warn!("Couldn't save the connections file: {error}");
             ConnectorError::new(Failure::Storage, id)
@@ -166,7 +178,7 @@ impl Connectors {
     pub(super) fn policy(&self, def: &ConnectorDef, base_url: Option<&str>) -> HostPolicy {
         let school = base_url
             .and_then(|base| url::Url::parse(base).ok())
-            .and_then(|base| base.host_str().map(str::to_owned));
+            .and_then(|base| super::http::host_and_port(&base));
         HostPolicy::new(def.hosts.iter().map(|host| (*host).to_owned()).chain(school))
     }
 

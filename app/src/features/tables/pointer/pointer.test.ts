@@ -24,6 +24,8 @@ import type { SmartData } from '../smart/data';
 import { buildDecorations, displayKey, displayPlugin, errorLabel } from '../smart/display';
 import { buildModel } from '../smart/model';
 import { fill, selectRange } from './actions';
+import { applyTableOp } from '../../../editor/commands/tables';
+import '../sheet/structure/hooks';
 import { attachPointerLayer } from './layer';
 import type { PointerLayer } from './layer';
 import { activePointer } from './active';
@@ -228,6 +230,51 @@ describe('a range over a filtered-out row', () => {
     other.select('B1', 'B3');
     run(other, 'table.sheet.fillDown');
     expect(column(other)).toEqual(['1', '2', '1']);
+  });
+
+  it('deletes and types over only the rows that show, with document keys', () => {
+    const doc = (sheet: Mounted) => {
+      runSheetCommand(sheet.editor.view, { spreadsheet: true, announce: () => {} }, 'table.sheet.documentKeys');
+      filterOut(sheet);
+      sheet.select('B1', 'B3');
+    };
+    const press = (sheet: Mounted, key: string) =>
+      sheet.editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const erased = mount(rows);
+    doc(erased);
+    press(erased, 'Delete');
+    expect(column(erased)).toEqual(['', '2', '']);
+    const typed = mount(rows);
+    doc(typed);
+    const { view } = typed.editor;
+    const { from, to } = view.state.selection;
+    view.someProp('handleTextInput', (f) => f(view, from, to, 'x', () => view.state.tr));
+    expect(column(typed)).toEqual(['', '2', 'x']);
+    const broken = mount(rows);
+    doc(broken);
+    press(broken, 'Enter');
+    expect(column(broken)[1]).toBe('2');
+  });
+
+  it('refuses to merge or shift cells where a filtered-out row would change', () => {
+    const sheet = mount(rows);
+    const { view } = sheet.editor;
+    // A change to the text gives the rows their IDs.
+    view.dispatch(view.state.tr.insertText('!', 4));
+    const ids: string[] = [];
+    view.state.doc.firstChild!.forEach((row) => ids.push(row.attrs.rowId as string));
+    const data = {
+      header: false,
+      columns: COL_IDS.slice(0, 2).map((id) => ({ id, width: 100 })),
+      rows: ids.map((id, r) => ({ id, cells: { c0: { markdown: `${r}` }, c1: { markdown: `${r}` } } })),
+    };
+    const box = { row1: 0, col1: 0, row2: 2, col2: 0 };
+    const merge = { op: 'mergeCells', mode: 'merge', box } as const;
+    const shift = { op: 'deleteCells', shift: 'up', box: { ...box, row2: 0 } } as const;
+    expect(applyTableOp(data, { row: 0, column: 0 }, merge)).not.toBeNull();
+    filterOut(sheet);
+    expect(applyTableOp(data, { row: 0, column: 0 }, merge)).toBeNull();
+    expect(applyTableOp(data, { row: 0, column: 0 }, shift)).toBeNull();
   });
 
   it('continues a series with the fill handle past the row', async () => {

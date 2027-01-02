@@ -57,7 +57,11 @@ impl FolderBackend {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
-            let Ok(kind) = entry.file_type() else { continue };
+            let kind = match entry.file_type() {
+                Ok(kind) => kind,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(storage(error)),
+            };
             if kind.is_symlink() {
                 continue;
             }
@@ -127,9 +131,11 @@ impl Backend for FolderBackend {
 
     fn exists(&self, name: &str) -> Result<bool> {
         check(name)?;
-        Ok(fs::symlink_metadata(self.path(name))
-            .map(|m| m.file_type().is_file())
-            .unwrap_or(false))
+        match fs::symlink_metadata(self.path(name)) {
+            Ok(meta) => Ok(meta.file_type().is_file()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(storage(error)),
+        }
     }
 
     fn list(&self, prefix: &str) -> Result<Vec<String>> {
@@ -208,6 +214,18 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
             .collect();
         assert!(leftovers.is_empty(), "no temporary files stay behind");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_blob_that_cannot_be_looked_up_is_an_error_and_not_missing() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let store = FolderBackend::new(dir.path()).expect("folder");
+        // A file where a folder belongs: the system answers \"not a directory\", as a share that is going away answers
+        // with errors of its own.
+        fs::write(dir.path().join("c"), b"x").expect("write");
+        assert!(store.exists("c/ab/ab01").is_err());
+        assert!(!store.exists("vault").expect("not there"));
     }
 
     #[test]

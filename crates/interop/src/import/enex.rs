@@ -19,7 +19,7 @@ use super::files::find_files;
 use super::placement::{decode_resources, Placement};
 use super::xmltree;
 use crate::dates::parse_date;
-use crate::doc::{Block, Inline, Marks};
+use crate::doc::{Block, Inline, Item, Marks};
 use crate::error::{InteropError, Result};
 use crate::page_builder::PageBuilder;
 use crate::report::{PageReport, Report, ReportKind};
@@ -70,7 +70,16 @@ fn import_enex_folder(dir: &Path, env: &ImportEnv<'_>, sink: &mut dyn ImportSink
         let mut sections = Vec::new();
         let mut offset = 0;
         for ((path, section_name), size) in files.iter().zip(&sizes) {
-            let file = File::open(path).map_err(|e| InteropError::io(path, e))?;
+            let file = match File::open(path) {
+                Ok(file) => file,
+                Err(error) => {
+                    report
+                        .general
+                        .skipped(section_name.clone(), InteropError::io(path, error).to_string());
+                    offset += size;
+                    continue;
+                }
+            };
             let read = Arc::new(AtomicU64::new(0));
             let counted = Counting {
                 inner: BufReader::new(file),
@@ -247,6 +256,7 @@ impl Importer<'_, '_> {
         let mut placement = Placement::new(&mut builder, resources);
         placement.place(pieces);
         placement.finish(&mut report);
+        add_tasks(&mut builder, raw.tasks, raw.has_task_details, &mut report);
         add_source(&mut builder, &raw.source_url, &mut report);
         describe_converter(&converter.stats, raw.has_details, &mut report);
         let imported = match builder.finish() {
@@ -262,6 +272,37 @@ impl Importer<'_, '_> {
         self.report.add_page(report);
         Ok(())
     }
+}
+
+/// Adds the note's tasks as a task list at the end.
+fn add_tasks(builder: &mut PageBuilder<'_>, tasks: Vec<(bool, String)>, details: bool, report: &mut PageReport) {
+    if tasks.is_empty() {
+        return;
+    }
+    let count = ("task", "tasks");
+    report.simplified_count(
+        tasks.len(),
+        count,
+        "They were added at the end of the page as a task list.",
+    );
+    if details {
+        report.skipped(
+            "due dates, reminders, and flags of tasks",
+            "OpenNote has no place for them yet.",
+        );
+    }
+    let items = tasks
+        .into_iter()
+        .map(|(done, title)| Item {
+            task: Some(done),
+            blocks: vec![Block::Paragraph(vec![Inline::text(title)])],
+        })
+        .collect();
+    builder.push_blocks(vec![Block::List {
+        ordered: false,
+        start: 1,
+        items,
+    }]);
 }
 
 /// Adds the web address a clipped note came from, as a link at the end.
@@ -283,6 +324,7 @@ fn describe_converter(stats: &super::enml::EnmlStats, has_details: bool, report:
         styled,
         "OpenNote keeps bold, italic, underline, and color only.",
     );
+    stats.describe_tables(report);
     let remote = ("image on the web", "images on the web");
     report.simplified_count(
         stats.remote_images,

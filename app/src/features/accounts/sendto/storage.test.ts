@@ -114,6 +114,43 @@ describe('WebDAV', () => {
     expect(server.requests.filter((one) => one.method === 'PUT').at(-1)?.headers['if-none-match']).toBeUndefined();
   });
 
+  it('works when the address of the server has escaped characters', async () => {
+    for (const [address, root] of [
+      ['https://files.example.org/dav/sam%40example.org/', '/dav/sam@example.org'],
+      ['https://files.example.org/dav/Sam%20Smith/', '/dav/Sam Smith'],
+      ['https://files.example.org/dav/100%25/', '/dav/100%'],
+    ] as const) {
+      const server = new MockServer();
+      const { files } = addWebdav(server, [`${root}/School`, `${root}/School/50% done`], { root });
+      const { client, host, local } = await rig('webdav', server, { ...connect, baseUrl: address });
+      const webdav = webdavDestination({ client, host });
+      expect(await webdav.folders(null)).toEqual([{ id: `${root}/School`, name: 'School' }]);
+      expect((await webdav.folders(`${root}/School`)).map((one) => one.name)).toEqual(['50% done']);
+      expect(await webdav.folders(`${root}/School/50% done`)).toEqual([]);
+      await sendFile(webdav, local, options(host));
+      expect([...files.keys()]).toEqual([`${root}/Notes.docx`]);
+    }
+  });
+
+  it('reads a folder name with characters that XML escapes', () => {
+    const row = (href: string) =>
+      `<d:response><d:href>${href}</d:href><d:resourcetype><d:collection/></d:resourcetype></d:response>`;
+    const xml = `<d:multistatus xmlns:d="DAV:">${row('/dav/')}${row('/dav/R&amp;D/')}${row('/dav/A&#38;B/')}</d:multistatus>`;
+    expect(foldersIn(xml, '/dav/').map((one) => one.name)).toEqual(['A&B', 'R&D']);
+  });
+
+  it('never writes over a file on a server that ignores "only if nothing is there"', async () => {
+    const server = new MockServer();
+    const { files } = addWebdav(server, [], { lax: true });
+    const { client, host, local } = await rig('webdav', server, connect);
+    const webdav = webdavDestination({ client, host });
+    await sendFile(webdav, local, options(host));
+    await host.tempWrite('Notes.docx', { kind: 'text', text: 'FILE-2' });
+    await sendFile(webdav, local, options(host, { node: 'page2' }));
+    expect(files.get('/dav/Notes.docx')?.content).toBe('FILE-1');
+    expect(files.get('/dav/Notes (1).docx')?.content).toBe('FILE-2');
+  });
+
   it('sends to the top of the server when no folder is chosen', async () => {
     const server = new MockServer();
     const { files } = addWebdav(server, []);

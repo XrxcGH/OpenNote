@@ -23,7 +23,12 @@ impl Engine {
     pub fn trust_storage(&self) -> Result<()> {
         let mut state = self.state()?;
         let (newest, own) = self.heads()?;
-        state.seen = newest.into_iter().filter(|(d, _)| *d != self.device).collect();
+        // Only what this device merged stays seen: a head it has not read yet is still read by the next round.
+        state.seen = newest
+            .into_iter()
+            .filter_map(|(device, now)| Some((state.seen.get(&device).copied()?.min(now), device)))
+            .map(|(seen, device)| (device, seen))
+            .collect();
         state.promised.clear();
         state.vault = vault::status(self.backend.as_ref(), &self.keys)?.generation;
         let generation = super::later(state.generation.max(own.last().copied().unwrap_or(0)), 1)?;

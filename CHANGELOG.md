@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Contents
 
 - [Unreleased](#unreleased)
+- [0.1.0-beta.17](#010-beta17---2027-01-01)
 - [0.1.0-beta.16](#010-beta16---2026-12-31)
 - [0.1.0-beta.15](#010-beta15---2026-12-20)
 - [0.1.0-beta.14](#010-beta14---2026-12-19)
@@ -21,11 +22,128 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 Nothing yet.
 
+## 0.1.0-beta.17 - 2027-01-01
+
+Beta 17 fixes most of the problems that beta 16 listed for it, in tables, sync, imports, and protected sections. Update every device you use OpenNote on.
+
+Beta 13 and beta 14 don't find this update on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. Then choose **Check for updates**.
+
+### Before you use it
+
+- **Keep your own copy of your notes.** This is still a beta.
+- **Check the tables you edited on a slow or busy PC.** In beta 16, your first click into a table could be lost. What you typed next then replaced the text in another cell, usually the first one.
+- **Look at your task list before you update, if you sync tasks.** If it's empty or tasks are missing, open Settings, then **Connectors**, and choose **Disconnect** on the Google or Microsoft card first. Stay disconnected until you have copied the missing tasks from the service. Otherwise OpenNote can remove them there too: task sync runs by itself about a minute after OpenNote starts.
+- **Deleting all your notes doesn't delete them from sync.** They come back, because sync takes an empty notes folder for a missing one.
+- **If you update from beta 14 or earlier, read [what to know before beta 16](https://github.com/XrxcGH/OpenNote/blob/main/CHANGELOG.md#010-beta16---2026-12-31) too.** It covers deleted notes and tasks that come back once, sections you protected just before the update, and cloud copies that you need to send again.
+- **Import a file again if something was missing from it.** Notes you already imported don't change.
+
+### Not tested
+
+- **By hand:** nobody has used most of OpenNote by hand yet, pen and touch included. Automated tests check it.
+- **Updating with real or large notebooks.** Copy your notes folder before you update.
+- **macOS:** automated tests only, and updating there isn't tested.
+- **32-bit Windows and Windows on Arm:** these files are built and checked, but no test starts them.
+- **Real accounts:** signing in to Google, Microsoft, Dropbox, or Box, and syncing with them.
+- **Speed on a laptop.** Only GitHub's computers measured it.
+
+### Known problems
+
+- **If OpenNote says that it couldn't save a text box, stay on the page.** Copy the text somewhere else first. If you open another page, what you typed there since the last save can be lost. We found this by reading the code and haven't seen it happen.
+- If an ink file is missing or damaged, a page version you restore comes back without that ink, and OpenNote doesn't say so. The page from before is still in its history.
+- Keep OpenNote open if a protected section locked before your last changes were saved, for example when the PC went to sleep. They come back when you unlock the section.
+- If you remove a section's protection while another device changes that section, it stays protected. Its readable files stay on the device where you removed the protection until you unlock the section there again.
+- Sorting, filters, and conditional formats still read a number you typed in a column that also holds text as text. Totals, formulas, and charts count it.
+- If you close OpenNote while sync setup is stuck, the new recovery key can be lost.
+- In a narrow window, the bar for formatting cells sometimes stays hidden after you select cells. Select them again.
+- The first key you type in a very large table right after OpenNote starts, and very fast typing on a large page, can take slightly longer than one frame at 60 Hz to show.
+
+### Changed
+
+- You can't remove a section's protection while another version that sync kept still needs its password. OpenNote asks you to switch to that version or remove it first.
+- While a filter hides rows that would change or move, OpenNote no longer merges, inserts, or deletes cells. Clear the filter first.
+- When you update a copy on a cloud service and someone else changed it there, OpenNote asks before it replaces their changes. Automatic updates leave such a copy alone and tell you.
+- A number you typed in a column that also holds text now counts as a number, as in Excel. A lookup for the text "5" no longer finds it.
+
+### Fixed
+
+#### Sync, tasks, and connected services
+
+- A notebook whose folder you replaced with a link is no longer deleted on your other devices.
+- A page you restore more than a week after you deleted it reaches your other devices.
+- "Trust the storage as it is" no longer leaves out what other devices synced just before.
+- Sharing to Slack or Teams, and handing in an assignment, send only the page you started from.
+- A course or Readwise sync keeps what you typed in the blocks it made.
+- Task sync keeps a ticked task's time, makes no duplicates after it stops halfway, and never removes tasks at the service because this device lost its list.
+- Task sync makes no duplicates when you go back to an account or a main task list you used before. A task you deleted in the meantime comes back once from there.
+- A task you delete at Google or Microsoft no longer comes back there until the next sync.
+- Syncing pen settings with another account no longer removes the pens on this device. Both sets are kept.
+- WebDAV accounts connect, also on a server with its own port or a local address.
+- Sync with a WebDAV server works when the address has spaces, and makes the folder if it's missing.
+- Large files have enough time to transfer on a slow connection.
+- If you change accounts while OpenNote renews a sign-in, it no longer uses the old account.
+- A damaged or locked connections file no longer makes OpenNote forget your accounts.
+- If sync setup stops halfway, OpenNote still shows the new recovery key when you try again before you close the app.
+
+#### Importing
+
+- Word: equations, symbols, a picture at the start of a page, and rows in content controls come over. Numbered lists in tables count on.
+- PowerPoint: text and tables with equations come over as text and math. The report counts the equations that can't.
+- Lists, code, quotes, and tables inside table cells come over from Evernote, web pages, and Word. Cells after a merged cell stay in their column.
+- Markdown: a note that starts with a line of three hyphens keeps its text. The report shows the properties that OpenNote has no place for.
+- Email: every part of the text comes over once, and attachments keep their names.
+- Notion: rows that a view hides and date ranges come over, and a large export in several ZIP files imports as one notebook.
+- OneNote: pictures, files, and tables inside a table come over. A page that fails halfway leaves no half page behind.
+- Anki: every field of a note comes over, not only the first two. A package with a % in a picture's name imports, and importing a deck again makes no duplicates.
+- Spreadsheets: very small numbers no longer become 0, and times no longer become dates.
+- OpenDocument: deleted text and comments no longer come in as ordinary text. Lists in tables and text boxes keep their numbers.
+- Files in a ZIP file whose names differ only in capitals or special characters all come over.
+- One file that is too big, or a folder that can't be read, no longer stops an import. The report names what was left out.
+- Encrypted Evernote text no longer leaves unreadable characters in code blocks.
+
+#### Protected sections
+
+- A section opens again after OpenNote stopped while it was switching to the section's other version. Another device that opens the notebook during the switch changes nothing.
+- A password or Windows Hello change that fails no longer takes effect later, so the old password keeps opening the section.
+- A section whose section file is damaged stays protected and says so. Before, it could turn into an empty, readable section.
+- A note that another program changes while you protect or unlock its section is kept and encrypted too, instead of being lost.
+- Handwriting and attachments left readable without their page, and pages left by a copy or move that stopped halfway, are encrypted at the next unlock.
+- Changes that can't be applied to a protected page after a crash are kept encrypted, not in a readable file.
+- Switching to a section's other version removes the readable copies of attachments you opened.
+
+#### Tables
+
+- Deleting, typing, and filling no longer change rows that a filter hides.
+- Totals, formulas, and charts count a number you typed in a column that also holds text.
+- Dragging the fill handle from a date such as 12/31/2026 counts up the days, not the years.
+- Ctrl+D and other table keys that you press while a table still loads run once it's ready.
+- A click on a cell is no longer lost when the formula bar redraws the table at that moment.
+- On a slow or busy PC, your first click into a table is no longer lost. What you typed next could replace the text in another cell, usually the first one. Check the tables you edited on a slow PC with an earlier beta.
+- The first key you type in a very large table shows faster than before.
+
+#### Typing and editing
+
+- A page title or property that couldn't be saved is kept and sent again, also after you switch pages. OpenNote stays open until it's saved.
+- A page title stops at 1,000 characters and says so. Before, a longer one was never saved.
+- A text box that you cut or copy keeps its tags, paragraph formatting, lists, and comments.
+- Closing OpenNote no longer loses the last half second you typed in a Code studio that has its own window.
+- A click in text is no longer lost when the page redraws at that moment.
+- The question about crash reports waits for a pause in your typing.
+- A code block no longer stays without colors after a slow moment.
+
+#### Exporting, sharing, and updates
+
+- Updating a LaTeX copy no longer replaces the .tex file with a ZIP file once the page has pictures.
+- "Update the copy" follows a copy that was saved under a new name.
+- A web export no longer loses a page titled "index".
+- When you share files to OpenNote, it names the ones it left out.
+- Importing a canvas asks before it replaces yours, and says what doesn't fit.
+- After the move to the Beta channel, OpenNote looks for updates soon, not up to six hours later.
+
 ## 0.1.0-beta.16 - 2026-12-31
 
 Beta 16 fixes the serious problems in beta 14 and earlier that could lose or change notes. Update every device you use OpenNote on.
 
-Beta 13 and beta 14 don't find this update on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. Beta 15 wasn't released, so its [changes](https://github.com/XrxcGH/OpenNote/blob/main/CHANGELOG.md#010-beta15---2026-12-20) come with this beta: the 64-bit Windows exe starts without the Visual C++ Redistributable, and Apple silicon Macs no longer call the app damaged.
+Beta 13 and beta 14 don't find this update on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. Then choose **Check for updates**. Beta 15 wasn't released, so its [changes](https://github.com/XrxcGH/OpenNote/blob/main/CHANGELOG.md#010-beta15---2026-12-20) come with this beta: the 64-bit Windows exe starts without the Visual C++ Redistributable, and Apple silicon Macs no longer call the app damaged.
 
 ### Before you use it
 

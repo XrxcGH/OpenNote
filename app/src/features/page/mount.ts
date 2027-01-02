@@ -304,7 +304,8 @@ function titleBand(world: HTMLElement, parts: TitleParts, options: MountOptions)
     band: options.title.band ?? null,
     readOnly: page.readOnly !== null,
     send(title) {
-      void sync.send(batch(title));
+      // The queue holds a refused title and reports it.
+      void sync.send(batch(title)).catch(() => undefined);
       options.title?.onSend?.(title);
     },
     enterPage() {
@@ -319,6 +320,21 @@ function titleBand(world: HTMLElement, parts: TitleParts, options: MountOptions)
     return batch(title);
   });
   return { ...band, destroy: () => (untrack(), band.destroy()) };
+}
+
+/** The title band. A title the core refused on an earlier visit shows again in place of `text`, and is sent again. */
+function keptTitleBand(world: HTMLElement, parts: TitleParts, options: MountOptions): TitleBand | null {
+  const unsaved = parts.sync.adopt();
+  if (parts.sync.hasUnsent()) void parts.sync.flushAll('timer');
+  if (unsaved === null || !options.title) return titleBand(world, parts, options);
+  const band = titleBand(world, parts, { ...options, title: { ...options.title, text: unsaved } });
+  // The page view then passes the tree's name, which may still be the old title: that one doesn't replace this one.
+  let old: string | null = options.title.text;
+  const setTitle = (title: string) => {
+    if (title.trim() !== old) band?.setTitle(title);
+    old = null;
+  };
+  return band && { ...band, setTitle };
 }
 
 /** One page is shown at a time: only a shown page sets the tab interval and hyphenation default in force. */
@@ -363,7 +379,7 @@ export function mountPage(container: HTMLElement, page: OpenPage, options: Mount
   const layer = createBlockLayer(flow.element, { page, host, viewport, pool, sync, cache, reading });
   layer.apply(page.initial);
   keepTextBox(frames, layer, pool, page.readOnly !== null);
-  const title = titleBand(viewport.world, { page, sync, layer, pool }, options);
+  const title = keptTitleBand(viewport.world, { page, sync, layer, pool }, options);
   const compact = options.compact ?? false;
   const layout = createPageLayout({ page, sync, layer, pool, flow, viewport, title, compact, reading });
   const chrome = createChrome({ container, viewport, layer, pool });
@@ -420,7 +436,7 @@ export function mountPage(container: HTMLElement, page: OpenPage, options: Mount
       pool.destroy();
       flow.stop();
       viewport.destroy();
-      await page.close().catch(() => undefined);
+      await sync.leave().catch(() => undefined);
     },
   };
   const detachMedia = attachPageMedia(result, container, options.shown !== false);

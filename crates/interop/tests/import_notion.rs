@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use opennote_core::model::{BlockData, Page};
-use opennote_interop::testing::{at, TestEnv};
-use opennote_interop::{import_markdown_folder, MemorySink, Report};
+use opennote_interop::testing::{at, zip_bytes, TestEnv};
+use opennote_interop::{import_markdown_folder, ImportOptions, MemorySink, Report};
 
 fn export_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/corpus/notion/Export")
@@ -149,4 +149,57 @@ fn a_database_becomes_a_smart_table_with_column_types() {
             .contains("column types: Pages (number), Price (currency), Due (date), Done (checkbox), Status (choice)"),
         "the report names the types: {markdown}"
     );
+}
+
+/// A database's own file holds only what one view shows. The `_all` file holds every row.
+#[test]
+fn rows_that_a_view_hides_come_over() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let name = "Tasks 0123456789abcdef0123456789abcdef";
+    let write = |name: String, text: &str| std::fs::write(dir.path().join(name), text).expect("writes");
+    write(format!("{name}.csv"), "Name,Status\nOne,Done\n");
+    write(
+        format!("{name}_all.csv"),
+        "Name,Status,Owner\nOne,Done,Ann\nTwo,Open,Bob\n",
+    );
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    import_markdown_folder(dir.path(), &world.env(), &mut sink).expect("imports");
+    assert_eq!(sink.pages.len(), 1);
+    let BlockData::Table(table) = &page(&sink, "Tasks").blocks.iter().next().expect("a block").data else {
+        panic!("a table");
+    };
+    assert_eq!((table.rows.len(), table.columns.len()), (3, 3));
+}
+
+#[test]
+fn a_large_export_in_zip_parts_imports_as_one_and_no_part_replaces_a_file() {
+    let (trip, one, two) = ("a".repeat(32), "b".repeat(32), "c".repeat(32));
+    let first = zip_bytes(&[
+        (&format!("Trip {trip}.md"), b"# Trip"),
+        (&format!("Trip {trip}/Day one {one}.md"), b"# Day one"),
+    ]);
+    let second = zip_bytes(&[
+        (&format!("Trip {trip}.md"), b"# Trip again"),
+        (&format!("Trip {trip}/Day two {two}.md"), b"# Day two"),
+    ]);
+    let outer = zip_bytes(&[
+        ("ExportBlock-1-Part-1.zip", &first),
+        ("ExportBlock-1-Part-2.zip", &second),
+    ]);
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join("Export.zip");
+    std::fs::write(&path, outer).expect("writes");
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    opennote_interop::import(&path, &ImportOptions::default(), &world.env(), &mut sink).expect("imports");
+    let mut titles: Vec<&str> = sink.pages.iter().map(|(_, p)| p.page.title.as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Day one", "Day two", "Trip", "Trip again"]);
+    let entry = |title: &str| {
+        let mut entries = sink.sections.iter().flat_map(|s| &s.pages);
+        entries.find(|p| p.title == title).expect("an entry")
+    };
+    assert_eq!(entry("Day one").parent, Some(entry("Trip").id));
+    assert_eq!(entry("Day two").parent, Some(entry("Trip").id));
 }

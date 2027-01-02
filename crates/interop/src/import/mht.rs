@@ -14,8 +14,10 @@ use opennote_core::Timestamp;
 
 use super::dateline::{looks_like_date, looks_like_time};
 use super::files::{import_files, Converted, ConvertedPage, FileConverter};
+use super::folder::describe_encoding;
 use super::html::describe;
 use super::html_note;
+use super::links::read_data_image;
 use super::mime::{self, Part};
 use crate::assets::{is_image, mime_from_extension};
 use crate::dates::{parse_date, parse_long_date};
@@ -24,7 +26,7 @@ use crate::error::{InteropError, Result};
 use crate::page_builder::PageBuilder;
 use crate::report::{PageReport, Report};
 use crate::sink::{ImportEnv, ImportSink};
-use crate::text::decode_labelled;
+use crate::text::{decode, decode_labelled, Decoded};
 
 /// The largest archive that is read into memory.
 const MAX_BYTES: u64 = 512 << 20;
@@ -117,11 +119,14 @@ pub(super) fn file_of(address: &str) -> Option<String> {
 pub(super) fn convert_message(bytes: &[u8], name: &str, env: &ImportEnv<'_>) -> Result<Converted> {
     let message = mime::parse(bytes);
     let main = main_part(&message).ok_or_else(|| InteropError::format(name, "it holds no HTML page"))?;
-    let html = decode_labelled(&main.body, main.charset.as_deref().unwrap_or("utf-8"));
+    let html = part_text(main);
     let resources = Resources::new(&message.parts, main);
     let used: RefCell<Vec<(String, &Part)>> = RefCell::new(Vec::new());
     let media: HashMap<String, String> = HashMap::new();
     let image_dest = |src: &str| -> Option<String> {
+        if read_data_image(src).is_some() {
+            return Some(src.to_owned());
+        }
         let part = resources.find(src)?;
         let key = format!("{:p}", part);
         let mut used = used.borrow_mut();
@@ -167,6 +172,7 @@ pub(super) fn convert_message(bytes: &[u8], name: &str, env: &ImportEnv<'_>) -> 
         "The page refers to a picture that the file does not hold.",
     );
     describe(&note.stats, &mut report);
+    describe_encoding(&html, &mut report);
     Ok(Converted {
         pages: vec![ConvertedPage {
             section: None,
@@ -175,6 +181,14 @@ pub(super) fn convert_message(bytes: &[u8], name: &str, env: &ImportEnv<'_>) -> 
         }],
         general: Vec::new(),
     })
+}
+
+/// The text of a part, in the encoding it names, or else in the one its bytes show.
+pub(super) fn part_text(part: &Part) -> Decoded {
+    match part.charset.as_deref() {
+        Some(charset) => decode_labelled(&part.body, charset),
+        None => decode(&part.body),
+    }
 }
 
 /// The part that holds the page: the one `start` names, else the first HTML part, else the first text part.
@@ -186,6 +200,21 @@ fn main_part(message: &mime::Message) -> Option<&Part> {
     by_start
         .or_else(|| message.parts.iter().find(|p| p.content_type == "text/html"))
         .or_else(|| message.parts.iter().find(|p| p.content_type.starts_with("text/")))
+}
+
+/// Adds a part that the page uses as a picture to the page. Returns the asset ID, or `None` when it is no picture.
+fn add_part(part: &Part, builder: &mut PageBuilder<'_>) -> Option<String> {
+    let name = part
+        .file_name
+        .clone()
+        .or_else(|| part.location.as_deref().and_then(file_of))
+        .unwrap_or_else(|| "image".to_owned());
+    let mime = if part.content_type.starts_with("image/") {
+        part.content_type.clone()
+    } else {
+        mime_from_extension(name.rsplit_once('.').map_or("", |(_, e)| e)).to_owned()
+    };
+    is_image(&mime).then(|| builder.add_asset(&name, Some(&mime), part.body.clone()).to_string())
 }
 
 /// Puts the pictures the page used into its assets. Returns how many were placed and how many could not be.
@@ -201,26 +230,15 @@ pub(super) fn place_images(
             let Inline::Image { dest, alt } = inline else {
                 continue;
             };
-            let Some(key) = dest.strip_prefix("media:").map(str::to_owned) else {
+            let asset = if let Some(written) = read_data_image(dest) {
+                written.map(|(name, mime, bytes)| builder.add_asset(&name, Some(&mime), bytes).to_string())
+            } else if let Some(key) = dest.strip_prefix("media:") {
+                let part = || used.iter().find(|(k, _)| k == key).map(|(_, p)| *p);
+                let added = cache.entry(key.to_owned());
+                added.or_insert_with(|| add_part(part()?, builder)).clone()
+            } else {
                 continue;
             };
-            let asset = cache
-                .entry(key.clone())
-                .or_insert_with(|| {
-                    let part = used.iter().find(|(k, _)| *k == key).map(|(_, p)| *p)?;
-                    let name = part
-                        .file_name
-                        .clone()
-                        .or_else(|| part.location.as_deref().and_then(file_of))
-                        .unwrap_or_else(|| "image".to_owned());
-                    let mime = if part.content_type.starts_with("image/") {
-                        part.content_type.clone()
-                    } else {
-                        mime_from_extension(name.rsplit_once('.').map_or("", |(_, e)| e)).to_owned()
-                    };
-                    is_image(&mime).then(|| builder.add_asset(&name, Some(&mime), part.body.clone()).to_string())
-                })
-                .clone();
             match asset {
                 Some(id) => {
                     placed += 1;

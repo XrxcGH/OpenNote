@@ -158,6 +158,20 @@ fn too_many_or_too_large_files_are_named_not_kept() {
 }
 
 #[test]
+fn a_saved_file_that_cannot_be_read_back_is_named() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let shared = Shared {
+        files: vec![file("a.png", "image/png", b"one")],
+        ..Shared::default()
+    };
+    let id = save(dir.path(), shared).expect("saved");
+    std::fs::remove_file(dir.path().join(id).join("0.bin")).expect("removed");
+    let taken = take_all(dir.path(), SystemTime::now());
+    assert!(taken[0].files.is_empty());
+    assert_eq!(taken[0].skipped, ["a.png"]);
+}
+
+#[test]
 fn stale_and_half_written_shares_are_never_added() {
     let dir = tempfile::tempdir().expect("a folder");
     save(

@@ -9,6 +9,7 @@ mod names;
 
 pub(crate) use self::names::safe_target;
 
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -230,9 +231,23 @@ impl<R: Read + Seek> ZipArchive<R> {
         skipped: &mut Vec<(String, String)>,
         control: &Control,
     ) -> Result<Vec<PathBuf>> {
-        let mut written = Vec::new();
-        let mut total = 0u64;
         let root = if strip_root { self.common_root() } else { None };
+        let (mut taken, mut total) = (HashMap::new(), 0);
+        self.extract_into(dir, root.as_deref(), skipped, control, &mut taken, &mut total)
+    }
+
+    /// [`ZipArchive::extract`] for one of several archives that unpack into one folder. `taken` holds the paths
+    /// that are written, so no archive replaces a file of another, and `total` counts the bytes of all of them.
+    pub(crate) fn extract_into(
+        &mut self,
+        dir: &Path,
+        root: Option<&str>,
+        skipped: &mut Vec<(String, String)>,
+        control: &Control,
+        taken: &mut HashMap<String, usize>,
+        total: &mut u64,
+    ) -> Result<Vec<PathBuf>> {
+        let mut written = Vec::new();
         let declared = self.entries.iter().fold(0u64, |sum, e| sum.saturating_add(e.size));
         control.begin(
             Phase::Scanning,
@@ -242,13 +257,19 @@ impl<R: Read + Seek> ZipArchive<R> {
         let mut unpacked = Unpacked::default();
         for index in 0..self.entries.len() {
             control.checkpoint()?;
-            let Some((entry, target)) = self.target(index, root.as_deref(), dir, skipped) else {
+            let Some((entry, target)) = self.target(index, root, dir, skipped) else {
                 continue;
             };
-            total = total.saturating_add(entry.size);
-            if total > self.limits.total_bytes {
+            if entry.size > self.limits.entry_bytes {
+                // It is never unpacked, so it does not count toward the total.
+                skipped.push((entry.name, "It is too big to import, so it was left out.".to_owned()));
+                continue;
+            }
+            *total = total.saturating_add(entry.size);
+            if *total > self.limits.total_bytes {
                 return Err(InteropError::TooBig("the archive when unpacked".to_owned()));
             }
+            let target = free_target(target, taken);
             if self.unpack(&entry, &target, skipped, &mut |n| unpacked.add(n, control))? {
                 written.push(target);
             }
@@ -318,6 +339,32 @@ impl<R: Read + Seek> ZipArchive<R> {
                 Ok(false)
             }
             Err(other) => Err(other),
+        }
+    }
+}
+
+/// `target`, or the same name with a number when an earlier entry has it. Names that differ on a Mac, such as `What?` and
+/// `What*`, or only in their case, can be one file on Windows, and the later entry would replace the earlier one.
+fn free_target(target: PathBuf, taken: &mut HashMap<String, usize>) -> PathBuf {
+    let lower = |path: &Path| path.to_string_lossy().to_lowercase();
+    let key = lower(&target);
+    // Each taken path remembers the next number to try, so many entries of one name do not count from 2 every time.
+    let Some(mut number) = taken.get(&key).copied() else {
+        taken.insert(key, 2);
+        return target;
+    };
+    loop {
+        let stem = target.file_stem().unwrap_or_default().to_string_lossy();
+        let name = match target.extension() {
+            Some(ext) => format!("{stem} ({number}).{}", ext.to_string_lossy()),
+            None => format!("{stem} ({number})"),
+        };
+        let free = target.with_file_name(name);
+        number += 1;
+        if !taken.contains_key(&lower(&free)) {
+            taken.insert(lower(&free), 2);
+            taken.insert(key, number);
+            return free;
         }
     }
 }

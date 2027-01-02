@@ -48,6 +48,10 @@ export const PAGE_LEAVING_EVENT = 'opennote:codestudio-page-leaving';
 
 /** The event the page's code sends as OpenNote starts to close: the text still waiting goes to the page now. */
 export const EXITING_EVENT = 'opennote:codestudio-exiting';
+/** What the close waits for, added by a listener whose text comes from another window. */
+export interface ExitingDetail {
+  waits: Promise<void>[];
+}
 
 export const SCRATCH = 'scratch';
 const SCRATCH_KEY = 'opennote.codestudio.scratch';

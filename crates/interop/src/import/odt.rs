@@ -57,9 +57,10 @@ pub(super) fn convert_parts<R: Read + Seek>(
         first_title: None,
     };
     let mut blocks = Vec::new();
-    if let Some(text) = content.first("office:body").and_then(|b| b.first("office:text")) {
-        walker.blocks(text, &mut blocks);
-    }
+    let Some(text) = content.first("office:body").and_then(|b| b.first("office:text")) else {
+        return Err(unreadable(parts, name));
+    };
+    walker.blocks(text, &mut blocks);
     let now = env.clock.now();
     let (title, created, modified, keywords) = properties(meta.as_ref());
     let title = title.or(walker.first_title.take()).unwrap_or_else(|| name.to_owned());
@@ -90,6 +91,14 @@ pub(super) fn convert_parts<R: Read + Seek>(
         "Each became a line of text in its cell.",
     );
     report.simplified_count(
+        stats.cell_lists,
+        (
+            "list in a table cell or text box",
+            "lists in table cells and text boxes",
+        ),
+        "Each item became a line of text with its number or bullet.",
+    );
+    report.simplified_count(
         stats.text_boxes,
         ("text box", "text boxes"),
         "Each became ordinary paragraphs after its place in the text.",
@@ -98,6 +107,16 @@ pub(super) fn convert_parts<R: Read + Seek>(
         stats.notes,
         ("footnote or endnote", "footnotes and endnotes"),
         "The footnote and endnote text is not imported.",
+    );
+    report.skipped_count(
+        stats.deletions,
+        ("tracked deletion", "tracked deletions"),
+        "The page has the text as it is with the changes accepted.",
+    );
+    report.skipped_count(
+        stats.comments,
+        ("comment", "comments"),
+        "Comments in OpenDocument files are not imported.",
     );
     report.skipped_count(
         stats.drawings,
@@ -112,6 +131,23 @@ pub(super) fn convert_parts<R: Read + Seek>(
         }],
         general: Vec::new(),
     })
+}
+
+/// Why a file has no text to read: a password makes its parts unreadable, and the manifest says so.
+fn unreadable<R: Read + Seek>(parts: &mut Parts<R>, name: &str) -> InteropError {
+    let manifest = parts.xml("META-INF/manifest.xml").ok().flatten();
+    let locked = manifest.is_some_and(|m| {
+        m.elements("manifest:file-entry")
+            .any(|f| f.first("manifest:encryption-data").is_some())
+    });
+    if locked {
+        InteropError::unsupported(
+            name,
+            "It has a password. Open it, save it without the password, and import that file.",
+        )
+    } else {
+        InteropError::format(name, "it is not an OpenDocument text file: it has no text")
+    }
 }
 
 /// The title, dates, and keywords of `meta.xml`.
@@ -146,6 +182,9 @@ struct Stats {
     text_boxes: usize,
     notes: usize,
     drawings: usize,
+    cell_lists: usize,
+    deletions: usize,
+    comments: usize,
 }
 
 #[derive(Default)]
@@ -273,7 +312,24 @@ impl Walker<'_> {
                     out.push(table);
                 }
                 "text:note" => self.stats.notes += 1,
-                "draw:frame" | "draw:g" | "draw:custom-shape" => self.stats.drawings += 1,
+                // The text that changes took out, which LibreOffice keeps at the top of the file.
+                "text:tracked-changes" => {
+                    let regions = child.elements("text:changed-region");
+                    self.stats.deletions += regions.filter(|r| r.first("text:deletion").is_some()).count();
+                }
+                "office:annotation" => self.stats.comments += 1,
+                // A picture or text box that is tied to the page instead of a paragraph.
+                "draw:frame" => {
+                    let mut content = Vec::new();
+                    self.frame(child, &mut content);
+                    while matches!(content.last(), Some(Inline::HardBreak)) {
+                        content.pop();
+                    }
+                    if !content.is_empty() {
+                        out.push(Block::Paragraph(content));
+                    }
+                }
+                "draw:g" | "draw:custom-shape" => self.stats.drawings += 1,
                 // Sections, tables of contents, and anything else that wraps blocks.
                 _ => self.blocks(child, out),
             }
@@ -283,7 +339,8 @@ impl Walker<'_> {
     fn text_paragraph(&mut self, element: &Element, out: &mut Vec<Block>) {
         let style = element.attr("text:style-name").unwrap_or("");
         if self.styles.is_code(style) {
-            let text = element.all_text();
+            let mut text = String::new();
+            self.shown_text(element, &mut text);
             match out.last_mut() {
                 Some(Block::Code { text: last, .. }) => {
                     last.push('\n');
@@ -319,6 +376,9 @@ impl Walker<'_> {
     fn paragraph_with(&mut self, element: &Element, marks: &Marks) -> Vec<Inline> {
         let mut out = Vec::new();
         self.inlines(element, marks, &mut out);
+        while matches!(out.last(), Some(Inline::HardBreak)) {
+            out.pop();
+        }
         // Trailing and leading spaces make a paragraph look empty, so they go.
         trim(&mut out);
         out
@@ -354,6 +414,7 @@ impl Walker<'_> {
                 }
                 "draw:frame" => self.frame(child, out),
                 "text:note" => self.stats.notes += 1,
+                "office:annotation" => self.stats.comments += 1,
                 "text:soft-page-break" | "text:bookmark" | "text:bookmark-start" | "text:bookmark-end" => {}
                 _ => self.inlines(child, marks, out),
             }
@@ -381,8 +442,14 @@ impl Walker<'_> {
         }
         if let Some(text_box) = frame.first("draw:text-box") {
             self.stats.text_boxes += 1;
-            let text = text_box.all_text();
-            push_text(out, text.trim(), &Marks::none());
+            let lines = self.cell(text_box);
+            if !lines.is_empty() {
+                if !out.is_empty() {
+                    out.push(Inline::HardBreak);
+                }
+                out.extend(lines);
+                out.push(Inline::HardBreak);
+            }
             return;
         }
         self.stats.drawings += 1;
@@ -490,17 +557,99 @@ impl Walker<'_> {
         rows.push(cells);
     }
 
+    /// All the text below `element` as it shows: comments stay out and are counted.
+    fn shown_text(&mut self, element: &Element, out: &mut String) {
+        for node in &element.children {
+            match node {
+                Node::Text(text) => out.push_str(text),
+                Node::Element(e) if e.name == "office:annotation" => self.stats.comments += 1,
+                Node::Element(e) => self.shown_text(e, out),
+            }
+        }
+    }
+
+    /// The items of a list as lines of a cell, which holds only text. A list without a style of its own is
+    /// numbered as the list around it is.
+    fn cell_list(&mut self, list: &Element, inherited: Option<bool>, out: &mut Vec<Inline>) {
+        let ordered = list
+            .attr("text:style-name")
+            .and_then(|s| self.styles.ordered.get(s).copied())
+            .or(inherited)
+            .unwrap_or(false);
+        let mut n = 0;
+        for item in list.kids() {
+            let sign = match item.name.as_str() {
+                "text:list-item" => {
+                    n += 1;
+                    Some(if ordered {
+                        format!("{n}. ")
+                    } else {
+                        "\u{2022} ".to_owned()
+                    })
+                }
+                "text:list-header" => None,
+                _ => continue,
+            };
+            let mut content = Vec::new();
+            self.cell_content(item, Some(ordered), &mut content);
+            if !content.is_empty() {
+                if !out.is_empty() {
+                    out.push(Inline::HardBreak);
+                }
+                out.extend(sign.map(Inline::text));
+                out.extend(content);
+            }
+        }
+    }
+
     fn cell(&mut self, cell: &Element) -> Vec<Inline> {
         let mut out = Vec::new();
-        for child in cell.kids() {
+        self.cell_content(cell, None, &mut out);
+        out
+    }
+
+    /// Adds the lines of a cell, a text box, or a list item to `out`.
+    fn cell_content(&mut self, parent: &Element, inherited: Option<bool>, out: &mut Vec<Inline>) {
+        for child in parent.kids() {
             let line = match child.name.as_str() {
+                "text:list" => {
+                    self.stats.cell_lists += 1;
+                    self.cell_list(child, inherited, out);
+                    continue;
+                }
                 "text:p" | "text:h" => self.paragraph(child),
                 "table:table" => {
                     self.stats.nested_tables += 1;
-                    let text = child.all_text();
+                    let mut text = String::new();
+                    self.shown_text(child, &mut text);
                     vec![Inline::text(text.split_whitespace().collect::<Vec<_>>().join(" "))]
                 }
-                _ => continue,
+                "draw:frame" => {
+                    let mut content = Vec::new();
+                    self.frame(child, &mut content);
+                    while matches!(content.last(), Some(Inline::HardBreak)) {
+                        content.pop();
+                    }
+                    content
+                }
+                "draw:g" | "draw:custom-shape" => {
+                    self.stats.drawings += 1;
+                    continue;
+                }
+                "text:note" => {
+                    self.stats.notes += 1;
+                    continue;
+                }
+                "office:annotation" => {
+                    self.stats.comments += 1;
+                    continue;
+                }
+                "text:tracked-changes" => continue,
+                // Sections, indexes, and anything else that wraps blocks.
+                _ => {
+                    self.cell_content(child, inherited, out);
+                    continue;
+                }
             };
             if line.is_empty() {
                 continue;
@@ -510,7 +659,6 @@ impl Walker<'_> {
             }
             out.extend(line);
         }
-        out
     }
 }
 
@@ -557,166 +705,4 @@ fn trim(inlines: &mut Vec<Inline>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::io::Cursor;
-
-    use super::*;
-    use crate::testing::{png_bytes, zip_bytes, TestEnv};
-
-    const CONTENT: &str = r#"<office:document-content xmlns:office="o" xmlns:text="t" xmlns:table="b" xmlns:xlink="x" xmlns:draw="d">
-      <office:automatic-styles>
-        <style:style style:name="T1"><style:text-properties fo:font-weight="bold"/></style:style>
-        <text:list-style style:name="L1"><text:list-level-style-number/></text:list-style>
-      </office:automatic-styles>
-      <office:body><office:text>
-        <text:h text:outline-level="1">Plan</text:h>
-        <text:p>Some <text:span text:style-name="T1">bold</text:span> text with a
-          <text:a xlink:href="https://example.org/">link</text:a>.</text:p>
-        <text:list text:style-name="L1"><text:list-item><text:p>First</text:p></text:list-item>
-          <text:list-item><text:p>Second</text:p></text:list-item></text:list>
-        <table:table><table:table-header-rows><table:table-row>
-          <table:table-cell><text:p>Name</text:p></table:table-cell><table:table-cell><text:p>Qty</text:p></table:table-cell>
-        </table:table-row></table:table-header-rows>
-        <table:table-row><table:table-cell><text:p>Pens</text:p></table:table-cell>
-          <table:table-cell><text:p>4</text:p></table:table-cell></table:table-row></table:table>
-        <text:p><draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>
-      </office:text></office:body></office:document-content>"#;
-
-    #[test]
-    fn a_text_document_becomes_a_page_with_its_formatting() {
-        let bytes = zip_bytes(&[
-            ("content.xml", CONTENT.as_bytes()),
-            ("Pictures/a.png", &png_bytes()),
-            (
-                "meta.xml",
-                b"<office:document-meta><office:meta><dc:title>Quarter plan</dc:title>\
-                  <meta:keyword>work</meta:keyword></office:meta></office:document-meta>",
-            ),
-        ]);
-        let mut parts = Parts::from_reader(Cursor::new(bytes)).expect("opens");
-        let world = TestEnv::new();
-        let env = world.env();
-        let done = convert_parts(&mut parts, "plan", &env).expect("converts");
-        let page = &done.pages[0].page.page;
-        assert_eq!(page.title, "Quarter plan");
-        assert_eq!(page.tags, ["work"]);
-        assert_eq!(page.blocks.len(), 3, "text, table, image");
-        let text = page.blocks.iter().find_map(|b| match &b.data {
-            opennote_core::model::BlockData::Text(t) => Some(t.markdown.to_string()),
-            _ => None,
-        });
-        let text = text.expect("a text block");
-        assert!(text.contains("# Plan") && text.contains("**bold**"), "{text}");
-        assert!(
-            text.contains("[link](https://example.org/)") && text.contains("1. First"),
-            "{text}"
-        );
-    }
-
-    /// The Markdown of the first text block of a converted `content.xml` body.
-    fn import_text(styles: &str, body: &str) -> String {
-        let xml = format!(
-            r#"<office:document-content xmlns:office="o" xmlns:text="t"><office:font-face-decls>
-            <style:font-face style:name="Liberation Serif1" svg:font-family="&apos;Liberation Serif&apos;, serif"/>
-            </office:font-face-decls><office:automatic-styles>{styles}</office:automatic-styles>
-            <office:body><office:text>{body}</office:text></office:body></office:document-content>"#
-        );
-        let bytes = zip_bytes(&[("content.xml", xml.as_bytes())]);
-        let mut parts = Parts::from_reader(Cursor::new(bytes)).expect("opens");
-        let world = TestEnv::new();
-        let env = world.env();
-        let done = convert_parts(&mut parts, "plan", &env).expect("converts");
-        let text = done.pages[0]
-            .page
-            .page
-            .blocks
-            .iter()
-            .find_map(|b| match &b.data {
-                opennote_core::model::BlockData::Text(t) => Some(t.markdown.to_string()),
-                _ => None,
-            })
-            .expect("a text block");
-        text
-    }
-
-    #[test]
-    fn a_bold_span_inside_a_font_span_keeps_the_font() {
-        let styles = r#"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-family="Georgia"/></style:style>
-            <style:style style:name="T2" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
-            <style:style style:name="P1" style:family="paragraph"><style:text-properties fo:font-family="Georgia"/></style:style>"#;
-        let nested = import_text(
-            styles,
-            r#"<text:p><text:span text:style-name="T1">one <text:span text:style-name="T2">two</text:span> three</text:span></text:p>"#,
-        );
-        // Every word keeps Georgia, the bold one too.
-        assert_eq!(nested.matches("data-font=\"Georgia\"").count(), 3, "{nested}");
-        assert!(
-            nested.contains("**<span data-font=\"Georgia\">two</span>**"),
-            "{nested}"
-        );
-        let para = import_text(
-            styles,
-            r#"<text:p text:style-name="P1">a <text:span text:style-name="T2">b</text:span> c</text:p>"#,
-        );
-        assert!(para.contains("<span data-font=\"Georgia\">b</span>"), "{para}");
-    }
-
-    #[test]
-    fn declared_fonts_sizes_and_spacing_import_in_the_grammar_units() {
-        let styles = r##"<style:style style:name="T1" style:family="text"><style:text-properties style:font-name="Liberation Serif1"
-              fo:font-size="10.5pt" fo:letter-spacing="0.035cm" style:text-underline-style="wave"
-              style:text-underline-color="#ff0000"/></style:style>"##;
-        let out = import_text(
-            styles,
-            r#"<text:p><text:span text:style-name="T1">x</text:span></text:p>"#,
-        );
-        // The face declaration names the family; 0.035 cm is 0.992 pt, which rounds to 1 on the 0.05 step.
-        assert!(
-            out.contains("Liberation Serif") && !out.contains("Liberation Serif1"),
-            "{out}"
-        );
-        assert!(
-            out.contains("data-size=\"10.5\"")
-                && out.contains("data-line=\"wave\"")
-                && out.contains("data-line-color=\"#ff0000\""),
-            "{out}"
-        );
-        assert!(out.contains("data-tracking=\"1\""), "{out}");
-    }
-
-    #[test]
-    fn a_file_without_content_is_refused_with_its_name() {
-        let bytes = zip_bytes(&[("mimetype", b"x")]);
-        let mut parts = Parts::from_reader(Cursor::new(bytes)).expect("opens");
-        let world = TestEnv::new();
-        let env = world.env();
-        let error = convert_parts(&mut parts, "plan", &env)
-            .map(|_| ())
-            .expect_err("refused");
-        assert!(error.to_string().contains("content.xml"), "{error}");
-    }
-
-    #[test]
-    fn repeated_cells_and_rows_stop_at_the_table_cell_budget() {
-        // 600 cells repeated 64 times each, in a row repeated 64 times, make 2.5 million cells from a file of
-        // 60 KB. A larger file multiplies that into billions.
-        let cell = r#"<table:table-cell table:number-columns-repeated="64"><text:p>x</text:p></table:table-cell>"#;
-        let xml = format!(
-            r#"<table:table><table:table-row table:number-rows-repeated="64">{}</table:table-row></table:table>"#,
-            cell.repeat(600)
-        );
-        let root = super::super::xmltree::parse(&xml);
-        let styles = Styles::default();
-        let mut walker = Walker {
-            styles: &styles,
-            stats: Stats::default(),
-            first_title: None,
-        };
-        let Block::Table { rows, .. } = walker.table(&root, false) else {
-            panic!("a table");
-        };
-        let cells: usize = rows.iter().map(Vec::len).sum();
-        assert!(cells <= MAX_TABLE_CELLS, "{cells} cells");
-        assert_eq!(rows[0].len(), 600 * 64);
-    }
-}
+mod tests;

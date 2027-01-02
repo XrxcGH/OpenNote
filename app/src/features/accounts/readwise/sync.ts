@@ -11,7 +11,7 @@ import type { NewBlock, OpenPage } from '../../../services/pages/types';
 import { t } from '../../../strings/t';
 import type { ConnectorsClient } from '../../connectors';
 import type { AccountsHost } from '../host';
-import { cleanTitle, findOrCreate } from '../notebook';
+import { cleanTitle, findOrCreate, markOf } from '../notebook';
 import { loadState, saveState } from '../state';
 import { readExport } from './api';
 import type { ExportBook } from './api';
@@ -25,6 +25,8 @@ interface BookState {
   header: string;
   /** The block of each highlight, by Readwise highlight ID. */
   highlights: Record<string, string>;
+  /** The mark of the text the sync wrote in each block, by block. Absent in a state saved by an older version. */
+  marks?: Record<string, string>;
 }
 
 export interface ReadwiseState {
@@ -99,7 +101,12 @@ async function insertAfter(open: OpenPage, markdown: string, after: string | und
 /** Writes one book's header and highlights into its page. */
 async function writeBook(pages: PagesClient, pageId: string, book: ExportBook, known: BookState): Promise<BookChange> {
   const open = await pages.open(pageId, { viewport: null });
-  const state: BookState = { page: pageId, header: known.header, highlights: { ...known.highlights } };
+  const marks = { ...known.marks };
+  const state: BookState = { page: pageId, header: known.header, highlights: { ...known.highlights }, marks };
+  // A block that the person wrote in is theirs: it stays, and what changed at Readwise goes in a block of its own.
+  // A block without a mark, from an older version, is the sync's own only while it says what Readwise says.
+  const isTheirs = (block: string, present: string, sent: string): boolean =>
+    (marks[block] ?? markOf(sent)) !== markOf(present);
   const change: BookChange = { state, added: 0, updated: 0, removed: 0 };
   try {
     let last = open.initial.blocks.at(-1)?.id;
@@ -108,35 +115,51 @@ async function writeBook(pages: PagesClient, pageId: string, book: ExportBook, k
       const current = state.header ? markdownOf(open, state.header) : null;
       if (current === null) {
         state.header = await insertAfter(open, header, undefined);
+        marks[state.header] = markOf(header);
         last ??= state.header;
-      } else if (current !== header) {
-        await open.send({ edits: [{ edit: 'setText', block: state.header, markdown: header }] });
+      } else if (!isTheirs(state.header, current, header)) {
+        if (current !== header) {
+          await open.send({ edits: [{ edit: 'setText', block: state.header, markdown: header }] });
+        }
+        marks[state.header] = markOf(header);
       }
     }
     for (const highlight of book.highlights) {
       const key = String(highlight.id);
       const block = state.highlights[key];
       const present = block ? markdownOf(open, block) : null;
+      const markdown = highlightMarkdown(highlight);
+      const theirs = block !== undefined && present !== null && isTheirs(block, present, markdown);
       if (highlight.is_deleted) {
-        if (block && present !== null) await open.send({ edits: [{ edit: 'deleteBlocks', blocks: [block] }] });
+        if (block && present !== null && !theirs) {
+          await open.send({ edits: [{ edit: 'deleteBlocks', blocks: [block] }] });
+        }
         if (block) {
+          delete marks[block];
           delete state.highlights[key];
           change.removed += 1;
         }
         continue;
       }
-      const markdown = highlightMarkdown(highlight);
-      if (block && present !== null) {
+      if (theirs && marks[block] === markOf(markdown)) continue;
+      if (block && present !== null && !theirs) {
         if (present !== markdown) {
           await open.send({ edits: [{ edit: 'setText', block, markdown }] });
           change.updated += 1;
         }
+        marks[block] = markOf(markdown);
         continue;
       }
-      const id = await insertAfter(open, markdown, last);
+      const id = await insertAfter(open, markdown, theirs ? block : last);
       state.highlights[key] = id;
-      last = id;
-      change.added += 1;
+      marks[id] = markOf(markdown);
+      if (theirs) {
+        delete marks[block];
+        change.updated += 1;
+      } else {
+        last = id;
+        change.added += 1;
+      }
     }
     await open.saveNow();
     return change;
@@ -149,7 +172,10 @@ async function writeBook(pages: PagesClient, pageId: string, book: ExportBook, k
 export async function syncReadwise(deps: SyncDeps): Promise<SyncResult> {
   const startedAt = new Date((deps.now ?? (() => new Date()))().getTime() - OVERLAP_MS).toISOString();
   const state = await loadState(STATE_NAME, EMPTY, deps.host);
+  const earlier = state.notebook;
   const notebook = await notebookFor(deps, state);
+  // The person deleted the notebook, so what it held is brought again and not only what changed since.
+  if (earlier && earlier !== notebook.id) Object.assign(state, { updatedAfter: null, books: {} });
   state.notebook = notebook.id;
   const result: SyncResult = { books: 0, added: 0, updated: 0, removed: 0, notebook: notebook.id };
   await readExport(deps.client, state.updatedAfter, async (books) => {

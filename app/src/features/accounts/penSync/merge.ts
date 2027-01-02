@@ -2,7 +2,8 @@
 // or one choice about the drawing bar (the formatting bar, the hand, the ruler). Each device keeps what both sides held
 // after the last sync (the base). An item that differs from the base has changed. A change on one side is copied to the
 // other. A change on both sides keeps the newer one. An item removed on one side is removed on the other only if the
-// other side did not change it. Nothing here touches a device or a service: it takes values and answers values.
+// other side did not change it. When the base may be another account's, nothing is removed. Nothing here touches a
+// device or a service: it takes values and answers values.
 
 export type Items = Record<string, unknown>;
 
@@ -24,6 +25,8 @@ export interface PenSyncState {
   /** When this device first saw its own change to an item that had not been sent yet. */
   seen: Record<string, number>;
   lastSync: string | null;
+  /** The connection the base belongs to, by the time it was made. A state from beta 16 or earlier doesn't say. */
+  connected?: number;
 }
 
 export const EMPTY_SYNC: PenSyncState = { base: {}, seen: {}, lastSync: null };
@@ -50,6 +53,8 @@ export function mergeItems(
   remote: RemoteDoc | null,
   previous: PenSyncState,
   now: number = Date.now(),
+  /** The base may be another account's, so an item that only one side has was not removed on the other. */
+  join = false,
 ): MergeResult {
   const stamp = new Date(now).toISOString();
   const doc: RemoteDoc = { v: 1, items: { ...(remote?.items ?? {}) } };
@@ -75,7 +80,9 @@ export function mergeItems(
     const changedHere = hashMine !== base;
     const changedThere = hashTheirs !== base;
     let push = changedHere;
-    if (changedHere && changedThere) {
+    if (join && (hashMine === null || hashTheirs === null)) {
+      push = hashTheirs === null;
+    } else if (changedHere && changedThere) {
       state.seen[key] ??= now;
       // A device that has never synced has only its defaults, so on a first sync the account's settings win.
       push = !firstWithFile && (state.seen[key] ?? now) >= Date.parse(theirs?.updated ?? '1970-01-01T00:00:00Z');

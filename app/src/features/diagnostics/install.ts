@@ -21,6 +21,8 @@ const NORMAL_START: Startup = {
 
 /** How long after start the consent screen waits, so it never competes with the first paint. */
 const CONSENT_DELAY_MS = 1200;
+/** The consent screen takes the keys, so it also waits until nothing has been typed for this long. */
+const TYPING_PAUSE_MS = 5000;
 
 /**
  * Offers safe mode when the last two starts crashed. Resolves when the person has chosen, or at once when there
@@ -76,12 +78,25 @@ export function installDiagnostics(
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopNavigation = () => {};
+  let typed = -TYPING_PAUSE_MS;
+  const noteTyping = () => void (typed = Date.now());
+  // Input, too: dictation and an input method type without a key.
+  const typing = ['keydown', 'input'] as const;
+  typing.forEach((type) => window.addEventListener(type, noteTyping, true));
+  const stopListening = () => typing.forEach((type) => window.removeEventListener(type, noteTyping, true));
   const askWhenClear = () => {
     if (stopped || !isEnabled('diagnostics.crashReports')) return;
     const reason = prompt(consentStore.get());
     if (reason === 'none') return;
     const view = getLocation().view;
     if (view === 'setup') return;
+    const wait = typed + TYPING_PAUSE_MS - Date.now();
+    if (wait > 0) {
+      clearTimeout(timer);
+      timer = setTimeout(askWhenClear, wait);
+      return;
+    }
+    stopListening();
     void import('./openers').then(({ showConsent }) => showConsent(reason === 'first' ? 'first' : 'reworded'));
     stopNavigation();
   };
@@ -100,5 +115,6 @@ export function installDiagnostics(
     stopped = true;
     clearTimeout(timer);
     stopNavigation();
+    stopListening();
   };
 }

@@ -4,13 +4,16 @@
 
 import {
   setTableHooks,
+  type CellAt,
   type LineChange,
+  type StructureOp,
   type TableBook,
   type TableChange,
   type TableHooks,
 } from '../../../../editor/commands/tables';
 import type { TableData } from '../../../../editor/schema/specs';
 import { adjustFormula } from '../../engine/refactor';
+import { filteredRowIds } from '../../smart/displayState';
 import { mergeSet } from '../model/merges';
 import { readSheet } from '../model/sheet';
 import { applyMergeOp, isMergeOp } from '../merge/ops';
@@ -43,12 +46,31 @@ export function followReferences(
   };
 }
 
+/**
+ * Whether the op would change a row a filter hides (`hidden`, grid rows). A merge covers its box. Inserted and deleted
+ * cells move their rows sideways, or every row from the box down.
+ */
+function reachesHidden(op: StructureOp, at: CellAt, hidden: readonly number[]): boolean {
+  if (op.op !== 'mergeCells' && op.op !== 'insertCells' && op.op !== 'deleteCells') return false;
+  const { row1, row2 } = op.box ?? { row1: at.row, row2: at.row };
+  const down = op.op !== 'mergeCells' && (op.shift === 'down' || op.shift === 'up');
+  return hidden.some((row) => row >= Math.min(row1, row2) && (down || row <= Math.max(row1, row2)));
+}
+
+function hiddenIn(data: TableData): number[] {
+  const ids = filteredRowIds();
+  return data.rows.flatMap((row, i) => (ids.has(row.id) ? [i] : []));
+}
+
 export const structureHooks: TableHooks = {
   // Merge, unmerge, and split cell are structure ops of the merge lane (ADR 0064); split inserts lines, so it follows.
-  structure: (data, at, op, sheet, book) =>
-    isMergeOp(op)
+  structure: (data, at, op, sheet, book) => {
+    // Rows a person can't see are never merged away or moved: the command is refused until the filter is cleared.
+    if (reachesHidden(op, at, hiddenIn(data))) return null;
+    return isMergeOp(op)
       ? applyMergeOp(data, at, op, sheet, book, followReferences)
-      : applyStructureOp(data, at, op, sheet, book),
+      : applyStructureOp(data, at, op, sheet, book);
+  },
   follow: followReferences,
   // Swapping two rows cuts a merge that spans either of them, so the move is refused (Excel does the same).
   cutsMerge: (data, row, to, sheet) =>

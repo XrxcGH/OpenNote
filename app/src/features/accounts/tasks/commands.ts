@@ -36,9 +36,8 @@ export async function hasSynced(service: TasksService): Promise<boolean> {
 export async function runSync(service: TasksService): Promise<SyncResult> {
   const host = accountsHost();
   const state = await loadState<TasksState>(stateName(service), EMPTY_STATE, host);
-  const done = await syncTasks({ api: apiFor(service), local: upcomingTasks(), state });
-  await saveState(stateName(service), done.state, host);
-  return done.result;
+  const save = (next: TasksState): Promise<void> => saveState(stateName(service), next, host);
+  return (await syncTasks({ api: apiFor(service), local: upcomingTasks(), state, save })).result;
 }
 
 export async function syncNow(service: TasksService): Promise<void> {

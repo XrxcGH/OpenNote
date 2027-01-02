@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { renderApp } from '../../test';
+import { syncClient } from './runtime';
 import { Wizard } from './Wizard';
 
 const folderCheck = (kind: string) =>
@@ -9,6 +10,7 @@ const folderCheck = (kind: string) =>
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   folderCheck('willCreate');
 });
 
@@ -29,5 +31,19 @@ describe('the sync setup steps', () => {
     await userEvent.type(screen.getByLabelText('Folder', { exact: true }), String.raw`C:\Users\Sam\OneDrive\Sync`);
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect((await screen.findAllByLabelText(/passphrase/i)).length).toBeGreaterThan(0);
+  });
+
+  it('shows the recovery key after joining a sync whose setup stopped before it was shown', async () => {
+    await renderApp();
+    const client = syncClient();
+    const view = await client.status();
+    vi.spyOn(client, 'join').mockResolvedValue({ ...view, unfinished: true, recoveryKey: 'AAAA-BBBB-CCCC-DDDD' });
+    const onDone = vi.fn();
+    render(<Wizard mode="join" onDone={onDone} onCancel={() => {}} />);
+    await userEvent.type(screen.getByLabelText('Folder', { exact: true }), String.raw`C:\Users\Sam\OneDrive\Sync`);
+    await userEvent.keyboard('{Enter}');
+    await userEvent.type(await screen.findByLabelText('Pairing code', { exact: true }), 'ABCD{Enter}');
+    expect((await screen.findByTestId('sync-recovery-key')).textContent).toBe('AAAA-BBBB-CCCC-DDDD');
+    expect(onDone).not.toHaveBeenCalled();
   });
 });

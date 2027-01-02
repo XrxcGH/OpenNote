@@ -20,6 +20,9 @@ import { activeCell, gridOf, insideOneCell, modeOf, sheetKeysPlugin, textsOf } f
 import type { SheetKeysOptions } from './plugin';
 import { address } from './grid';
 import { sheetKeysKey } from './state';
+import type { TableExtraHost } from '../../page';
+import { attachSheetKeys } from './attach';
+import { holdKeys } from './held';
 
 const host: EditorHost = {
   settings: () => DEFAULT_EDITING_VIEW,
@@ -614,5 +617,30 @@ describe('a click on a formula cell (walk bug T3-C04-3)', () => {
     expect(modeOf(sheet.editor.state)).not.toBe('grid');
     click(sheet, '=1+1', 2);
     expect(modeOf(sheet.editor.state)).not.toBe('grid');
+  });
+});
+
+describe('keys pressed before the spreadsheet keys load', () => {
+  it('runs Ctrl+D once they arrive, when the same cells are still selected', () => {
+    const filled = (moved: boolean) => {
+      const root = document.body.appendChild(document.createElement('div'));
+      const rows = [
+        ['1', 'a'],
+        ['', ''],
+      ];
+      const editor = createBlockEditor(root, tableDoc(rows, false), { kind: 'table', block: 'b1', host });
+      editors.push(editor);
+      const { view } = editor;
+      const below = 1 + view.state.doc.firstChild!.child(0).nodeSize + 1;
+      view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, 2, below)));
+      const held = holdKeys(editor);
+      view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', code: 'KeyD', ctrlKey: true, bubbles: true }));
+      if (moved) view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, 2)));
+      const table = { editor, data: () => ({ sheet: { table: { keys: 'spreadsheet' } } }), announce: () => {} };
+      attachSheetKeys(table as unknown as TableExtraHost, held);
+      return textsOf(view.state.doc)[1][0];
+    };
+    expect(filled(false)).toBe('1');
+    expect(filled(true)).toBe('');
   });
 });

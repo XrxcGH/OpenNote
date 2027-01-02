@@ -6,9 +6,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { tableDataToDoc } from '../../../editor/table/mapping';
 import { createMarkdownCache } from '../../../editor/markdown';
+import { tableSchema } from '../../../editor/schema/schema';
 import type { TableData } from '../../../editor/schema/specs';
 import type { TableExtraHost } from '../../page';
-import { EN_US, formatValue } from '../engine';
+import { EN_US, formatValue, totalsRow } from '../engine';
+import { deriveChartData } from '../engine/chart';
 import type { Table } from '../engine';
 import type { WorkerLike } from '../engine/worker/client';
 import { respond } from '../engine/worker/run';
@@ -18,7 +20,9 @@ import type { Sheet } from '../sheet/model';
 import { applyPatch } from '../sheet/model/json';
 import type { Json } from '../sheet/model/json';
 import { gridOfData, PageBook, valuesPatch } from './book';
-import { buildDecorations, errorLabel, sameDisplay, spillEdges } from './display';
+import { buildDecorations, displayKey, displayPlugin, errorLabel, sameDisplay, spillEdges } from './display';
+import { EditorState } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { smart as smartStrings } from '../../../strings/en/smart';
 import { dataMenu } from './menu';
 import { EMPTY_SMART, pruneSmart, readSmart, smartPatch, withColumn } from './data';
@@ -79,6 +83,8 @@ function fake(
   let state = smart;
   const said: string[] = [];
   const host = {
+    // No editor plugins, so no row is filtered out.
+    editor: { state: {} },
     cache: createMarkdownCache(),
     data: () => ({ sheet }),
     table: () => data,
@@ -216,6 +222,32 @@ describe('the typed table', () => {
     expect(formatValue(4, model.table.columns[2], EN_US)).toBe('$4.00');
   });
 
+  it('counts the numbers typed in a column that also holds text, and leaves codes as text', () => {
+    const texts = [['Item', 'Qty', 'Price', 'Total']];
+    for (const qty of ['5', 'n/a', '$1,200', '007']) texts.push(['a', qty, '', '']);
+    texts.push(['b', '=SUM(B1:B4)', '=COUNT(B1:B4)', '=MAX(B1:B4)']);
+    const smart = withColumn(EMPTY_SMART, 'qty', { total: 'sum' });
+    const model = buildModel(gridOf(dataOf(texts)), smart, EN_US);
+    expect(model.table.columns[1].type).toBe('text');
+    expect(model.table.rows[4].cells.slice(2).map((cell) => cell.value)).toEqual([2, 1200]);
+    expect(totalsRow(model.table, [0, 1, 2, 3])[1]).toBe(1205);
+    expect(model.table.rows.slice(0, 4).map((row) => row.cells[1].value)).toEqual(['5', 'n/a', '$1,200', '007']);
+    // CELL and a scatter chart read the cell as SUM does.
+    const asked = [...texts, ['c', '=CELL("type", B1)', '=CELL("type", B2)', '=CELL("contents", B1)']];
+    const cells = buildModel(gridOf(dataOf(asked)), smart, EN_US);
+    expect(cells.table.rows[5].cells.slice(1).map((cell) => cell.value)).toEqual(['v', 'l', 5]);
+    const chart = deriveChartData(
+      model.table,
+      [0, 1, 2, 3],
+      { kind: 'scatter', x: 0, series: [1], maxBars: 10, maxPoints: 10, otherLabel: '' },
+      EN_US,
+    );
+    expect(chart.series[0]?.points.map((point) => point.y)).toEqual([5, 1200]);
+    // A column the person set to Text counts no numbers.
+    const asText = buildModel(gridOf(dataOf(texts)), withColumn(smart, 'qty', { type: 'text' }), EN_US);
+    expect(totalsRow(asText.table, [0, 1, 2, 3])[1]).toBeNull();
+  });
+
   it('hides the rows a filter leaves out', () => {
     const smart: SmartData = { ...EMPTY_SMART, filters: [{ column: 'qty', op: 'gt', value: '2' }] };
     expect(buildModel(gridOf(dataOf(TEXT)), smart, EN_US).shown).toEqual([1, 2]);
@@ -288,6 +320,27 @@ describe('table operations', () => {
     expect(await fill(table.inst, 'down')).toBe(true);
     expect(column(table.data(), 3)[1]).toBe('=B2*C2');
     expect(await fill(fake(TEXT, { row: 1, column: 3 }).inst, 'down')).toBe(false);
+  });
+
+  it('fills down from the Data menu only into the rows a filter shows', async () => {
+    const table = fake(TEXT, { row: 1, column: 1 }, { row0: 1, row1: 3, col0: 1, col1: 1 });
+    // The second body row is filtered out.
+    const schema = tableSchema;
+    const cell = () => schema.nodes.tableCell.create(null, schema.nodes.paragraph.create());
+    const doc = schema.nodes.doc.create(
+      null,
+      schema.nodes.table.create(
+        null,
+        TEXT.map(() => schema.nodes.tableRow.create(null, cell())),
+      ),
+    );
+    const at = 1 + doc.child(0).child(0).nodeSize + doc.child(0).child(1).nodeSize;
+    const hidden = Decoration.node(at, at + doc.child(0).child(2).nodeSize, {}, { kind: 'hidden' });
+    let state = EditorState.create({ doc, plugins: [displayPlugin()] });
+    state = state.apply(state.tr.setMeta(displayKey, DecorationSet.create(doc, [hidden])));
+    Object.assign(table.inst.host.editor, { state });
+    expect(await fill(table.inst, 'down')).toBe(true);
+    expect(column(table.data(), 1)).toEqual(['2', '3', '2']);
   });
 
   it('fills right across the selection', async () => {

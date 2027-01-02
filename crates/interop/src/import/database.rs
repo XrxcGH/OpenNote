@@ -8,6 +8,8 @@
 
 use serde_json::{json, Map, Value};
 
+use opennote_core::Timestamp;
+
 use crate::dates::parse_long_date;
 
 /// What a column holds.
@@ -156,7 +158,28 @@ fn currency_of(cells: &[&str]) -> Option<&'static str> {
 fn looks_like_date(text: &str) -> bool {
     let has_letters = text.chars().any(|c| c.is_alphabetic());
     let has_separator = text.contains('-') || text.contains('/') || has_letters;
-    has_separator && text.chars().filter(char::is_ascii_digit).count() >= 4 && parse_long_date(text).is_some()
+    has_separator && text.chars().filter(char::is_ascii_digit).count() >= 4 && one_date(text).is_some()
+}
+
+/// The words of a date besides its numbers. The short forms, such as `Oct.`, are the starts of these.
+const DATE_WORDS: &str = "january february march april may june july august september october november december \
+                          monday tuesday wednesday thursday friday saturday sunday";
+
+/// Reads text that is one date and nothing else. A range such as `October 1, 2026 → October 5, 2026`, and a name with
+/// a date in it, would lose the rest of their text as a date.
+pub(super) fn one_date(text: &str) -> Option<Timestamp> {
+    let (date, zone) = text.trim().split_once('(').unwrap_or((text, ")"));
+    let zone = zone.strip_suffix(')')?;
+    let is_zone = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || "+-:".contains(c);
+    let fits = |word: &str| {
+        let word = word.to_lowercase();
+        let word = word.trim_end_matches('.');
+        word.chars().all(|c| c.is_ascii_digit() || "-/:.+tz".contains(c))
+            || matches!(word, "am" | "pm")
+            || (word.len() >= 3 && DATE_WORDS.split_whitespace().any(|w| w.starts_with(word)))
+    };
+    let whole = zone.chars().all(is_zone) && date.replace([',', '@'], " ").split_whitespace().all(fits);
+    whole.then(|| parse_long_date(text))?
 }
 
 /// The distinct values when the column looks like a select: few, short, single-line values that repeat.
@@ -312,6 +335,26 @@ mod tests {
         normalize_dates(&mut table, &[ColumnKind::Date]);
         assert_eq!(table[1][0], "2026-10-07");
         assert_eq!(table[0][0], "Due", "the header stays");
+    }
+
+    #[test]
+    fn a_range_or_a_name_with_a_date_in_it_stays_as_it_is_written() {
+        for column in [
+            ["October 1, 2026 \u{2192} October 5, 2026", "October 7, 2026"],
+            ["October 1, 2026 3:30 PM \u{2192} 4:30 PM", "October 7, 2026"],
+            ["Standup October 1, 2026", "Review with May, October 7, 2026"],
+            ["Marketing October 1, 2026", "October 7, 2026 (moved)"],
+        ] {
+            assert_eq!(infer(&column), ColumnKind::Text, "{column:?}");
+        }
+        for date in [
+            "Thursday, October 1, 2026",
+            "@October 1, 2026 3:30 PM (GMT+1)",
+            "2026/10/01",
+            "1 Oct. 2026",
+        ] {
+            assert_eq!(infer(&[date]), ColumnKind::Date, "{date}");
+        }
     }
 
     #[test]

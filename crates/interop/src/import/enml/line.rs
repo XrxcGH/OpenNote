@@ -33,18 +33,52 @@ impl Line {
         push_text(&mut self.inlines, &collapsed, marks);
     }
 
-    /// Finishes the line: trims it, and sorts it into a paragraph or a to-do.
+    /// Finishes the line, and sorts it into paragraphs and to-dos. Each check box after a break starts a to-do.
     pub fn flush(&mut self, pieces: &mut Vec<Piece>) {
         let mut inlines = std::mem::take(&mut self.inlines);
         trim_line(&mut inlines);
-        let task = take_todo(&mut inlines);
-        if !inlines.is_empty() || task.is_some() {
-            pieces.push(match task {
-                Some(done) => Piece::Task(done, inlines),
-                None => Piece::Block(Block::Paragraph(inlines)),
-            });
+        for mut part in split_todos(inlines) {
+            trim_line(&mut part);
+            let task = take_todo(&mut part);
+            show_boxes(&mut part);
+            match task {
+                Some(done) => pieces.push(Piece::Task(done, part)),
+                None if part.is_empty() => {}
+                None => pieces.push(Piece::Block(Block::Paragraph(part))),
+            }
         }
         pieces.extend(self.files.drain(..).map(Piece::File));
+    }
+}
+
+/// Whether the text starts with a to-do mark, after any spaces.
+fn is_todo(inlines: &[Inline]) -> bool {
+    matches!(inlines.first(), Some(Inline::Text { text, .. }) if text.trim_start().starts_with([TODO_OPEN, TODO_DONE]))
+}
+
+/// Cuts a line with check boxes at its breaks: before each box, and after the text of one.
+fn split_todos(inlines: Vec<Inline>) -> Vec<Vec<Inline>> {
+    let mut parts: Vec<Vec<Inline>> = Vec::new();
+    for row in inlines.split(|inline| *inline == Inline::HardBreak) {
+        match parts.last_mut() {
+            Some(last) if !is_todo(last) && !is_todo(row) => {
+                last.push(Inline::HardBreak);
+                last.extend_from_slice(row);
+            }
+            _ => parts.push(row.to_vec()),
+        }
+    }
+    parts
+}
+
+/// Writes the to-do marks that do not start a line as boxes, since only a list item can hold a real one.
+pub(super) fn show_boxes(inlines: &mut [Inline]) {
+    for inline in inlines {
+        if let Inline::Text { text, .. } = inline {
+            if text.contains([TODO_OPEN, TODO_DONE]) {
+                *text = text.replace(TODO_OPEN, "\u{2610} ").replace(TODO_DONE, "\u{2611} ");
+            }
+        }
     }
 }
 
@@ -60,9 +94,7 @@ pub(super) fn trim_line(inlines: &mut Vec<Inline>) {
         *text = text.trim_end_matches(' ').to_owned();
     }
     if let Some(Inline::Text { text, .. }) = inlines.first_mut() {
-        if !text.starts_with([TODO_OPEN, TODO_DONE]) {
-            *text = text.trim_start_matches(' ').to_owned();
-        }
+        *text = text.trim_start_matches(' ').to_owned();
     }
     inlines.retain(|inline| !matches!(inline, Inline::Text { text, .. } if text.is_empty()));
 }

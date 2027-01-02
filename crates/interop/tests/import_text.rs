@@ -4,7 +4,7 @@ use std::fs;
 
 use opennote_core::model::{BlockData, Page};
 use opennote_interop::testing::TestEnv;
-use opennote_interop::{import_markdown_folder, import_text_folder, MemorySink};
+use opennote_interop::{import_html_folder, import_markdown_folder, import_text_folder, MemorySink};
 
 fn text_of(page: &Page) -> String {
     page.blocks
@@ -86,4 +86,40 @@ fn a_single_markdown_file_imports_as_a_one_page_notebook() {
         (page.title.as_str(), page.tags.as_slice()),
         ("Idea", &["spark".to_owned()][..])
     );
+}
+
+#[test]
+fn web_pages_keep_terms_captions_and_the_encoding_they_name() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let html = "<title>A</title><dl><dt>Term</dt><dd>Meaning</dd></dl><figure><img src=x.png alt=leaf>\
+        <figcaption>Caption</figcaption></figure><footer>Foot</footer>\
+        <table><caption>Table name</caption><tr><td>x</td></tr></table><ul>Loose<li>Item</li></ul>";
+    fs::write(dir.path().join("a.html"), html).expect("writes");
+    let russian =
+        b"<html><head><meta charset=\"windows-1251\"><title>\xcf\xf0</title></head><body>\xcf\xf0\xe8</body></html>";
+    fs::write(dir.path().join("b.html"), russian).expect("writes");
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_html_folder(dir.path(), &world.env(), &mut sink).expect("imports");
+    let text = text_of(&sink.pages[0].1.page);
+    let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(
+        lines,
+        [
+            "Term",
+            "Meaning",
+            "\\[leaf\\]",
+            "Caption",
+            "Foot",
+            "Table name",
+            "- Loose",
+            "- Item"
+        ]
+    );
+    let russian = &sink.pages[1].1.page;
+    assert_eq!(
+        (russian.title.as_str(), text_of(russian).as_str()),
+        ("\u{41f}\u{440}", "\u{41f}\u{440}\u{438}")
+    );
+    assert!(!report.to_markdown().contains("text encoding"));
 }

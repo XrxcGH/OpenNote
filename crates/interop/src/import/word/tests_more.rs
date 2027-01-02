@@ -258,3 +258,21 @@ fn formatting_stays_with_its_element_in_quotes_and_lists() {
         json!({"0": {"align": "end"}, "2": centered, "3": centered, "4": {"align": "justify"}})
     );
 }
+
+#[test]
+fn tracked_changes_inside_an_equation_follow_the_import_choice() {
+    let body = format!(
+        r#"<w:p>{}<m:oMath><w:del w:id="1"><m:r><m:t>a</m:t></m:r></w:del>
+        <w:ins w:id="2"><m:r><m:t>b</m:t></m:r></w:ins></m:oMath></w:p>"#,
+        run("E ")
+    );
+    let bytes = docx(&body, &[]);
+    for (changes, want) in [
+        (TrackedChanges::Accept, "E $b$"),
+        (TrackedChanges::Suggest, "E $b$"),
+        (TrackedChanges::Reject, "E $a$"),
+    ] {
+        let sink = import_with(&bytes, changes);
+        assert_eq!(text_blocks(first_page(&sink))[0].0, want);
+    }
+}

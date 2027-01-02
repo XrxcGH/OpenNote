@@ -16,8 +16,16 @@ interface Items {
   total_count?: number;
 }
 
+interface BoxFile {
+  id: string;
+  name: string;
+  /** The hash of the content. */
+  sha1?: string;
+  modified_at?: string;
+}
+
 interface Uploaded {
-  entries?: { id: string; name: string }[];
+  entries?: BoxFile[];
 }
 
 export function boxDestination(deps: { client: ConnectorsClient; host: AccountsHost }): Destination {
@@ -48,7 +56,12 @@ export function boxDestination(deps: { client: ConnectorsClient; host: AccountsH
     if (answer.status < 200 || answer.status >= 300) throw new ConnectorHttpError(answer.status, answer.body);
     const entry = (JSON.parse(answer.body || '{}') as Uploaded).entries?.[0];
     if (!entry) throw new ConnectorHttpError(502, answer.body);
-    return { id: entry.id, name: entry.name || local.name, link: `https://app.box.com/file/${entry.id}` };
+    return {
+      id: entry.id,
+      name: entry.name || local.name,
+      link: `https://app.box.com/file/${entry.id}`,
+      version: entry.sha1,
+    };
   }
 
   return {
@@ -91,6 +104,20 @@ export function boxDestination(deps: { client: ConnectorsClient; host: AccountsH
         await multipart(`${UPLOAD}/${encodeURIComponent(remote)}/content`, { name: local.name }, local),
         local,
       );
+    },
+    async stateOf(remote) {
+      const reply = await requestConnector<BoxFile>(
+        'box',
+        ['boxFiles'],
+        {
+          url: `${API}/files/${encodeURIComponent(remote)}`,
+          query: { fields: 'id,sha1,modified_at' },
+          accept: [404],
+        },
+        client,
+      );
+      if (reply.status === 404 || !reply.data) return null;
+      return { version: reply.data.sha1, modified: reply.data.modified_at };
     },
   };
 }

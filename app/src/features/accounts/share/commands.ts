@@ -6,10 +6,11 @@ import type { NodeId } from '../../../services/notes/types';
 import { t } from '../../../strings/t';
 import { announce, showToast } from '../../../ui';
 import { shownMounted } from '../../page';
-import { renderShownPage } from '../../pages';
 import { formatLink } from '../../search';
 import { accountsHost } from '../host';
 import { attempt, isConnected, tellNotConnected } from '../run';
+import { renderPage, tellNotShown } from '../shown';
+import type { Shown } from '../shown';
 import { pickOne } from '../ui/prompts';
 import type { Choice } from '../ui/prompts';
 import { shareToSlack, listSlackChannels } from './slack';
@@ -46,19 +47,18 @@ function chooseKind(): Promise<ShareKind | null> {
   });
 }
 
-/** The shown page as what is posted, or null when there is nothing to post. */
-async function prepare(kind: ShareKind): Promise<Shared | null> {
-  const mounted = shownMounted.get();
-  if (!mounted) {
-    showToast({ message: t('accounts.share.nothing') });
-    return null;
-  }
+/** The page as what is posted, or null when there is nothing to post. */
+async function prepare(page: Shown, kind: ShareKind): Promise<Shared | null> {
   const context = commandContext('palette');
   if (kind === 'link') {
-    const title = (await context.notes.get(mounted.page.id as NodeId))?.title ?? '';
-    return { kind: 'link', title: title || t('pageViews.print.untitled'), link: formatLink(mounted.page.id) };
+    const title = (await context.notes.get(page.page.id as NodeId))?.title ?? '';
+    return { kind: 'link', title: title || t('pageViews.print.untitled'), link: formatLink(page.page.id) };
   }
-  const rendered = await renderShownPage(context, kind, true);
+  const rendered = await renderPage(page, kind, true);
+  if (rendered === 'notShown') {
+    await tellNotShown(page);
+    return null;
+  }
   if (!rendered) {
     showToast({ message: t('accounts.share.failedRender'), tone: 'danger' });
     return null;
@@ -76,7 +76,8 @@ async function finish(channel: Channel, shared: Shared, post: () => Promise<void
 }
 
 export async function shareSlack(): Promise<void> {
-  if (!shownMounted.get()) return void showToast({ message: t('accounts.share.nothing') });
+  const page = shownMounted.get();
+  if (!page) return void showToast({ message: t('accounts.share.nothing') });
   if (!(await isConnected('slack'))) return tellNotConnected('Slack');
   const client = commandContext('palette').platform.connectors;
   await attempt('Slack', async () => {
@@ -84,14 +85,15 @@ export async function shareSlack(): Promise<void> {
     if (!channel) return;
     const kind = await chooseKind();
     if (!kind) return;
-    const shared = await prepare(kind);
+    const shared = await prepare(page, kind);
     if (!shared) return;
     await finish(channel, shared, () => shareToSlack(client, accountsHost(), channel, shared, linkText));
   });
 }
 
 export async function shareTeams(): Promise<void> {
-  if (!shownMounted.get()) return void showToast({ message: t('accounts.share.nothing') });
+  const page = shownMounted.get();
+  if (!page) return void showToast({ message: t('accounts.share.nothing') });
   if (!(await isConnected('microsoft'))) return tellNotConnected('Microsoft');
   const client = commandContext('palette').platform.connectors;
   await attempt('Teams', async () => {
@@ -112,7 +114,7 @@ export async function shareTeams(): Promise<void> {
     if (!channel) return;
     const kind = await chooseKind();
     if (!kind) return;
-    const shared = await prepare(kind);
+    const shared = await prepare(page, kind);
     if (!shared) return;
     await finish(channel, shared, () => shareToTeams(client, accountsHost(), channel, shared, linkText));
   });

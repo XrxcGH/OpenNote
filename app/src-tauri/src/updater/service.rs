@@ -103,6 +103,14 @@ impl Service {
             .unwrap_or_default()
     }
 
+    /// This start's settings migration moved the update channel.
+    pub fn channel_moved(&self) -> bool {
+        self.app
+            .get()
+            .and_then(|app| app.try_state::<SettingsStore>())
+            .is_some_and(|store| store.channel_moved())
+    }
+
     /// The updater for the current channel, built again when the channel changes. `None` in development builds
     /// and on platforms OpenNote doesn't update on.
     pub fn updater(&self) -> Option<Arc<AppUpdater>> {

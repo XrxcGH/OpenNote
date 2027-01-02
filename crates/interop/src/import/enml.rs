@@ -7,14 +7,16 @@ use std::collections::HashMap;
 
 mod line;
 mod style;
+mod table;
 
-use self::line::{merge_tasks, trim_line, Line, TODO_DONE, TODO_OPEN};
-use self::style::{code, descendants, parse_color};
+use self::line::{merge_tasks, show_boxes, trim_line, Line, TODO_DONE, TODO_OPEN};
+use self::style::{code, descendants, encrypted_note, parse_color};
 use super::xmltree::{Element, Node};
 use crate::dest::{self, ImportLink};
 use crate::doc::html_tags::{decode_entities, mark_name};
 use crate::doc::size_value;
 use crate::doc::{plain_text, Block, Fold, Inline, Item, Marks, Script};
+use crate::report::PageReport;
 
 /// A piece of the converted note.
 #[derive(Debug)]
@@ -42,6 +44,10 @@ pub struct EnmlStats {
     pub internal_links: usize,
     /// Checked and unchecked boxes, in total.
     pub todos: usize,
+    /// Lists, quotes, code blocks, and tables inside table cells, now lines of the cell.
+    pub cell_parts: usize,
+    /// Table cells that were merged across rows or columns.
+    pub merged_cells: usize,
     /// HTML only: links to a place in the same page, which OpenNote cannot follow.
     pub anchors: usize,
     /// HTML only: links the converter dropped, such as `javascript:` and `onenote:` links.
@@ -71,7 +77,8 @@ pub struct Converter<'a> {
 
 /// The tags that start a new block of text, separated by spaces.
 const BLOCK_TAGS: &str = "div p h1 h2 h3 h4 h5 h6 ul ol li blockquote pre table hr center section article body html \
-                          en-note header";
+                          en-note header footer main nav aside figure figcaption dl dt dd details summary address form \
+                          caption";
 
 pub(super) fn is_block(name: &str) -> bool {
     BLOCK_TAGS.split_whitespace().any(|tag| tag == name)
@@ -82,6 +89,22 @@ fn has_block(element: &Element) -> bool {
         Node::Element(e) => is_block(&e.name) || has_block(e),
         Node::Text(_) => false,
     })
+}
+
+impl EnmlStats {
+    /// Reports what became of tables, for ENML and HTML alike.
+    pub fn describe_tables(&self, report: &mut PageReport) {
+        report.simplified_count(
+            self.cell_parts,
+            ("part of a table cell", "parts of table cells"),
+            "A table cell holds lines of text, so its lists, quotes, code, and tables became lines.",
+        );
+        report.simplified_count(
+            self.merged_cells,
+            ("merged table cell", "merged table cells"),
+            "Its text is in its first cell, and the other cells it covered are empty.",
+        );
+    }
 }
 
 impl<'a> Converter<'a> {
@@ -155,8 +178,8 @@ impl<'a> Converter<'a> {
                 let inner = self.blocks(&e.children, &marks);
                 pieces.push(Piece::Block(Block::Quote(into_blocks(inner))));
             }
-            "pre" => pieces.push(code(e)),
-            "div" if e.attr("style").is_some_and(|s| s.contains("-en-codeblock")) => pieces.push(code(e)),
+            "pre" => self.code_block(e, pieces),
+            "div" if e.attr("style").is_some_and(|s| s.contains("-en-codeblock")) => self.code_block(e, pieces),
             "table" => self.table(e, &marks, pieces),
             "hr" => pieces.push(Piece::Block(Block::Break)),
             "aside" | "details" if self.html.is_some() && has_class(e, "callout") => {
@@ -164,6 +187,11 @@ impl<'a> Converter<'a> {
             }
             _ => pieces.extend(self.blocks_raw(&e.children, &marks)),
         }
+    }
+
+    fn code_block(&mut self, e: &Element, pieces: &mut Vec<Piece>) {
+        self.stats.encrypted += descendants(e, "en-crypt").len();
+        pieces.push(code(e));
     }
 
     /// A callout that OpenNote's HTML export wrote: a title line, then the content.
@@ -202,6 +230,7 @@ impl<'a> Converter<'a> {
         }
         let mut inlines = std::mem::take(&mut line.inlines);
         trim_line(&mut inlines);
+        show_boxes(&mut inlines);
         inlines
     }
 
@@ -209,15 +238,26 @@ impl<'a> Converter<'a> {
         let mut items = Vec::new();
         let mut files = Vec::new();
         for child in &e.children {
-            let Node::Element(li) = child else {
+            // Encrypted text loose in a list is text, not an item whose characters are read.
+            let Some(li) = as_item(child) else {
+                let pieces = self.blocks(std::slice::from_ref(child), marks);
+                items.extend((!pieces.is_empty()).then(|| Item {
+                    task: None,
+                    blocks: into_blocks(pieces),
+                }));
                 continue;
             };
+            if matches!(li.name.as_str(), "ul" | "ol") {
+                self.list_in_list(li, marks, &mut items, &mut files);
+                continue;
+            }
             let mut inner = self.blocks_raw(&li.children, marks);
-            let task = match inner.first() {
+            let box_first = match inner.first() {
                 Some(Piece::Task(done, _)) => Some(*done),
                 _ => None,
             };
-            if task.is_some() {
+            let task = box_first.or_else(|| checklist_state(e, li));
+            if box_first.is_some() {
                 if let Piece::Task(_, inlines) = inner.remove(0) {
                     inner.insert(0, Piece::Block(Block::Paragraph(inlines)));
                 }
@@ -243,41 +283,23 @@ impl<'a> Converter<'a> {
         pieces.extend(files);
     }
 
-    fn table(&mut self, e: &Element, marks: &Marks, pieces: &mut Vec<Piece>) {
-        let mut rows = Vec::new();
-        let mut header = false;
-        for row in descendants(e, "tr") {
-            let cells: Vec<&Element> = row
-                .children
-                .iter()
-                .filter_map(|n| match n {
-                    Node::Element(c) if c.name == "td" || c.name == "th" => Some(c),
-                    _ => None,
-                })
-                .collect();
-            header |= rows.is_empty() && cells.iter().any(|c| c.name == "th");
-            rows.push(cells.iter().map(|cell| self.cell(cell, marks)).collect());
+    /// A list directly inside a list, which Evernote and OneNote write for a deeper level: it goes under the item
+    /// before it.
+    fn list_in_list(&mut self, e: &Element, marks: &Marks, items: &mut Vec<Item>, files: &mut Vec<Piece>) {
+        let mut inner = Vec::new();
+        self.list(e, marks, &mut inner);
+        if items.is_empty() {
+            items.push(Item {
+                task: None,
+                blocks: Vec::new(),
+            });
         }
-        if !rows.is_empty() {
-            pieces.push(Piece::Block(Block::table(header, rows)));
-        }
-    }
-
-    /// The inlines of a table cell: its lines, joined by breaks.
-    fn cell(&mut self, cell: &Element, marks: &Marks) -> Vec<Inline> {
-        let mut inlines = Vec::new();
-        for piece in self.blocks(&cell.children, marks) {
-            let content = match piece {
-                Piece::Block(Block::Paragraph(content) | Block::Heading { content, .. }) => content,
-                Piece::Task(_, content) => content,
-                _ => continue,
-            };
-            if !inlines.is_empty() {
-                inlines.push(Inline::HardBreak);
+        for piece in inner {
+            match (piece, items.last_mut()) {
+                (Piece::Block(block), Some(item)) => item.blocks.push(block),
+                (other, _) => files.push(other),
             }
-            inlines.extend(content);
         }
-        inlines
     }
 
     fn inline(&mut self, e: &Element, marks: &Marks, line: &mut Line) {
@@ -301,7 +323,7 @@ impl<'a> Converter<'a> {
             "en-media" => self.media(e, line),
             "en-crypt" => {
                 self.stats.encrypted += 1;
-                line.text("[encrypted text]", marks);
+                line.text(&encrypted_note(e), marks);
             }
             "img" => self.image(e, line),
             _ => {
@@ -437,6 +459,21 @@ impl<'a> Converter<'a> {
             }
         }
     }
+}
+
+/// The element of a list's child, unless it is text or an encrypted passage.
+fn as_item(child: &Node) -> Option<&Element> {
+    match child {
+        Node::Element(e) if e.name != "en-crypt" => Some(e),
+        _ => None,
+    }
+}
+
+/// Whether an item of an Evernote 10 checklist is checked, which only the styles of the list and the item say.
+fn checklist_state(list: &Element, item: &Element) -> Option<bool> {
+    let says = |e: &Element, what: &str| e.attr("style").is_some_and(|s| s.replace(' ', "").contains(what));
+    let checked = says(item, "--en-checked:true");
+    (checked || says(item, "--en-checked:false") || says(list, "--en-todo:true")).then_some(checked)
 }
 
 fn has_class(e: &Element, class: &str) -> bool {

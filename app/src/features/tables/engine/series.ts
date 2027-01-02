@@ -2,7 +2,8 @@
 // of the cells' text, so it needs no editor. The rules are the usual spreadsheet ones, from their documented
 // behavior. Numbers continue as a line. A date moves by the unit its cells show. A month or weekday name cycles.
 // Text that ends in a number counts up. Anything else repeats.
-import { daysToIso, daysToYmd, parseIsoDate, ymdToDays, weekdayOf } from './dates';
+import { daysToIso, daysToYmd, parseDate, parseIsoDate, ymdToDays, weekdayOf } from './dates';
+import type { DateOrder } from './locale';
 import { numberToText, parseCanonicalNumber } from './values';
 
 export type DateUnit = 'day' | 'weekday' | 'month' | 'year';
@@ -14,6 +15,8 @@ export interface SeriesOptions {
   growth?: boolean;
   /** The unit of a date series. Otherwise it comes from the cells. */
   unit?: DateUnit;
+  /** Which comes first in a date such as 1/2/2026. Month first by default. */
+  order?: DateOrder;
   /** Copy the cells again and again, with no series. */
   copy?: boolean;
   /** The names of months and weekdays, in the person's language. English by default. */
@@ -184,6 +187,38 @@ function dateSeries(days: readonly number[], count: number, options: SeriesOptio
   return out;
 }
 
+const NUMERIC_DATE = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})$/;
+
+/** Dates written in numbers, such as 12/31/2026, continued and written the same way. Null when the cells aren't. */
+function numericDateSeries(texts: readonly string[], count: number, options: SeriesOptions): string[] | null {
+  const parts = texts.map((text) => NUMERIC_DATE.exec(text));
+  if (parts.some((m) => !m || m[2] !== parts[0]?.[2])) return null;
+  // The person's own order first; cells that only read the other way, such as 31/12/2026 here, are read that way.
+  const first: DateOrder = options.order === 'dmy' ? 'dmy' : 'mdy';
+  // A version or part number, such as 1.2.10, counts up its last number. Only day-first dates are written like it.
+  if (first === 'mdy' && parts.some((m) => m && m[2] !== '/' && m[4].length === 2)) return null;
+  for (const order of [first, first === 'mdy' ? 'dmy' : 'mdy'] as const) {
+    const days = texts.map((text) => parseDate(text, order));
+    if (!days.every((d): d is number => d !== null)) continue;
+    const written = parts as RegExpExecArray[];
+    const padded = written.some((m) => /^0/.test(m[1]) || /^0/.test(m[3]));
+    const short = written[written.length - 1][4].length === 2;
+    const pad = (n: number) => (padded ? String(n).padStart(2, '0') : String(n));
+    const next = dateSeries(days, count, options);
+    return (
+      next &&
+      next.map((iso) => {
+        const { y, m, d } = daysToYmd(parseIsoDate(iso)!);
+        // Two digits only for the years that read back the same (1950 to 2049).
+        const year = short && y >= 1950 && y < 2050 ? String(y % 100).padStart(2, '0') : String(y);
+        const [a, b] = order === 'dmy' ? [d, m] : [m, d];
+        return [pad(a), pad(b), year].join(written[0][2]);
+      })
+    );
+  }
+  return null;
+}
+
 // ---- Names
 
 /** How a name was written, so the next one is written the same way. */
@@ -315,6 +350,8 @@ export function continueSeries(source: readonly string[], count: number, options
   if (money) return money;
   const days = texts.map(parseIsoDate);
   if (days.every((d): d is number => d !== null)) return dateSeries(days, count, options) ?? repeat(source, count);
+  const numeric = numericDateSeries(texts, count, options);
+  if (numeric) return numeric;
   const names = options.names ?? { months: ENGLISH_MONTHS, weekdays: ENGLISH_WEEKDAYS };
   const named =
     nameSeries(texts, names.months, count, options.step) ?? nameSeries(texts, names.weekdays, count, options.step);

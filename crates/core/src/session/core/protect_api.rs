@@ -14,7 +14,7 @@ use crate::session::notebook::NotebookHandle;
 use crate::store::fs::Fs;
 use crate::store::sealed::crypto::SALT;
 use crate::store::sealed::{
-    at_rest, crypto, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_DIR, SEALED_HEADER,
+    at_rest, crypto, switch_version, ProtectError, Protection, Secret, SEALED_CONFLICT, SEALED_HEADER,
 };
 
 impl Core {
@@ -71,6 +71,10 @@ impl Core {
         }
         let id = section.to_string();
         let open = self.writable_open(notebook)?;
+        // A damaged protected section lists as encrypted, and protecting it again would replace its sealed files.
+        if open.inner.tree().store.section(section)?.encrypted() {
+            return Err(ProtectError::Already);
+        }
         let pages = section_pages(&open, section)?;
         if pages.iter().any(|p| open.inner.deferred().contains_key(p)) {
             return Err(ProtectError::Waiting);
@@ -211,7 +215,8 @@ impl Core {
         Ok(found)
     }
 
-    /// Writes an unlocked section back as plain files and removes its protection.
+    /// Writes an unlocked section back as plain files and removes its protection. Refuses, before anything closes,
+    /// while a version that sync kept needs the section's key.
     pub fn unprotect_section(&self, notebook: &Path, section: SectionId) -> Result<(), ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
@@ -219,6 +224,7 @@ impl Core {
         if sealed.protection(&dir) != Protection::Unlocked {
             return Err(ProtectError::Locked);
         }
+        sealed.check_no_version_needs_key(&dir)?;
         let mut all = self.unlocked_in(notebook);
         let index = all.iter().position(|p| p.dir() == dir).ok_or(ProtectError::Locked)?;
         let this = all.remove(index);
@@ -310,18 +316,8 @@ impl Core {
             return Err(ProtectError::OtherKey);
         }
         self.lock_section(notebook, section)?;
-        let suffix: String = crypto::random::<4>()?.iter().map(|b| format!("{b:02x}")).collect();
-        let current = dir.join(SEALED_DIR);
-        let kept = dir.join(format!("{SEALED_CONFLICT}{suffix}"));
-        let disk = at_rest(fs.as_ref());
-        self.closed(notebook, || {
-            disk.rename_dir(&current, &kept)?;
-            if let Err(error) = disk.rename_dir(&dir.join(name), &current) {
-                let _ = disk.rename_dir(&kept, &current);
-                return Err(error.into());
-            }
-            Ok(())
-        })
+        let device = self.ctx().device().id;
+        self.closed(notebook, || switch_version(at_rest(fs.as_ref()), &dir, name, device))
     }
 
     /// Removes a kept version of a protected section's sealed files for good.

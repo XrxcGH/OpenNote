@@ -12,7 +12,7 @@ use super::tags::hashtags;
 use crate::doc::parse::{parse, Notes, SoftBreaks};
 use crate::doc::{plain_text, Block};
 use crate::error::Result;
-use crate::frontmatter::{self, FrontMatter};
+use crate::frontmatter::{self, FrontMatter, Value};
 use crate::report::{PageReport, Report};
 use crate::sink::{ImportEnv, ImportSink};
 
@@ -49,8 +49,8 @@ impl NoteReader for MarkdownReader {
         let (front, body) = frontmatter::split(text);
         let front = front.unwrap_or_default();
         let title = front.text(&["title"]).unwrap_or(&note.stem).to_owned();
-        let created = front.date(&["created", "created_time", "created_at", "date"]);
-        let modified = front.date(&["updated", "updated_time", "updated_at", "modified", "last_modified"]);
+        let created = front.created();
+        let modified = front.modified();
         let mut parsed = parse(body, SoftBreaks::Hard);
         drop_leading_title(&mut parsed.blocks, &title);
         let mut report = PageReport::default();
@@ -103,11 +103,33 @@ pub(super) fn describe_parse(notes: &Notes, front: &FrontMatter, report: &mut Pa
     );
     let tables = ("table inside a list or quote", "tables inside lists or quotes");
     report.simplified_count(notes.tables_flattened, tables, "Each became plain lines.");
-    let keys = front.unused_keys();
-    if !keys.is_empty() {
+    let fields: Vec<String> = front.unused_fields().into_iter().map(describe_field).collect();
+    if !fields.is_empty() {
         report.skipped(
-            format!("front matter keys: {}", keys.join(", ")),
+            format!("front matter: {}", fields.join("; ")),
             "OpenNote has no place for them yet.",
         );
+    }
+}
+
+/// The most characters of a front matter value that the report shows.
+const SHOWN_VALUE: usize = 200;
+
+/// A key and its value, on one line.
+fn describe_field((key, value): (&str, &Value)) -> String {
+    let value = match value {
+        Value::Text(text) => text.clone(),
+        Value::List(items) => items.join(", "),
+        Value::Nested => "(nested values)".to_owned(),
+    };
+    let mut value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Some((cut, _)) = value.char_indices().nth(SHOWN_VALUE) {
+        value.truncate(cut);
+        value.push_str("...");
+    }
+    if value.is_empty() {
+        key.to_owned()
+    } else {
+        format!("{key}: {value}")
     }
 }

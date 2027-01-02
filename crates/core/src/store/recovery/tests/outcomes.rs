@@ -8,6 +8,7 @@ use crate::store::fs::Fs;
 use crate::store::journal::format::{encode_header, HeaderMeta};
 use crate::store::journal::reader::JournalHeader;
 use crate::store::layout::journal_file_name;
+use crate::store::sealed::SealedFs;
 
 fn fast() -> Timings {
     Timings {
@@ -353,6 +354,40 @@ fn records_that_fail_their_checks_go_to_a_recovery_file() {
         "{text}"
     );
     assert_eq!(step_of(&oracle, &on_disk(&fs, &codec, &page_dir()), 0), Some(1));
+}
+
+#[test]
+fn records_of_a_protected_page_that_fail_their_checks_are_sealed_with_the_page() {
+    let mut sim = Sim::new(fast());
+    sim.retitle("One");
+    let bad = txn(
+        sim.clock.now(),
+        vec![Op::RemoveStrokes {
+            strokes: vec![stroke(99)],
+        }],
+    );
+    sim.seq = sim.handle.as_ref().unwrap().append_txn(&bad);
+    sim.flush();
+    let (mem, codec, _) = sim.crash(MemCrash::PowerCut);
+    let dir = page_dir().parent().unwrap().to_path_buf();
+    mem.put(&dir.join("section.json"), br#"{"kind":"section","title":"Diary"}"#);
+    let sealed = Arc::new(SealedFs::new(Arc::new(mem.clone()), JOURNALS.into()));
+    let id = section().to_string();
+    // The journal from before the section was protected is still on disk, as when it couldn't be removed.
+    sealed.protect(&dir, &id, &format!("{id}-password")).unwrap();
+
+    let outcome = recover_on(sealed.clone(), &codec, Some(page_dir()));
+    let RecoveryOutcome::PartlyApplied { recovery_file } = outcome else {
+        panic!("{outcome:?}");
+    };
+    let text = String::from_utf8(sealed.read(&recovery_file, 1 << 20).unwrap()).unwrap();
+    assert!(text.contains("strokeEquals"), "{text}");
+    for file in mem.files() {
+        let bytes = mem.get(&file).unwrap();
+        let readable = bytes.windows(12).any(|w| w == b"strokeEquals");
+        assert!(!readable, "{} is readable", file.display());
+    }
+    assert!(!mem.exists(Path::new("/data/recovery")));
 }
 
 #[test]

@@ -347,10 +347,12 @@ export async function importNotebooks(deps: ImportDeps, chosen: readonly GraphNo
           }
           continue;
         }
+        let started: NodeId | undefined;
         try {
           const converted = convertPage(await pageHtml(deps.client, page.id));
           const title = page.title || converted.title || t('accounts.onenote.untitledPage');
           const node = await createPage(deps.notes, deps.pages, sectionState.node as NodeId, title, []);
+          started = node.id;
           if (page.level > 0) await deps.notes.setPageLevel([node.id], page.level as PageLevel);
           await writeBlocks(deps, node.id, title, converted.blocks, report);
           sectionState.pages[page.id] = { node: node.id, modified: page.modified };
@@ -358,6 +360,8 @@ export async function importNotebooks(deps: ImportDeps, chosen: readonly GraphNo
           if (converted.losses.tables > 0) report.tables.push(title);
           for (const file of converted.losses.attachments) report.attachments.push({ page: title, name: file });
         } catch (error) {
+          // Half a page would stay beside the whole one that the next import makes, so it goes to Trash.
+          if (started) await deps.notes.trash([started]).catch(() => undefined);
           report.failedPages.push({
             page: page.title || t('accounts.onenote.untitledPage'),
             why: error instanceof Error && error.message ? error.message : t('accounts.onenote.report.pageWhy'),

@@ -16,15 +16,21 @@ async function call<T>(name: string, args: unknown = null): Promise<T> {
   }
 }
 
+// The recovery key isn't in the reply: the shell gives it once, from a buffer it clears afterwards.
+const withKey = async (view: SyncView): Promise<SyncView> => ({
+  ...view,
+  recoveryKey: await call<string>('recoveryKey'),
+});
+
 export function createTauriSync(): SyncClient {
   return {
     status: () => call('status'),
-    // The recovery key isn't in the setup reply: the shell gives it once, from a buffer it clears afterwards.
-    setUp: async (input) => {
-      const view = await call<SyncView>('setUp', input);
-      return { ...view, recoveryKey: await call<string>('recoveryKey') };
+    setUp: async (input) => withKey(await call<SyncView>('setUp', input)),
+    // A sync whose setup stopped here before its key was shown still has to show it.
+    join: async (input) => {
+      const view = await call<SyncView>('join', input);
+      return view.unfinished ? withKey(view) : view;
     },
-    join: (input) => call('join', input),
     syncNow: () => call('syncNow'),
     preview: () => call('preview'),
     setPaused: (paused) => call('setPaused', { paused }),

@@ -6,7 +6,8 @@
 
 import { windowKind } from '../../../app/windowKind';
 import { t } from '../../../strings/t';
-import type { ProjectSource } from './source';
+import { EXITING_EVENT } from './source';
+import type { ExitingDetail, ProjectSource } from './source';
 
 export const RELAY_CHANNEL = 'opennote.codestudio';
 /** The block the studio showed last, for a window that opens later. Device state, never synced. */
@@ -17,6 +18,8 @@ export const CURRENT_KEY = 'opennote.codestudio.current';
  * may answer first, while the main window still loads the studio's chunk (gap V2-5).
  */
 export const RELAY_WAIT_MS = 2000;
+/** How long closing OpenNote waits for a popped studio's text, so a window that went never holds the close. */
+const FLUSH_WAIT_MS = 500;
 
 /** Why the main window's block reads as read-only: its page is not shown, or the block left the page. */
 export type RelayReason = 'pageClosed' | 'projectRemoved';
@@ -26,7 +29,10 @@ export type RelayMessage =
   | { kind: 'data'; block: string; data: Record<string, unknown>; readOnly: boolean; reason?: RelayReason }
   | { kind: 'missing'; block: string }
   | { kind: 'patch'; block: string; data: Record<string, unknown>; fallback: string }
-  | { kind: 'close'; block: string };
+  | { kind: 'close'; block: string }
+  /** OpenNote is closing: the popped studio sends the text still waiting, then says it did. */
+  | { kind: 'flush'; block: string }
+  | { kind: 'flushed'; block: string };
 
 export interface Channel {
   postMessage(message: RelayMessage): void;
@@ -46,6 +52,8 @@ export function readRelay(value: unknown): RelayMessage | null {
     case 'open':
     case 'missing':
     case 'close':
+    case 'flush':
+    case 'flushed':
       return { kind: value.kind, block };
     case 'data': {
       if (!isRecord(value.data)) return null;
@@ -84,6 +92,7 @@ export function currentBlock(): string | null {
  * - `patch` goes to the page as the docked studio's would. The answer is the data, so the popped studio knows what
  *   the page has.
  * - A block whose page closed reads as read-only. `changes` (the shown page changed) finds it again.
+ * - As OpenNote closes, each popped studio is asked for the text it still holds.
  */
 export function serveRelay(
   channel: Channel,
@@ -91,6 +100,21 @@ export function serveRelay(
   changes?: (listener: () => void) => () => void,
 ): () => void {
   const watched = new Map<string, ProjectSource>();
+  const flushed = new Map<string, () => void>();
+  /** A popped window isn't asked about the close, and it goes with the process. */
+  const onExiting = (event: Event) => {
+    const waits = (event as CustomEvent<ExitingDetail | null>).detail?.waits;
+    for (const block of waits ? watched.keys() : []) {
+      waits!.push(
+        new Promise((resolve) => {
+          setTimeout(resolve, FLUSH_WAIT_MS);
+          flushed.set(block, resolve);
+          channel.postMessage({ kind: 'flush', block });
+        }),
+      );
+    }
+  };
+  if (typeof window !== 'undefined') window.addEventListener(EXITING_EVENT, onExiting);
   const send = (block: string, source: ProjectSource) => {
     const reason: RelayReason | undefined = !source.live()
       ? 'pageClosed'
@@ -123,6 +147,8 @@ export function serveRelay(
       if (!source) return;
       if (source.live() && !source.readOnly()) source.patch(message.data, message.fallback);
       send(message.block, source);
+    } else if (message.kind === 'flushed') {
+      flushed.get(message.block)?.();
     } else if (message.kind === 'close') {
       watched.get(message.block)?.dispose();
       watched.delete(message.block);
@@ -138,6 +164,7 @@ export function serveRelay(
   });
   return () => {
     channel.removeEventListener('message', listener);
+    if (typeof window !== 'undefined') window.removeEventListener(EXITING_EVENT, onExiting);
     stopChanges?.();
     for (const source of watched.values()) source.dispose();
     watched.clear();
@@ -156,6 +183,7 @@ export function remoteSource(block: string, channel: Channel, waitMs = RELAY_WAI
     let reason: RelayReason | 'noAnswer' | null = null;
     let answer: ReturnType<typeof setTimeout> | null = null;
     const listeners = new Set<() => void>();
+    const leaving = new Set<() => void>();
     const notify = () => {
       for (const one of [...listeners]) one();
     };
@@ -179,7 +207,10 @@ export function remoteSource(block: string, channel: Channel, waitMs = RELAY_WAI
       live: () => reason !== 'pageClosed' && reason !== 'noAnswer',
       removed: () => reason === 'projectRemoved',
       lostNotice: () => (reason === 'noAnswer' ? t('codeStudio.studio.noAnswer') : null),
-      onLeave: () => () => {},
+      onLeave(listener) {
+        leaving.add(listener);
+        return () => leaving.delete(listener);
+      },
       dispose() {
         if (answer !== null) clearTimeout(answer);
         channel.removeEventListener('message', listener);
@@ -194,6 +225,12 @@ export function remoteSource(block: string, channel: Channel, waitMs = RELAY_WAI
     function listener(event: MessageEvent) {
       const message = readRelay(event.data);
       if (!message || message.block !== block) return;
+      if (message.kind === 'flush') {
+        // The patches it sends arrive before the answer.
+        for (const one of [...leaving]) one();
+        channel.postMessage({ kind: 'flushed', block });
+        return;
+      }
       // A `missing` answer is from a window without the block; the main window may still answer, so it is no news.
       if (message.kind !== 'data') return;
       const first = data === null;

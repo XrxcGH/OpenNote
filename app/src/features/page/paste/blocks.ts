@@ -13,6 +13,8 @@ import { showInserted } from '../images/insert';
 import type { MountedPage } from '../mount';
 import { clipboardFormats } from '../registries';
 import { pageSelection } from '../seams/selectionStore';
+import { queueInternals } from '../sync/internals';
+import { copiedData, freshIds } from './blockData';
 import { parseHtml } from './dom';
 
 export const PAYLOAD_ATTRIBUTE = 'data-opennote-blocks';
@@ -66,7 +68,11 @@ function copyBlock(mounted: MountedPage, id: BlockId): { block: CopiedBlock; htm
     holder.append(DOMSerializer.fromSchema(doc.type.schema).serializeFragment(doc.content));
     const floating = view.element.style.left !== '';
     return {
-      block: { type: 'text', frame: floating ? { x: rect.x, y: rect.y, w: rect.w } : null, data: { markdown } },
+      block: {
+        type: 'text',
+        frame: floating ? { x: rect.x, y: rect.y, w: rect.w } : null,
+        data: { ...copiedData(queueInternals(mounted.sync).mirror.get(id)?.data, doc), markdown },
+      },
       html: holder.innerHTML,
       markdown,
     };
@@ -130,8 +136,11 @@ export async function pasteBlocks(mounted: MountedPage, payload: BlockPayload, p
   const ids: BlockId[] = [];
   let after = place.kind === 'after' ? place.block : null;
   let stackY = place.kind === 'point' ? place.y : 0;
+  // Line IDs that a block on this page still has get new ones, so a link keeps pointing at the original.
+  const held = mounted.layer.blocks().map((block) => queueInternals(mounted.sync).mirror.get(block.id)?.data?.ids);
+  const taken = new Set(held.flatMap((ids) => (Array.isArray(ids) ? (ids as string[]) : [])));
   for (const copied of payload.blocks) {
-    const data = { ...copied.data };
+    const data = freshIds(copied.data, taken);
     if (copied.type === 'image') {
       const asset = await reimport(mounted, copied, samePage);
       if (!asset) continue;

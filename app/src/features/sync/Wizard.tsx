@@ -234,7 +234,9 @@ function useWizard(mode: Mode, onDone: (view: SyncView) => void) {
         const view = await syncClient().join(joinInput(f));
         set({ secret: '' });
         setView(view);
-        return finish(view, 'sync.wizard.joined', onDone);
+        if (!view.unfinished) return finish(view, 'sync.wizard.joined', onDone);
+        setMade({ view, recovery: view.recoveryKey ?? '' });
+        return go(3);
       }
       const input = { ...joinInput(f), code: undefined, recoveryKey: undefined, passphrase: f.passphrase };
       const view = await syncClient().setUp(input);
@@ -310,7 +312,7 @@ function useWizard(mode: Mode, onDone: (view: SyncView) => void) {
 export function Wizard({ mode, onDone, onCancel }: WizardProps) {
   const w = useWizard(mode, onDone);
   const heading = useRef<HTMLHeadingElement>(null);
-  const count = mode === 'create' ? 4 : 2;
+  const count = mode === 'create' || w.step > 2 ? 4 : 2;
   useEffect(() => {
     heading.current?.focus();
   }, [w.step]);

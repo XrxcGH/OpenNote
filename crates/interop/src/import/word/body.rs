@@ -1,3 +1,5 @@
+// checks-disable-file modifiability: one tree read with shared state; split it when it grows again
+
 //! Reading the body of a Word document: paragraphs with their runs, lists, and tables, with run formatting
 //! resolved through the styles (ECMA-376 Part 1, 17.7.2 and 17.7.3), paragraph formatting, notes, comments,
 //! and tracked changes.
@@ -80,7 +82,7 @@ pub(super) struct Para {
     pub shaded: bool,
     /// Its formatting.
     pub fmt: Fmt,
-    /// Whether it held an equation, which is left out.
+    /// Whether it held an equation that is left out.
     pub equation: bool,
 }
 
@@ -97,10 +99,21 @@ pub(super) enum Item {
 pub(super) struct Stats {
     pub merged_cells: usize,
     pub nested_tables: usize,
+    /// List items, quotes, and lines of code inside table cells.
+    pub cell_blocks: usize,
     pub text_boxes: usize,
     pub shapes: usize,
     pub objects: usize,
+    /// Small text above other text, as in Japanese.
+    pub reading_aids: usize,
+    /// Whole files that the document takes in, such as a web page.
+    pub inserted_files: usize,
+    /// Equations that have no TeX here, so they are left out.
     pub equations: usize,
+    /// Equations that came over as TeX.
+    pub equations_kept: usize,
+    /// Symbols of picture fonts that have no known character.
+    pub symbols: usize,
     pub note_marks: usize,
     pub hidden_runs: usize,
     pub images: usize,
@@ -176,6 +189,8 @@ pub(super) struct Reader<'a> {
     /// List numbers so far by list ID and level, and the lists that restarted.
     counters: HashMap<String, [Option<u64>; 9]>,
     restarted: BTreeSet<(u32, u32)>,
+    /// The restarts that counting has done. Table cells count too, but give no list the `restart` mark.
+    counted: BTreeSet<(u32, u32)>,
 }
 
 impl<'a> Reader<'a> {
@@ -205,6 +220,7 @@ impl<'a> Reader<'a> {
             table_run: RunProps::default(),
             counters: HashMap::new(),
             restarted: BTreeSet::new(),
+            counted: BTreeSet::new(),
         }
     }
 
@@ -272,20 +288,66 @@ impl<'a> Reader<'a> {
                     }
                 }
                 "w:customxml" | "w:smarttag" | "w:txbxcontent" => self.block_content(e, items),
+                "w:altchunk" => self.stats.inserted_files += 1,
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
-                "m:omath" | "m:omathpara" => self.equation(e),
+                "m:omath" | "m:omathpara" => {
+                    let left_out = self.stats.equations;
+                    let mut inlines = Vec::new();
+                    self.equation(e, &mut inlines);
+                    items.push(Item::Para(Para {
+                        inlines,
+                        equation: self.stats.equations > left_out,
+                        ..Para::default()
+                    }));
+                }
                 _ => {}
             }
         }
     }
 
-    /// Counts the equations of a `m:oMath` or `m:oMathPara`, which are not imported. One that the import's
+    /// The equations of a `m:oMath` or `m:oMathPara` as TeX. One that has no TeX is counted. One that the import's
     /// choice about tracked changes removes is not a loss.
-    fn equation(&mut self, e: &Element) {
-        if self.change_marks().is_some() {
-            self.stats.equations += children(e, "m:omath").count().max(1);
+    fn equation(&mut self, e: &Element, out: &mut Vec<Inline>) {
+        let Some((insertion, deletion)) = self.change_marks() else {
+            return;
+        };
+        let marks = Marks {
+            math: true,
+            insertion,
+            deletion,
+            comments: self.comment_marks(),
+            ..Marks::none()
+        };
+        let reject = self.changes == TrackedChanges::Reject;
+        let several: Vec<&Element> = children(e, "m:omath").collect();
+        let all = if several.is_empty() { vec![e] } else { several };
+        for (n, math) in all.into_iter().enumerate() {
+            // A change inside an equation cannot be a suggestion, so it is accepted unless the import rejects.
+            self.stats.settled += usize::from(super::equation::has_tracked_changes(math));
+            match super::equation::to_tex(math, reject) {
+                Some(tex) if tex.is_empty() => {}
+                Some(tex) => {
+                    if n > 0 {
+                        out.push(Inline::HardBreak);
+                    }
+                    self.stats.equations_kept += 1;
+                    self.stats.hidden_runs += super::equation::hidden_runs(math);
+                    super::equation::push_math(out, &tex, &marks);
+                }
+                None => self.stats.equations += 1,
+            }
         }
+    }
+
+    /// The comments whose ranges are open here. Table cells and notes hold none.
+    fn comment_marks(&self) -> Vec<String> {
+        if self.in_table > 0 || self.nested {
+            return Vec::new();
+        }
+        let mut comments: Vec<String> = self.open_comments.iter().map(|(_, id)| id.clone()).collect();
+        comments.sort();
+        comments
     }
 
     fn paragraph(&mut self, p: &Element, items: &mut Vec<Item>) {
@@ -463,12 +525,19 @@ impl<'a> Reader<'a> {
         if !matches!(style, StyleKind::Heading(_) | StyleKind::Title) {
             if num_id.is_none() && own.is_none() {
                 if let Some(ordered) = style_id.and_then(|id| self.styles.list_by_name(id)) {
+                    // Lists known only by their style's name share one ID per kind.
+                    let num_id = if ordered { u32::MAX - 1 } else { u32::MAX - 2 };
+                    // A table cell holds its numbers as text, so they are counted here.
+                    let start = if ordered && self.in_table > 0 {
+                        self.count(num_id, level, 1)
+                    } else {
+                        1
+                    };
                     return Kind::ListItem {
                         level,
-                        // Lists known only by their style's name share one ID per kind.
-                        num_id: if ordered { u32::MAX - 1 } else { u32::MAX - 2 },
+                        num_id,
                         ordered,
-                        start: 1,
+                        start,
                     };
                 }
             }
@@ -493,7 +562,7 @@ impl<'a> Reader<'a> {
     /// again at its first item.
     fn count(&mut self, num_id: u32, level: u32, start: u64) -> u64 {
         let key = self.numbering.list_id(num_id).unwrap_or_else(|| format!("x{num_id}"));
-        let fresh = self.numbering.restarts(num_id, level) && !self.restarted.contains(&(num_id, level));
+        let fresh = self.numbering.restarts(num_id, level) && self.counted.insert((num_id, level));
         let counters = self.counters.entry(key).or_insert([None; 9]);
         let level = level as usize;
         let shown = match counters[level] {
@@ -536,7 +605,7 @@ impl<'a> Reader<'a> {
                         self.change.pop();
                     }
                 }
-                "w:smarttag" | "w:sdt" | "w:customxml" | "w:sdtcontent" => {
+                "w:smarttag" | "w:sdt" | "w:customxml" | "w:sdtcontent" | "w:bdo" | "w:dir" => {
                     self.inline_content(e, marks, link, out);
                 }
                 "mc:alternatecontent" => {
@@ -546,7 +615,7 @@ impl<'a> Reader<'a> {
                 }
                 "w:commentrangestart" => self.open_comment(e),
                 "w:commentrangeend" => self.close_comment(e),
-                "m:omath" | "m:omathpara" => self.equation(e),
+                "m:omath" | "m:omathpara" => self.equation(e, out),
                 _ => {}
             }
         }
@@ -651,11 +720,7 @@ impl<'a> Reader<'a> {
         marks.insertion = insertion;
         marks.deletion = deletion;
         marks.format_change = format_change;
-        if self.in_table == 0 && !self.nested {
-            let mut comments: Vec<String> = self.open_comments.iter().map(|(_, id)| id.clone()).collect();
-            comments.sort();
-            marks.comments = comments;
-        }
+        marks.comments = self.comment_marks();
         for node in &r.children {
             let Node::Element(e) = node else {
                 continue;
@@ -663,12 +728,23 @@ impl<'a> Reader<'a> {
             match e.name.as_str() {
                 "w:t" | "w:deltext" => push_text(out, &text_of(e), &marks),
                 "w:tab" => push_text(out, " ", &marks),
+                "w:sym" => match super::symbol::character(e) {
+                    Some(c) => push_text(out, c.encode_utf8(&mut [0; 4]), &marks),
+                    None => self.stats.symbols += 1,
+                },
                 "w:nobreakhyphen" => push_text(out, "-", &marks),
                 "w:br" | "w:cr" if e.attr("w:type") == Some("page") => push_text(out, &BREAK_MARK.to_string(), &marks),
                 "w:br" | "w:cr" => out.push(Inline::HardBreak),
                 "w:instrtext" => *link = hyperlink_in_instruction(&text_of(e)).or_else(|| link.take()),
                 "w:fldchar" if e.attr("w:fldchartype") == Some("end") => *link = None,
                 "w:drawing" | "w:pict" => self.drawing(e, out),
+                // The text, without the small reading aid above it.
+                "w:ruby" => {
+                    self.stats.reading_aids += 1;
+                    if let Some(base) = child(e, "w:rubybase") {
+                        self.inline_content(base, outer, link, out);
+                    }
+                }
                 "w:object" => self.stats.objects += 1,
                 "w:footnotereference" => self.note(e, false, out),
                 "w:endnotereference" => self.note(e, true, out),

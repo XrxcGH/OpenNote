@@ -275,3 +275,76 @@ fn a_401_on_one_endpoint_expires_a_pasted_token_only_when_the_token_check_fails_
     assert_eq!(ask(), Err(Failure::Expired), "the token check is refused too");
     assert_ne!(rig.state("tokened"), connected("Sam"));
 }
+
+/// Connects the real WebDAV connector to a server that answers every listing.
+fn connect_webdav(token: &str, address: &str) -> (Arc<ScriptedHttp>, Rig, Result<(), Failure>) {
+    let http = scripted(vec![(207, json!({}))]);
+    let rig = Rig::new(crate::connectors::registry::CONNECTORS, http.clone(), None);
+    let input = ConnectInput {
+        token: Some(token.into()),
+        base_url: Some(address.into()),
+    };
+    let outcome = rig.connectors.connect("webdav", input);
+    (http, rig, outcome.map(|_| ()).map_err(|error| error.failure))
+}
+
+#[test]
+fn a_webdav_sign_in_takes_any_user_name_and_password() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    for token in [
+        "sam:correct horse battery",
+        "Sam Smith:p\u{e4}ss",
+        "sam:pw",
+        "sam:a:b",
+        "sam:",
+    ] {
+        let (http, _rig, outcome) = connect_webdav(token, "files.example.org/dav");
+        assert_eq!(outcome, Ok(()), "{token}");
+        let sent = format!("Basic {}", STANDARD.encode(token));
+        assert!(http.seen.lock().expect("lock")[0]
+            .headers
+            .contains(&("Authorization".to_owned(), sent)));
+    }
+    for bad in ["", "sam", ":secret", "sam:line\nbreak"] {
+        assert_eq!(
+            connect_webdav(bad, "files.example.org/dav").2,
+            Err(Failure::BadInput),
+            "{bad:?}"
+        );
+    }
+}
+
+#[test]
+fn a_webdav_server_may_be_on_a_port_or_a_local_address() {
+    for (address, base, host) in [
+        (
+            "nas.example.org:5006/home",
+            "https://nas.example.org:5006/home",
+            "nas.example.org:5006",
+        ),
+        (
+            "https://192.168.1.5:8443",
+            "https://192.168.1.5:8443",
+            "192.168.1.5:8443",
+        ),
+        ("https://NAS/dav/Sam Smith/", "https://nas/dav/Sam%20Smith", "nas"),
+    ] {
+        let (http, rig, outcome) = connect_webdav("sam:password", address);
+        assert_eq!(outcome, Ok(()), "{address}");
+        let view = rig.connectors.view("webdav").expect("a view");
+        assert_eq!(view.base_url.as_deref(), Some(base));
+        assert_eq!(view.hosts, [host]);
+        assert_eq!(http.seen.lock().expect("lock")[0].url, format!("{base}/"));
+        let elsewhere = HttpRequest::new(Method::Get, "https://files.example.org/a");
+        let refused = rig.connectors.request("webdav", &[], elsewhere, 1000);
+        assert_eq!(refused.map(|_| ()).map_err(|e| e.failure), Err(Failure::ForeignHost));
+    }
+    for bad in [
+        "http://nas.example.org/dav",
+        "https://sam:pw@nas.example.org/",
+        "https://nas.example.org/?a=b",
+        "",
+    ] {
+        assert_eq!(connect_webdav("sam:password", bad).2, Err(Failure::BadInput), "{bad}");
+    }
+}

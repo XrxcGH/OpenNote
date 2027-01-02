@@ -10,6 +10,7 @@ import { AttrStep } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import type { EditorHost } from '../host';
+import { readBrowserSelection } from '../keySelection';
 import { META_HIGHLIGHT } from '../meta';
 import type { Token, TokenKind } from './engine';
 import styles from './code.module.css';
@@ -195,6 +196,8 @@ class IdleHighlighter {
 
   private work(deadline: Deadline): void {
     if (this.destroyed) return;
+    // The new colors redraw the text with the editor's selection, so read a click it has not read yet.
+    readBrowserSelection(this.view);
     const state = key.getState(this.view.state);
     const pos = state?.dirty[0];
     if (state === undefined || pos === undefined) return;
@@ -282,7 +285,8 @@ function paint(code: HTMLElement, text: string, tokens: readonly Token[]): void 
 
 /**
  * Colors the static code blocks of a block rendered with renderStatic, in idle time, one block per callback, so a
- * block looks the same before and after its editor mounts.
+ * block looks the same before and after its editor mounts. A slow one gets one more try, since a busy moment can make
+ * any highlight slow.
  */
 export async function highlightStatic(root: HTMLElement, doc: PMNode): Promise<void> {
   const blocks: PMNode[] = [];
@@ -298,9 +302,13 @@ export async function highlightStatic(root: HTMLElement, doc: PMNode): Promise<v
     if (!code || !language || code.textContent !== text || text.split('\n').length > SLICE_LINES) continue;
     const engine = await loadEngine();
     if (!(await engine.loadGrammar(language.grammar))) continue;
-    await new Promise<void>((resolve) => whenIdle(() => resolve()));
-    if (!code.isConnected || code.textContent !== text) continue;
-    const tokens = timedHighlight(engine, language.grammar, text);
-    if (tokens) paint(code, text, tokens);
+    for (let tries = 0; tries < 2; tries++) {
+      await new Promise<void>((resolve) => whenIdle(() => resolve()));
+      if (!code.isConnected || code.textContent !== text) break;
+      const tokens = timedHighlight(engine, language.grammar, text);
+      if (!tokens) continue;
+      paint(code, text, tokens);
+      break;
+    }
   }
 }

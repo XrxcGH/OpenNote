@@ -119,7 +119,7 @@ fn render_list(ordered: bool, start: u64, items: &[Item]) -> Vec<String> {
             lines.push(String::new());
         }
         let marker = if ordered {
-            format!("{}. ", start + n as u64)
+            format!("{}. ", start.saturating_add(n as u64))
         } else {
             "- ".to_owned()
         };

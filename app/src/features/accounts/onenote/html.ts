@@ -37,6 +37,8 @@ interface El {
 
 const VOID = new Set(['img', 'br', 'hr', 'meta', 'link', 'input', 'col', 'area', 'base', 'source', 'wbr']);
 const SKIP = new Set(['script', 'style', 'head', 'title']);
+/** Elements that start a line of their own, so the words before and after one are not joined. */
+const LINES = new Set(['p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 const CONTAINERS = new Set(['#root', 'html', 'body']);
 const ENTITIES: Record<string, string> = {
   amp: '&',
@@ -134,6 +136,17 @@ function takeInk(node: El, cx: Context): void {
   cx.pending.push({ kind: 'ink', strokes });
 }
 
+function takePicture(node: El, cx: Context): void {
+  const src = node.attrs['data-fullres-src'] || node.attrs.src;
+  if (src) cx.pending.push({ kind: 'image', src, alt: node.attrs.alt ?? '', width: pixels(node.attrs.width) });
+}
+
+/** An embedded video or page, which comes over as a link. */
+function embedded(node: El): string {
+  const address = node.attrs['data-original-src'] || node.attrs.src || '';
+  return /^https?:/i.test(address) ? `[${escapeText(address)}](${address.replace(/\)/g, '%29')})` : '';
+}
+
 function inline(node: El | string, cx: Context): string {
   if (typeof node === 'string') return escapeText(node.replace(/\s+/g, ' '));
   if (SKIP.has(node.tag)) return '';
@@ -142,6 +155,11 @@ function inline(node: El | string, cx: Context): string {
     takeInk(node, cx);
     return '';
   }
+  if (node.tag === 'img') {
+    takePicture(node, cx);
+    return '';
+  }
+  if (node.tag === 'iframe') return embedded(node);
   if (node.tag === 'object' && node.attrs['data-attachment']) {
     const name = node.attrs['data-attachment'];
     const src = node.attrs.data ?? '';
@@ -149,7 +167,7 @@ function inline(node: El | string, cx: Context): string {
     else cx.losses.attachments.push(name);
     return `[${escapeText(name)}] `;
   }
-  let text = node.children.map((child) => inline(child, cx)).join('');
+  let text = lineOf(node.children, cx);
   if (node.tag === 'a' && node.attrs.href) {
     text = text.trim() === '' ? '' : `[${text.trim()}](${node.attrs.href.replace(/\)/g, '%29')})`;
   }
@@ -166,6 +184,21 @@ function inline(node: El | string, cx: Context): string {
     text = mark(text, '~~');
   }
   if (node.tag === 'code' || /consolas|courier|monospace/.test(style(node, 'font-family'))) text = mark(text, '`');
+  return text;
+}
+
+/** The children as text. One that is a line of its own gets a break on each side that has text. */
+function lineOf(children: readonly (El | string)[], cx: Context): string {
+  let text = '';
+  let ended = false;
+  for (const child of children) {
+    const next = inline(child, cx);
+    const own = typeof child !== 'string' && LINES.has(child.tag);
+    const cell = typeof child !== 'string' && (child.tag === 'td' || child.tag === 'th');
+    if (next.trim() !== '' && text.trim() !== '' && !/\n\s*$/.test(text)) text += own || ended ? '\n' : cell ? ' ' : '';
+    if (next.trim() !== '') ended = own || (typeof child !== 'string' && (child.tag === 'ul' || child.tag === 'ol'));
+    text += next;
+  }
   return text;
 }
 
@@ -188,7 +221,7 @@ function listLines(list: El, depth: number, cx: Context): string[] {
   for (const child of list.children) {
     if (typeof child === 'string' || child.tag !== 'li') continue;
     const own = child.children.filter((one) => typeof one === 'string' || (one.tag !== 'ul' && one.tag !== 'ol'));
-    const text = clean(own.map((one) => inline(one, cx)).join(''));
+    const text = clean(lineOf(own, cx));
     const bullet = todoMark(child) ?? (list.tag === 'ol' ? `${number}. ` : '- ');
     lines.push(`${'  '.repeat(depth)}${bullet}${text}`);
     number += 1;
@@ -210,11 +243,7 @@ function tableMarkdown(table: El, cx: Context): string {
         rows.push(
           child.children
             .filter((cell): cell is El => typeof cell !== 'string' && (cell.tag === 'td' || cell.tag === 'th'))
-            .map((cell) =>
-              clean(cell.children.map((one) => inline(one, cx)).join(''))
-                .replace(/[\\|]/g, '\\$&')
-                .replace(/\n/g, ' '),
-            ),
+            .map((cell) => clean(lineOf(cell.children, cx)).replace(/[\\|]/g, '\\$&').replace(/\s*\n/g, ' ')),
         );
       } else visit(child);
     }
@@ -244,14 +273,15 @@ function flow(node: El | string, cx: Context): void {
     return;
   }
   if (node.tag === 'img') {
-    const src = node.attrs['data-fullres-src'] || node.attrs.src;
-    if (src) emit(cx, { kind: 'image', src, alt: node.attrs.alt ?? '', width: pixels(node.attrs.width) });
+    takePicture(node, cx);
+    emitPending(cx);
     return;
   }
   if (node.tag === 'hr') return;
   if (/^h[1-6]$/.test(node.tag)) {
-    const text = clean(node.children.map((child) => inline(child, cx)).join('')).replace(/\n/g, ' ');
+    const text = clean(lineOf(node.children, cx)).replace(/\n/g, ' ');
     if (text !== '') emit(cx, { kind: 'text', markdown: `${'#'.repeat(Number(node.tag[1]))} ${text}` });
+    emitPending(cx);
     return;
   }
   if (node.tag === 'ul' || node.tag === 'ol') {
@@ -271,19 +301,24 @@ function flow(node: El | string, cx: Context): void {
   );
   const todo = todoMark(node);
   if ((!hasBlockChild && !CONTAINERS.has(node.tag)) || todo) {
-    const text = clean(node.children.map((child) => inline(child, cx)).join(''));
+    const text = clean(lineOf(node.children, cx));
     if (text !== '' || todo) emit(cx, { kind: 'text', markdown: `${todo ?? ''}${text}`.trimEnd() });
+    emitPending(cx);
     return;
   }
   // A container: a line of text between its pictures and lists is a block of its own.
   let run: (El | string)[] = [];
   const flush = () => {
-    const text = clean(run.map((child) => inline(child, cx)).join(''));
+    const text = clean(lineOf(run, cx));
     if (text !== '') emit(cx, { kind: 'text', markdown: text });
+    emitPending(cx);
     run = [];
   };
   for (const child of node.children) {
-    if (typeof child === 'string' || ['span', 'a', 'b', 'i', 'u', 'em', 'strong', 'cite', 'br'].includes(child.tag)) {
+    if (
+      typeof child === 'string' ||
+      ['span', 'a', 'b', 'i', 'u', 'em', 'strong', 'cite', 'br', 'iframe'].includes(child.tag)
+    ) {
       run.push(child);
     } else {
       flush();

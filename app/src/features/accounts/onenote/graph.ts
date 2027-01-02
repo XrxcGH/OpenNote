@@ -6,7 +6,9 @@ import type { AccountsHost } from '../host';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const ACCESS = ['onenoteRead'] as const;
-const MAX_PAGES = 50;
+/** More result pages than any list has, and deeper groups than anyone makes. Past that the service repeats itself. */
+const MAX_PAGES = 500;
+const MAX_DEPTH = 50;
 
 export interface GraphNotebook {
   id: string;
@@ -51,6 +53,8 @@ async function listAll<T>(
     url = reply.data?.['@odata.nextLink'] ?? null;
     params = undefined;
   }
+  // Pages that were not read would be missing here with nothing said.
+  if (url) throw new ConnectorHttpError(413, JSON.stringify({ error: { message: 'The list does not end.' } }));
   return found;
 }
 
@@ -65,7 +69,7 @@ export async function listSections(client: ConnectorsClient, notebook: string): 
   async function walk(base: string, prefix: string, depth: number): Promise<void> {
     const own = await listAll<{ id: string; displayName?: string }>(client, `${base}/sections`);
     for (const one of own) sections.push({ id: one.id, name: `${prefix}${one.displayName ?? ''}` });
-    if (depth >= 5) return;
+    if (depth >= MAX_DEPTH) return;
     const groups = await listAll<{ id: string; displayName?: string }>(client, `${base}/sectionGroups`);
     for (const group of groups) {
       await walk(

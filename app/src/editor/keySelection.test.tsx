@@ -190,6 +190,24 @@ describe('a press after the browser moved the selection', () => {
   });
 });
 
+describe('a click that focuses the editor', () => {
+  it('is read before the editor puts its old selection back 20 ms after focus', () => {
+    stops.push(installKeySelection(window));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    stops.push(() => vi.useRealTimers());
+    const page = mount();
+    const { view } = page.editor;
+    // A test page that is not in front gets no focus event of its own. ProseMirror's timer starts with that event.
+    view.dom.dispatchEvent(new FocusEvent('focus'));
+    expect((view as unknown as { focused: boolean }).focused).toBe(true);
+    selectInBrowser(page, 3);
+    vi.advanceTimersByTime(0);
+    expect(selected(page)).toBe('one');
+    vi.advanceTimersByTime(50);
+    expect(document.getSelection()?.toString()).toBe('one');
+  });
+});
+
 describe('which editor reads', () => {
   it('only the focused one, for a key in it and for a press anywhere', () => {
     stops.push(installKeySelection(window));

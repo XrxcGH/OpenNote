@@ -11,6 +11,7 @@
 mod assemble;
 mod body;
 mod entries;
+pub(super) mod equation;
 mod marks;
 mod notes;
 mod numbering;
@@ -21,6 +22,7 @@ mod props;
 mod section;
 mod sheet;
 mod styles;
+mod symbol;
 mod theme;
 mod values;
 

@@ -9,6 +9,7 @@ import { createMemoryPageService } from '../../../services/pages/memory';
 import type { UpcomingItem } from '../../tools';
 import { ConnectorHttpError, createFakeConnectors } from '../../connectors';
 import { createFakeAccountsHost } from '../fakeHost';
+import { updateHeader } from '../notebook';
 import { bringCourse } from './bring';
 import { canvasApi } from './canvas';
 import { classroomApi, dueOf } from './classroom';
@@ -179,6 +180,7 @@ describe('Google Classroom', () => {
   });
 });
 
+// checks-disable-next-line modifiability: one test group that shares its fixtures; split it when it grows again
 describe('bringing a course in', () => {
   it('makes a section with a page for each assignment, and gives the dated ones to Upcoming', async () => {
     const server = new MockServer();
@@ -262,5 +264,36 @@ describe('bringing a course in', () => {
     expect(blocks?.[0]).toMatch(/^Due Fri, Oct 16/);
     expect(blocks).toContain('My plan.');
     expect(blocks?.filter((one) => one.startsWith('Due '))).toHaveLength(1);
+
+    // An answer written in the block with the instructions stays, also when the school changes them.
+    const again = await pages.open(lab?.id ?? '', { viewport: null });
+    const given = again.initial.blocks.find((block) => block.data.markdown === 'Write up the results.');
+    const answer = 'Write up the results.\n\nThe cells divided.';
+    await again.send({ edits: [{ edit: 'setText', block: given?.id ?? '', markdown: answer }] });
+    await again.close();
+    const texts = () => pages.held(lab?.id ?? '')?.blocks.map((block) => String(block.data.markdown)) ?? [];
+    await bringCourse(bring, notebook.id, course, 'Canvas', changed);
+    expect(texts().filter((one) => one.startsWith('Write up the results.'))).toEqual([answer]);
+    const rewritten = changed.map((one) => (one.id === '1' ? { ...one, text: 'Write up two pages.' } : one));
+    await bringCourse(bring, notebook.id, course, 'Canvas', rewritten);
+    await bringCourse(bring, notebook.id, course, 'Canvas', rewritten);
+    expect(texts().filter((one) => one === answer)).toHaveLength(1);
+    expect(texts().filter((one) => one === 'Write up two pages.')).toHaveLength(1);
+    expect(texts().filter((one) => one.startsWith('Due '))).toHaveLength(1);
+  });
+
+  it('keeps an answer in a block from an older version, which kept no mark of what it wrote', async () => {
+    const { pages } = storage();
+    const page = 'lab-3';
+    const texts = ['Due Friday', 'Write up the results.'];
+    const { blocks } = await updateHeader(pages, page, { blocks: [] }, texts);
+    const open = await pages.open(page, { viewport: null });
+    const answer = 'Write up the results.\n\nThe cells divided.';
+    await open.send({ edits: [{ edit: 'setText', block: blocks[1] ?? '', markdown: answer }] });
+    await open.close();
+    await updateHeader(pages, page, { blocks }, texts);
+    const held = pages.held(page)?.blocks.map((block) => String(block.data.markdown)) ?? [];
+    expect(held.filter((one) => one === 'Due Friday')).toHaveLength(1);
+    expect(held).toContain(answer);
   });
 });

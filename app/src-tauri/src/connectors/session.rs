@@ -181,9 +181,16 @@ impl Connectors {
         };
         let tokens = match exchange.refresh(&refresh) {
             Ok(tokens) => tokens,
-            Err(Failure::Expired) => return Err(self.expire(def, Failure::Expired)),
+            Err(Failure::Expired) if self.is_current(def, connection) => {
+                return Err(self.expire(def, Failure::Expired));
+            }
             Err(failure) => return Err(fail(failure)),
         };
+        // The person may have disconnected, or signed in as someone else, while the service answered. What came back
+        // belongs to the account from before, so it is not kept and not used.
+        if !self.is_current(def, connection) {
+            return Err(fail(Failure::NotConnected));
+        }
         // A service that rotates refresh tokens sends a new one, and the old one stops working.
         if let Some(rotated) = &tokens.refresh {
             self.0
@@ -201,6 +208,14 @@ impl Connectors {
             },
         );
         Ok(token)
+    }
+
+    /// Whether this is still the account that is connected, from the same sign-in.
+    fn is_current(&self, def: &ConnectorDef, connection: &Connection) -> bool {
+        self.lock()
+            .connections
+            .get(def.id)
+            .is_some_and(|now| now.account == connection.account && now.connected_unix == connection.connected_unix)
     }
 
     /// Marks the connection as needing a new sign-in, and forgets its access token.

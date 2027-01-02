@@ -7,7 +7,6 @@ import { announce, showToast } from '../../../ui';
 import { connectors } from '../../connectors';
 import { inkPrefs, setInkPrefs } from '../../ink';
 import type { InkPrefs } from '../../ink';
-import { accountsHost } from '../host';
 import { attempt, isConnected, tellNotConnected } from '../run';
 import { loadState, saveState } from '../state';
 import { pickOne } from '../ui/prompts';
@@ -48,12 +47,14 @@ export function thisDevice(): PenDevice {
   };
 }
 
+const savedChoice = async (): Promise<PenService | null> =>
+  (await loadState<{ service: PenService | null }>(CHOICE, { service: null })).service;
+
 /** The account the pen settings go through: the one chosen before, else the one linked, else the person chooses. */
 async function serviceToUse(): Promise<PenService | null> {
-  const host = accountsHost();
   const linked: PenService[] = [];
   for (const service of ['google', 'microsoft'] as const) if (await isConnected(service)) linked.push(service);
-  const saved = (await loadState<{ service: PenService | null }>(CHOICE, { service: null }, host)).service;
+  const saved = await savedChoice();
   if (saved && linked.includes(saved)) return saved;
   if (linked.length === 0) return null;
   if (linked.length === 1) return linked[0] ?? null;
@@ -63,22 +64,25 @@ async function serviceToUse(): Promise<PenService | null> {
     confirmLabel: t('accounts.penSync.pick.confirm'),
     choices: linked.map((service) => ({ id: service, label: NAMES[service], value: service })),
   });
-  if (chosen) await saveState(CHOICE, { service: chosen }, host);
+  if (chosen) await saveState(CHOICE, { service: chosen });
   return chosen;
 }
 
 /** One sync, saved. Throws what the service says. */
 export async function runPenSync(service: PenService) {
-  const host = accountsHost();
-  const state = await loadState<PenSyncState>(stateName(service), EMPTY_SYNC, host);
-  const done = await syncPenSettings(channelFor(service, connectors()), thisDevice(), state);
-  await saveState(stateName(service), done.state, host);
+  const state = await loadState<PenSyncState>(stateName(service), EMPTY_SYNC);
+  const client = connectors();
+  // Asked each time: a list that can't be read stops the sync, so an old connection is never taken for this one.
+  const now = (await client.list()).find((item) => item.id === service)?.state;
+  const connected = now?.kind === 'connected' ? now.connectedUnix : undefined;
+  const done = await syncPenSettings(channelFor(service, client), thisDevice(), state, connected);
+  await saveState(stateName(service), done.state);
   return done.result;
 }
 
 /** The service the quiet sync uses, or null when pen settings have not been synced on this device. */
 export async function syncedService(): Promise<PenService | null> {
-  const saved = (await loadState<{ service: PenService | null }>(CHOICE, { service: null }, accountsHost())).service;
+  const saved = await savedChoice();
   return saved && (await isConnected(saved)) ? saved : null;
 }
 
@@ -99,6 +103,6 @@ export async function syncNow(): Promise<void> {
 
 /** Stops the syncing on this device. The file at the service stays, and other devices keep using it. */
 export async function turnOff(): Promise<void> {
-  await saveState(CHOICE, { service: null }, accountsHost());
+  await saveState(CHOICE, { service: null });
   showToast({ message: t('accounts.penSync.off') });
 }

@@ -8,9 +8,11 @@ import { MockServer } from '../../../../../tests/mock-servers/server';
 import { addAppFolders } from '../../../../../tests/mock-servers/storage';
 import { createFakeConnectors } from '../../connectors';
 import { channelFor } from './channel';
+import type { Channel } from './channel';
 import { collect, patchesFor, PREF_KEYS } from './items';
 import type { Patches, PenState } from './items';
 import { EMPTY_SYNC, mergeItems } from './merge';
+import type { RemoteDoc } from './merge';
 import { syncPenSettings } from './sync';
 import type { PenDevice } from './sync';
 
@@ -155,20 +157,20 @@ describe('two devices through the cloud', () => {
     const laptop = device(
       stateOf([pen('a'), pen('custom', '#aa2200', 1.2)], { formattingBar: 'always', handedness: 'left' }),
     );
-    const first = await syncPenSettings(channel, laptop, EMPTY_SYNC);
+    const first = await syncPenSettings(channel, laptop, EMPTY_SYNC, 1);
     expect(first.result.pushed).toBeGreaterThan(0);
     expect(folders.drive.parents).toEqual(['appDataFolder']);
     expect(JSON.parse(folders.drive.content).v).toBe(1);
 
     const tablet = device(stateOf([pen('a')]));
-    const second = await syncPenSettings(channel, tablet, EMPTY_SYNC);
+    const second = await syncPenSettings(channel, tablet, EMPTY_SYNC, 1);
     expect(second.result.pulled).toBeGreaterThan(0);
     expect(tablet.state.pens.map((one) => one.id)).toEqual(['a', 'custom']);
     expect(tablet.state.formattingBar).toBe('always');
     expect(tablet.state.handedness).toBe('left');
     // A third sync with nothing new writes nothing.
     const versions = folders.drive.versions;
-    await syncPenSettings(channel, tablet, second.state);
+    await syncPenSettings(channel, tablet, second.state, 1);
     expect(folders.drive.versions).toBe(versions);
   });
 
@@ -178,9 +180,80 @@ describe('two devices through the cloud', () => {
     const { client } = createFakeConnectors({ connected: { microsoft: 'sam@example.com' }, respond: server.respond });
     const channel = channelFor('microsoft', client);
     const desk = device(stateOf([pen('a'), pen('b')]));
-    await syncPenSettings(channel, desk, EMPTY_SYNC);
+    await syncPenSettings(channel, desk, EMPTY_SYNC, 1);
     expect(JSON.parse(folders.onedrive.content ?? '{}').items['pen:b'].value.id).toBe('b');
     folders.onedrive.content = '{ not json';
     expect(await channel.read()).toBeNull();
+  });
+});
+
+describe('a change of account', () => {
+  const ids = (pens: readonly PenSlot[]) => pens.map((one) => one.id).sort();
+  /** An account's file in memory. */
+  function account() {
+    let doc: RemoteDoc | null = null;
+    const channel: Channel = {
+      read: () => Promise.resolve(structuredClone(doc)),
+      write: (next) => Promise.resolve(void (doc = structuredClone(next))),
+    };
+    const pens = () =>
+      Object.entries(doc?.items ?? {})
+        .filter(([key, item]) => key.startsWith('pen:') && !item.deleted)
+        .map(([key]) => key.slice('pen:'.length))
+        .sort();
+    return { channel, pens, lose: () => void (doc = null) };
+  }
+
+  it('joins the pens on a first sync with a second account, and removes none on the return', async () => {
+    const [one, two] = [account(), account()];
+    await syncPenSettings(two.channel, device(stateOf([pen('theirs')])), EMPTY_SYNC, 9);
+    const here = device(stateOf([pen('a'), pen('b')]));
+    let state = (await syncPenSettings(one.channel, here, EMPTY_SYNC, 1)).state;
+    state = (await syncPenSettings(two.channel, here, state, 2)).state;
+    expect(ids(here.state.pens)).toEqual(['a', 'b', 'theirs']);
+    expect(two.pens()).toEqual(['a', 'b', 'theirs']);
+    // Removed while the second account is connected: gone there, and back once from the first.
+    here.state = { ...here.state, pens: here.state.pens.filter((one) => one.id !== 'b') };
+    state = (await syncPenSettings(two.channel, here, state, 2)).state;
+    expect(two.pens()).toEqual(['a', 'theirs']);
+    state = (await syncPenSettings(one.channel, here, state, 3)).state;
+    expect(ids(here.state.pens)).toEqual(['a', 'b', 'theirs']);
+    expect(one.pens()).toEqual(['a', 'b', 'theirs']);
+    // From then on a pen removed here is removed there again.
+    here.state = { ...here.state, pens: here.state.pens.filter((one) => one.id !== 'b') };
+    await syncPenSettings(one.channel, here, state, 3);
+    expect(one.pens()).toEqual(['a', 'theirs']);
+  });
+
+  it('removes nothing with a state from beta 16, which does not name the connection', async () => {
+    const [one, two] = [account(), account()];
+    const here = device(stateOf([pen('a'), pen('b')]));
+    const { connected: _, ...old } = (await syncPenSettings(one.channel, here, EMPTY_SYNC, 1)).state;
+    await syncPenSettings(two.channel, here, old, 2);
+    expect([ids(here.state.pens), two.pens()]).toEqual([
+      ['a', 'b'],
+      ['a', 'b'],
+    ]);
+    // The same account, with a pen missing here and the other one changed: nothing is removed, and the change is kept.
+    here.state = stateOf([pen('a', 'Honey')]);
+    await syncPenSettings(one.channel, here, old, 1);
+    expect(here.state.pens.find((each) => each.id === 'a')?.color).toBe('Honey');
+    expect((await one.channel.read())?.items['pen:a']?.value).toMatchObject({ color: 'Honey' });
+    expect([ids(here.state.pens), one.pens()]).toEqual([
+      ['a', 'b'],
+      ['a', 'b'],
+    ]);
+  });
+
+  it('keeps the pens here when the file at the service is gone or damaged', async () => {
+    const one = account();
+    const here = device(stateOf([pen('a'), pen('b')]));
+    const { state } = await syncPenSettings(one.channel, here, EMPTY_SYNC, 1);
+    one.lose();
+    await syncPenSettings(one.channel, here, state, 1);
+    expect([ids(here.state.pens), one.pens()]).toEqual([
+      ['a', 'b'],
+      ['a', 'b'],
+    ]);
   });
 });

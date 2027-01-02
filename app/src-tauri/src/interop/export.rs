@@ -467,13 +467,34 @@ pub fn run(source: &TreeSource, request: &ExportRequest, pdf: &dyn PdfRenderer, 
             .first()
             .cloned()
             .ok_or_else(|| InteropError::Missing("file in the export".to_owned()))?;
-        std::fs::rename(&made, target).map_err(|e| InteropError::io(target, e))?;
+        let target = copy_target(target, &made);
+        std::fs::rename(&made, &target).map_err(|e| InteropError::io(&target, e))?;
         exported.root = parent.to_path_buf();
-        exported.files = vec![target.to_path_buf()];
+        exported.files = vec![target];
         Ok(exported)
     });
     let _ = std::fs::remove_dir_all(&staging);
     result
+}
+
+/// Where the new file of an update goes: over the copy, if it is the same kind of file. A LaTeX export turns into
+/// a zip when a page gets a picture, and back, so another kind goes beside the copy under a name that is free.
+fn copy_target(target: &Path, made: &Path) -> PathBuf {
+    let Some(kind) = made.extension() else {
+        return target.to_path_buf();
+    };
+    if target.extension().is_some_and(|old| old.eq_ignore_ascii_case(kind)) {
+        return target.to_path_buf();
+    }
+    let stem = target.file_stem().unwrap_or_default().to_string_lossy();
+    let kind = kind.to_string_lossy();
+    let mut beside = target.with_file_name(format!("{stem}.{kind}"));
+    let mut n = 2;
+    while beside.exists() {
+        beside = target.with_file_name(format!("{stem} ({n}).{kind}"));
+        n += 1;
+    }
+    beside
 }
 
 fn run_into(

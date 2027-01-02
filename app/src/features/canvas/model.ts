@@ -42,6 +42,7 @@ export type Alignment = 'row' | 'column' | 'grid';
 
 export const GAP = 24;
 export const MAX_NODES = 500;
+export const MAX_TEXT = 5000;
 export const CARD_SIZE = { width: 240, height: 120 } as const;
 const PAGE_FILE = /^opennote:\/\/page\/([A-Za-z0-9_-]{6,64})$/;
 
@@ -107,7 +108,7 @@ export function parseCanvas(raw: unknown): Canvas {
     };
     for (const key of ['text', 'file', 'url', 'label'] as const) {
       const value = text(node[key]);
-      if (value !== undefined) parsed[key] = value.slice(0, 5000);
+      if (value !== undefined) parsed[key] = value.slice(0, MAX_TEXT);
     }
     out.nodes.push(parsed);
   }
@@ -144,6 +145,15 @@ export function importJson(source: string): Canvas | null {
   } catch {
     return null;
   }
+}
+
+/** What of some JSON Canvas text an import leaves out: cards past the most a canvas holds, and cards cut short. */
+export function leftOut(source: string): { cards: number; shortened: number } {
+  const raw = (JSON.parse(source) as { nodes?: unknown } | null)?.nodes;
+  const nodes = Array.isArray(raw) ? raw : [];
+  const long = (node: unknown) =>
+    Object.values((node ?? {}) as Record<string, unknown>).some((v) => typeof v === 'string' && v.length > MAX_TEXT);
+  return { cards: Math.max(0, nodes.length - MAX_NODES), shortened: nodes.slice(0, MAX_NODES).filter(long).length };
 }
 
 /** A new card where the last one ended, so cards added one after another do not pile up. */

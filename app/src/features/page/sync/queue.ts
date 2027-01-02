@@ -5,10 +5,20 @@
 // Undo and redo flush, wait for the chain to drain, and apply the core's frame. When the step changed something
 // outside the focused text box, they say what it was.
 import type { MarkdownCache } from '../../../editor/markdown';
+import { beforeExit } from '../../../registries';
 import type { BeforeExitAnswer } from '../../../registries/types';
 import { sendingPage } from '../../../services/pages/saveHealth';
 import { PageServiceError } from '../../../services/pages/types';
-import type { AppliedFrame, BlockId, Edit, EditBatch, OpenPage, TxnAck } from '../../../services/pages/types';
+import type {
+  AppliedFrame,
+  BlockId,
+  Edit,
+  EditBatch,
+  JsonPatch,
+  OpenPage,
+  PageId,
+  TxnAck,
+} from '../../../services/pages/types';
 import { t } from '../../../strings/t';
 import { showToast } from '../../../ui/toast';
 import { describeStep } from './describe';
@@ -48,6 +58,13 @@ export interface SyncQueue {
    * shows the result: the core's redo frame of the request is applied, so one undo takes it all back.
    */
   sendAndShow(batch: EditBatch): Promise<TxnAck>;
+  /**
+   * Closes the page once its view is gone. A page with a refused title or properties stays open instead: they are
+   * sent again every half minute and at exit, until the core takes them or another change replaces them.
+   */
+  leave(): Promise<void>;
+  /** Takes over what an earlier visit to this page couldn't save. Returns the title among it, or null. */
+  adopt(): string | null;
 }
 
 export interface SyncHost {
@@ -131,8 +148,8 @@ const CLOSE_ANYWAY_MS = 10_000;
 export function exitHook(queue: SyncQueue): () => Promise<BeforeExitAnswer> {
   let closeAnywayUntil = 0;
   return async () => {
+    // Not used up by this check: with two pages unsent, the first "Close anyway" must still hold after the second.
     const allowed = Date.now() < closeAnywayUntil;
-    closeAnywayUntil = 0;
     await queue.flushAll('exit');
     if (!queue.hasUnsent() || allowed) return { ok: true };
     return {
@@ -169,17 +186,39 @@ export function joinEdits(edits: readonly Edit[]): Edit[] {
   return out;
 }
 
+type PageField = 'title' | 'properties';
+
+/** Pages left with a title or properties the core refused, kept open until it takes them. */
+const leftPages = new Map<PageId, Queue>();
+const LEFT_RETRY_MS = 30_000;
+
+/** The parts of an edit that set the page's title or properties, each as an edit of its own. */
+function pageFields(edit: Edit): [PageField, Edit][] {
+  if (edit.edit !== 'setPage') return [];
+  const out: [PageField, Edit][] = [];
+  if (edit.title !== undefined) out.push(['title', { edit: 'setPage', title: edit.title }]);
+  const properties = (edit.view as { properties?: unknown } | undefined)?.properties;
+  if (properties !== undefined) out.push(['properties', { edit: 'setPage', view: { properties } as JsonPatch }]);
+  return out;
+}
+
 class Queue implements SyncQueue, QueueInternals {
   readonly mirror: Mirror;
   private readonly handles = new Set<Flushable>();
   private readonly listeners = new Set<(state: UndoState) => void>();
   private readonly stepListeners = new Set<(frame: AppliedFrame) => void>();
   private readonly waiting = new Map<BlockId, Edit[]>();
+  /** A title or properties the core refused, sent again by the next flush unless a newer one replaces it. */
+  private readonly refused = new Map<PageField, Edit>();
   private gate: (() => Promise<void>) | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private steps: Promise<void> = Promise.resolve();
   private followerTimer: ReturnType<typeof setTimeout> | null = null;
   private state: UndoState = { canUndo: false, canRedo: false };
+  /** Set once the page's view is gone and the queue only holds what is unsaved. Lets go of the page. */
+  private forget: (() => void) | null = null;
+  /** While a page that was left is tried again on its timer: the person was told once, and is asked again at exit. */
+  private quiet = false;
 
   constructor(readonly host: SyncHost) {
     this.mirror = createMirror(host.page.initial);
@@ -228,6 +267,14 @@ class Queue implements SyncQueue, QueueInternals {
     const flushes = [...this.handles].map((handle) => handle.flush(reason));
     if (this.waiting.size > 0) flushes.push(this.enqueue(() => null, null).then(() => undefined));
     await Promise.all(flushes);
+    // After the flushes: one that carries a newer title or properties replaces the refused one.
+    if (this.refused.size === 0) return;
+    const again = () => (this.refused.size > 0 ? { edits: [...this.refused.values()] } : null);
+    await this.enqueue(again, null).catch((error: unknown) => {
+      // The page is gone, so no later try can save them.
+      if ((error as Partial<PageServiceError>).code === 'notFound') this.refused.clear();
+      this.report(error);
+    });
   }
 
   undo(): Promise<void> {
@@ -279,7 +326,39 @@ class Queue implements SyncQueue, QueueInternals {
   }
 
   hasUnsent(): boolean {
-    return this.waiting.size > 0 || [...this.handles].some((handle) => handle.pending());
+    return this.waiting.size > 0 || this.refused.size > 0 || [...this.handles].some((handle) => handle.pending());
+  }
+
+  async leave(): Promise<void> {
+    await this.drain();
+    const { page } = this.host;
+    if (this.refused.size === 0) return page.close();
+    this.adopt();
+    this.gate = null;
+    const retry = async () => {
+      this.quiet = true;
+      await this.flushAll('timer').finally(() => (this.quiet = false));
+      if (this.refused.size === 0) this.forget?.();
+    };
+    const timer = setInterval(() => void retry(), LEFT_RETRY_MS);
+    const stopExit = beforeExit.register({ id: `page.left.${page.client}`, order: 10, run: exitHook(this) });
+    this.forget = () => {
+      clearInterval(timer);
+      stopExit();
+      leftPages.delete(page.id);
+      void page.close().catch(() => undefined);
+    };
+    leftPages.set(page.id, this);
+  }
+
+  adopt(): string | null {
+    const earlier = leftPages.get(this.host.page.id);
+    if (earlier) {
+      for (const [field, edit] of earlier.refused) if (!this.refused.has(field)) this.refused.set(field, edit);
+      earlier.forget?.();
+    }
+    const title = this.refused.get('title');
+    return title?.edit === 'setPage' ? (title.title ?? null) : null;
   }
 
   track(handle: Flushable): () => void {
@@ -308,19 +387,30 @@ class Queue implements SyncQueue, QueueInternals {
     const batch: EditBatch = built
       ? { ...built, edits: joinEdits([...built.edits, ...extra]) }
       : { edits: joinEdits(extra) };
+    const fields = batch.edits.flatMap(pageFields);
     try {
       const ack = await this.host.page.send(batch);
       this.mirror.sent(batch, ack);
       // A new text box shows with a stand-in key until its first change reaches the core, and blocks inserted
       // after it must sort below it.
       for (const [id, order] of Object.entries(ack.orderKeys)) this.host.frames.reorder(id, order);
+      for (const [field] of fields) this.refused.delete(field);
       this.setState(ack);
       return ack;
     } catch (error) {
-      if (keepsRiders(error)) this.putBack(taken);
+      if (keepsRiders(error)) {
+        this.putBack(taken);
+        for (const [field, edit] of fields) this.refused.set(field, edit);
+        // Reported here, since the title and the properties don't all report their own.
+        if (fields.length > 0) this.report(error);
+      }
       failed?.(error);
       throw error;
     }
+  }
+
+  private report(error: unknown): void {
+    if (!this.quiet) reportSendError(this, error);
   }
 
   private takeWaiting(block: BlockId | null): [BlockId, Edit[]][] {
@@ -389,6 +479,7 @@ class Queue implements SyncQueue, QueueInternals {
     const said = describeStep(frame, this.mirror, direction);
     const { outsideFocus } = await applyFrame(frame, this.host.frames, this.host.cache, direction);
     this.mirror.applied(frame);
+    this.overtaken(frame);
     this.setState(frame);
     this.stepListeners.forEach((listener) => listener(frame));
     if (outsideFocus && said) this.host.announce(said);
@@ -403,12 +494,21 @@ class Queue implements SyncQueue, QueueInternals {
   /** Another window's change applies like an undo frame, without moving the selection (section 10.7). */
   private remote(frame: AppliedFrame): void {
     const apply = async () => {
+      // With the view gone, a frame only says whether it replaces what is still unsaved.
+      if (this.forget) return this.overtaken(frame);
       await this.compositions(frame);
       await applyFrame(frame, this.host.frames, this.host.cache, 'remote');
       this.mirror.applied(frame);
+      this.overtaken(frame);
       this.setState(frame);
     };
     this.chain = this.chain.then(apply, apply).catch(() => undefined);
+  }
+
+  /** An undo or another window that changes the title or properties since wins over a refused one. */
+  private overtaken(frame: AppliedFrame): void {
+    if (frame.page?.title !== undefined) this.refused.delete('title');
+    if (frame.page?.view && 'properties' in frame.page.view) this.refused.delete('properties');
   }
 
   /** Frames for a block wait while an input method composes in it (section 10.4). */

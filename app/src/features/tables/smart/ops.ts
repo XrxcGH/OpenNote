@@ -13,6 +13,7 @@ import { chartConfigFor, checkFormulaInput, formatValue, sortedIndices, toCanoni
 import type { ChartKind, ColumnType, FilterOp, Locale, TotalKind } from '../engine';
 import type { ChartSmart, SmartData, SortSmart, ViewSmart } from './data';
 import { withColumn } from './data';
+import { filteredRows } from './displayState';
 import { filledText, shiftFormula } from './fill';
 import type { SmartModel } from './model';
 
@@ -196,10 +197,11 @@ function fillData(
   direction: Direction,
   from: { row: number; column: number },
   to: Range,
+  hidden: ReadonlySet<number>,
 ): TableData | null {
   let changed = false;
   const rows = data.rows.map((row, r) => {
-    if (r < to.row0 || r > to.row1) return row;
+    if (r < to.row0 || r > to.row1 || hidden.has(r)) return row;
     const cells = { ...row.cells };
     for (let c = to.col0; c <= Math.min(to.col1, data.columns.length - 1); c += 1) {
       const sourceRow = direction === 'down' ? from.row : r;
@@ -226,13 +228,17 @@ export async function fill(inst: SmartInstance, direction: Direction): Promise<b
   if (!range) return false;
   const single = range.row0 === range.row1 && range.col0 === range.col1;
   const down = direction === 'down';
+  // The rows a filter hides are neither read nor written, as with Ctrl+D.
+  const hidden = filteredRows(inst.host.editor.state);
+  let source = down && single ? range.row0 - 1 : range.row0;
+  while (down && hidden.has(source)) source += single ? -1 : 1;
   const from = {
-    row: down ? (single ? range.row0 - 1 : range.row0) : range.row0,
+    row: source,
     column: down ? range.col0 : single ? range.col0 - 1 : range.col0,
   };
   if (from.row < offset || from.column < 0) return false;
   const to: Range = single ? range : down ? { ...range, row0: range.row0 + 1 } : { ...range, col0: range.col0 + 1 };
-  const changed = await inst.host.apply((data) => fillData(inst, data, direction, from, to));
+  const changed = await inst.host.apply((data) => fillData(inst, data, direction, from, to, hidden));
   if (changed) inst.host.announce(t(down ? 'smart.table.filledDown' : 'smart.table.filledRight'));
   return changed;
 }

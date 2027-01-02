@@ -180,3 +180,25 @@ fn a_sign_in_whose_record_cannot_be_saved_leaves_no_credential_behind() {
     assert_eq!(rig.store.get("OpenNote/example/sam@example.com"), Ok(None));
     assert_eq!(rig.state("example"), StateView::NotConnected);
 }
+
+#[test]
+fn a_connections_file_that_could_not_be_read_at_start_is_not_written_over() {
+    let server = MockServer::start();
+    let mut rig = oauth_rig(&server);
+    rig.visit(Visit::Approve("good"));
+    connect(&rig).expect("connects");
+    let path = rig.dir.path().join(CONNECTIONS_FILE);
+    let aside = rig.dir.path().join("aside.json");
+    // A folder in the file's place can't be read, like a file another program holds.
+    fs::rename(&path, &aside).expect("moves");
+    fs::create_dir(&path).expect("makes the folder");
+    rig.restart(Duration::from_secs(10));
+    assert_eq!(connect(&rig), Err(Failure::Storage));
+    fs::remove_dir(&path).expect("removes the folder");
+    fs::rename(&aside, &path).expect("moves back");
+    assert!(
+        rig.connectors.is_connected("example"),
+        "the file is read once it can be"
+    );
+    assert!(matches!(rig.store.get("OpenNote/example/sam@example.com"), Ok(Some(_))));
+}

@@ -28,10 +28,16 @@ export function ImportView({ onDone }: { onDone(deckId: string | null): void }) 
   const [problem, setProblem] = useState('');
   const everyCard = decks.flatMap((deck) => deck.cards);
 
-  const show = (cards: Card[], skipped: Skipped[], media: number, deckName: string) => {
+  const show = (
+    cards: Card[],
+    skipped: Skipped[],
+    media: number,
+    deckName: string,
+    olderBacks?: ReadonlyMap<string, string>,
+  ) => {
     setProblem('');
     setName(deckName);
-    setRead({ plan: planImport(cards, everyCard), skipped, media, name: deckName });
+    setRead({ plan: planImport(cards, everyCard, olderBacks), skipped, media, name: deckName });
   };
 
   const chooseFile = async (file: File | undefined) => {
@@ -41,7 +47,7 @@ export function ImportView({ onDone }: { onDone(deckId: string | null): void }) 
       if (/\.(apkg|colpkg)$/i.test(file.name)) {
         const { readAnkiPackage } = await import('../io/anki');
         const result = await readAnkiPackage(new Uint8Array(await file.arrayBuffer()));
-        return show(result.cards, result.skipped, result.media, result.name || base);
+        return show(result.cards, result.skipped, result.media, result.name || base, result.olderBacks);
       }
       const body = plainTextOf(new Uint8Array(await file.arrayBuffer()));
       if (body === null) {

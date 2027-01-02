@@ -172,6 +172,24 @@ describe('the pop-out relay', () => {
   });
 });
 
+describe('closing OpenNote with a popped studio', () => {
+  it('asks it for the text it still holds, and waits until that reached the page', async () => {
+    const own = new EventTarget();
+    vi.stubGlobal('window', own);
+    const [main, popped] = pair();
+    const held = memorySource('b1', { name: 'One' });
+    const stop = serveRelay(main, () => held.source);
+    const remote = (await remoteSource('b1', popped))!;
+    remote.onLeave(() => remote.patch({ name: 'Typed just now' }, 'fallback'));
+    const waits: Promise<void>[] = [];
+    own.dispatchEvent(new CustomEvent('opennote:codestudio-exiting', { detail: { waits } }));
+    await Promise.all(waits);
+    expect(held.patches).toEqual([{ name: 'Typed just now' }]);
+    remote.dispose();
+    stop();
+  });
+});
+
 describe('the pop-out relay with several windows', () => {
   it.each([
     ['before', 'after'],

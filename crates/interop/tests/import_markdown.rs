@@ -110,7 +110,7 @@ fn the_report_says_what_came_over_what_changed_and_what_was_skipped() {
     let (_, report) = import_vault();
     let markdown = report.to_markdown();
     assert!(markdown.contains("Obsidian vault"), "{markdown}");
-    assert!(markdown.contains("Skipped: front matter keys: cssclass"), "{markdown}");
+    assert!(markdown.contains("Skipped: front matter: cssclass: "), "{markdown}");
     assert!(
         markdown.contains("1 link to a note that is not in the import"),
         "{markdown}"
@@ -246,4 +246,40 @@ fn table_alignment_colons_become_column_alignment() {
     assert_eq!(align(1).as_deref(), Some("center"));
     assert_eq!(align(2).as_deref(), Some("right"));
     assert_eq!(align(3), None, "no colon means the default alignment");
+}
+
+/// In a table, Obsidian writes `\|` between a link and its label, or a picture and its size.
+#[test]
+fn links_and_pictures_with_a_label_inside_a_table_find_their_note_or_file() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let root = dir.path();
+    let table = b"| A | B |\n|---|---|\n| [[Cells\\|the cells]] | ![[pic.png\\|200]] |\n";
+    write(root, "Index.md", table);
+    write(root, "Cells.md", b"Text.");
+    write(root, "pic.png", &png_bytes());
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_markdown_folder(root, &world.env(), &mut sink).expect("imports");
+    let index = page_named(&sink, "Index");
+    let text = report.to_markdown();
+    assert_eq!(index.assets.len(), 1, "{text}");
+    assert!(text.contains("1 link to another note"), "{text}");
+}
+
+#[test]
+fn a_date_in_front_matter_that_cannot_be_read_is_reported() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    write(
+        dir.path(),
+        "Plan.md",
+        b"---\ncreated: 2024-01-05\nupdated: \"[[2024-01-06]]\"\ndate: next Tuesday\n---\nText.\n",
+    );
+    let world = TestEnv::new();
+    let mut sink = MemorySink::default();
+    let report = import_markdown_folder(dir.path(), &world.env(), &mut sink).expect("imports");
+    let text = report.to_markdown();
+    assert!(
+        text.contains("Skipped: front matter: updated: [[2024-01-06]]; date: next Tuesday"),
+        "{text}"
+    );
 }

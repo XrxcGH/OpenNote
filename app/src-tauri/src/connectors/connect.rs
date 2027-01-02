@@ -12,11 +12,11 @@ use super::{
     account,
     error::{ConnectorError, Failure, Result},
     files::{self, Holds},
-    http::{HostPolicy, HttpError, HttpRequest},
+    http::{host_and_port, HostPolicy, HttpError, HttpRequest},
     loopback::{Callback, Ended, Listener},
     oauth::{Exchange, Tokens},
     pkce,
-    registry::{Auth, ConnectorDef, Method, OAuthDef, Redirect, SecretUse, TokenDef},
+    registry::{Auth, ConnectorDef, Method, OAuthDef, Placement, Redirect, SecretUse, TokenDef},
     secret::Secret,
     service::{Cached, Connectors},
     session::{with_token, DEFAULT_LIFETIME},
@@ -159,12 +159,19 @@ impl Connectors {
 
     fn connect_token(&self, def: &'static ConnectorDef, token_def: &TokenDef, input: ConnectInput) -> Result<()> {
         let fail = |failure| ConnectorError::new(failure, def.id);
-        let token = clean_token(input.token.as_deref().unwrap_or_default()).ok_or_else(|| fail(Failure::BadInput))?;
+        let text = input.token.as_deref().unwrap_or_default();
+        let token = match token_def.placement {
+            Placement::Basic => clean_sign_in(text),
+            _ => clean_token(text),
+        };
+        let token = token.ok_or_else(|| fail(Failure::BadInput))?;
         let base = if token_def.needs_base_url {
-            Some(
-                normalize_base_url(input.base_url.as_deref().unwrap_or_default())
-                    .ok_or_else(|| fail(Failure::BadInput))?,
-            )
+            let text = input.base_url.as_deref().unwrap_or_default();
+            let address = match token_def.placement {
+                Placement::Basic => normalize_server_url(text),
+                _ => normalize_base_url(text),
+            };
+            Some(address.ok_or_else(|| fail(Failure::BadInput))?)
         } else {
             None
         };
@@ -236,6 +243,10 @@ impl Connectors {
     fn finish(&self, def: &ConnectorDef, new: NewConnection) -> Result<()> {
         let storage = || ConnectorError::new(Failure::Storage, def.id);
         let target = target_name(def.id, &new.account);
+        // With the file unread the save would fail, and that removes a credential the file may still point at.
+        if !self.lock().loaded {
+            return Err(storage());
+        }
         self.0.store.put(&target, &new.secret).map_err(|_| storage())?;
         let mut state = self.lock();
         let account = new.account.clone();
@@ -309,10 +320,44 @@ fn clean_token(text: &str) -> Option<Secret> {
     plausible.then(|| Secret::new(text))
 }
 
+/// A user name and a password as `name:password`. People choose both, so they may hold spaces and any letters, and be
+/// short.
+fn clean_sign_in(text: &str) -> Option<Secret> {
+    let text = text.trim();
+    let named = text.split_once(':').is_some_and(|(name, _)| !name.is_empty());
+    let plain = named && text.len() <= 4096 && !text.chars().any(char::is_control);
+    plain.then(|| Secret::new(text))
+}
+
 /// A school's address as `https://host` or `https://host/path`: HTTPS only, a real domain name (never an IP
 /// address, `localhost`, or a name with a user name, port, query, or fragment). Anything else is refused, so
 /// a pasted token can only go to the school's own server.
 pub fn normalize_base_url(text: &str) -> Option<String> {
+    let url = https_address(text)?;
+    let Some(Host::Domain(host)) = url.host() else {
+        return None;
+    };
+    let plain = url.port().is_none()
+        && host.contains('.')
+        && !host.ends_with(".localhost")
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    plain.then(|| address_of(&url))?
+}
+
+/// The address of a person's own file server. It may be on any port, and have an IP address or a bare name, as a NAS at
+/// home does. HTTPS is still a must, and nothing but that server gets the password.
+fn normalize_server_url(text: &str) -> Option<String> {
+    address_of(&https_address(text)?)
+}
+
+/// `https://host/path` with the port if there is one, and no slash at the end.
+fn address_of(url: &Url) -> Option<String> {
+    let host = host_and_port(url)?;
+    Some(format!("https://{host}{}", url.path().trim_end_matches('/')))
+}
+
+/// An HTTPS address with no user name, query, or fragment. A missing `https://` is added.
+fn https_address(text: &str) -> Option<Url> {
     let text = text.trim();
     if text.is_empty() || text.len() > 200 || text.contains('\\') {
         return None;
@@ -323,23 +368,12 @@ pub fn normalize_base_url(text: &str) -> Option<String> {
         format!("https://{text}")
     };
     let url = Url::parse(&with_scheme).ok()?;
-    let Some(Host::Domain(host)) = url.host() else {
-        return None;
-    };
     let plain = url.scheme() == "https"
         && url.username().is_empty()
         && url.password().is_none()
-        && url.port().is_none()
         && url.query().is_none()
-        && url.fragment().is_none()
-        && host.contains('.')
-        && !host.ends_with(".localhost")
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-    if !plain {
-        return None;
-    }
-    let path = url.path().trim_end_matches('/');
-    Some(format!("https://{}{path}", host.to_ascii_lowercase()))
+        && url.fragment().is_none();
+    plain.then_some(url)
 }
 
 #[cfg(test)]

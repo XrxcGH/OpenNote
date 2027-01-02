@@ -22,17 +22,20 @@ export async function syncPenSettings(
   channel: Channel,
   device: PenDevice,
   state: PenSyncState,
+  connected: number | undefined,
   now?: number,
 ): Promise<{ state: PenSyncState; result: PenSyncResult }> {
   const remote = await channel.read();
   const before = device.read();
-  const merged = mergeItems(collect(before), remote, state, now);
+  // No file is not a file with everything removed: it can be damaged, or deleted at the service.
+  const join = remote === null || connected === undefined || state.connected !== connected;
+  const merged = mergeItems(collect(before), remote, state, now, join);
   if (merged.dirty) await channel.write(merged.doc);
   if (Object.keys(merged.apply).length > 0 || merged.remove.length > 0) {
     await device.apply(patchesFor(before, merged.apply, merged.remove));
   }
   return {
-    state: merged.state,
+    state: { ...merged.state, connected },
     result: { pushed: merged.pushed, pulled: merged.pulled, conflicts: merged.conflicts },
   };
 }

@@ -11,6 +11,7 @@
 //! removed device in again. The first shows as a rollback, and the second as a removed device.
 
 use std::collections::BTreeSet;
+use std::io::Read;
 
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -331,6 +332,13 @@ pub fn create_with(backend: &dyn Backend, passphrase: &str, cost: Cost) -> Resul
     backend.put("vault", &finish_header(&root, &slots, 1, &BTreeSet::new()))?;
     let text = base32(recovery.as_ref(), 4);
     Ok((VaultKeys::from_root(id, root, 1), RecoveryKey(text)))
+}
+
+/// Whether a folder on this device is the storage of a sync: it holds a vault.
+pub(crate) fn is_storage(dir: &std::path::Path) -> bool {
+    let mut magic = [0; MAGIC.len()];
+    let read = std::fs::File::open(dir.join("vault")).and_then(|mut file| file.read_exact(&mut magic));
+    read.is_ok() && magic == *MAGIC
 }
 
 /// The prefix and both slots, under a new salt.

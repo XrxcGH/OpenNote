@@ -56,6 +56,12 @@ export function updateUpcomingItems(change: (items: UpcomingItem[]) => UpcomingI
   }
 }
 
+/** The mark the task sync put on the list, or null: a list that was lost and written again has none. */
+export const upcomingMark = (): string | null =>
+  loadStored<{ mark?: string } | null>(UPCOMING_STORE, null)?.mark ?? null;
+
+export const markUpcoming = (mark: string): void => saveStored(UPCOMING_STORE, { ...readUpcoming(), mark });
+
 /** The items that one source put in the list. */
 export const sourceItems = (source: string): UpcomingItem[] =>
   readUpcoming().items.filter((item) => item.source === source);

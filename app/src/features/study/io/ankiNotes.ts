@@ -29,27 +29,46 @@ export function htmlToText(html: string): string {
 export function picturesOf(html: string, media: Readonly<Record<string, string>>): string[] {
   const found: string[] = [];
   for (const match of html.matchAll(/<img[^>]+src\s*=\s*["']([^"']+)["']/gi)) {
-    const src = media[decodeURIComponent(match[1])];
+    let name = match[1];
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      // A name such as "50%.png" is not an encoded address, so it is used as written.
+    }
+    const src = media[name];
     if (src) found.push(src);
   }
   return found;
 }
 
-export function notesToCards(read: AnkiRead): { cards: Card[]; skipped: Skipped[]; media: number } {
+export function notesToCards(read: AnkiRead): {
+  cards: Card[];
+  skipped: Skipped[];
+  media: number;
+  /** The back an earlier version made of each card, from the second field alone, by card id. */
+  olderBacks: Map<string, string>;
+} {
+  const olderBacks = new Map<string, string>();
   const cards: Card[] = [];
   const skipped: Skipped[] = [];
   let pictures = 0;
   read.notes.forEach((note, index) => {
-    const [first = '', second = ''] = note.fields;
+    const [first = '', ...others] = note.fields;
     const cloze = /\{\{c\d+::/.test(first);
     const front = htmlToText(cloze ? fromAnkiCloze(first) : first);
-    const back = htmlToText(second);
-    const images = { front: picturesOf(first, read.media), back: picturesOf(second, read.media) };
+    // A note can have any number of fields, such as an example or a hint. Those after the first are the answer's side.
+    const back = others.map(htmlToText).filter(Boolean).join('\n\n');
+    const images = {
+      front: picturesOf(first, read.media),
+      back: others.flatMap((field) => picturesOf(field, read.media)),
+    };
     pictures += images.front.length + images.back.length;
     if (!front && images.front.length === 0) return void skipped.push({ line: index + 1, reason: 'empty' });
     if (!cloze && !back && images.back.length === 0) return void skipped.push({ line: index + 1, reason: 'noAnswer' });
+    const id = newId('c');
+    olderBacks.set(id, htmlToText(others[0] ?? ''));
     cards.push({
-      id: newId('c'),
+      id,
       kind: cloze ? 'cloze' : 'basic',
       front,
       back,
@@ -57,5 +76,5 @@ export function notesToCards(read: AnkiRead): { cards: Card[]; skipped: Skipped[
       ...(images.front.length + images.back.length > 0 ? { images } : {}),
     });
   });
-  return { cards, skipped, media: pictures };
+  return { cards, skipped, media: pictures, olderBacks };
 }

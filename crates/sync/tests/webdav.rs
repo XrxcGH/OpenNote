@@ -20,6 +20,8 @@ struct Dav {
     requests: Vec<String>,
     /// Answers HEAD with 405, as some small servers and proxies do.
     no_head: bool,
+    /// What a proxy in front left off the addresses in a listing.
+    behind: Option<&'static str>,
 }
 
 /// A password for this test process only, so no password is written in the source.
@@ -189,10 +191,11 @@ fn handle(
                 return (404, Vec::new());
             }
             let mut xml = String::from(r#"<?xml version="1.0"?><D:multistatus xmlns:D="DAV:">"#);
+            let behind = dav.behind.unwrap_or_default();
             let entry = |href: &str, folder: bool| {
                 let kind = if folder { "<D:collection/>" } else { "" };
                 let prop = format!("<D:propstat><D:prop><D:resourcetype>{kind}</D:resourcetype></D:prop></D:propstat>");
-                format!("<D:response><D:href>{href}</D:href>{prop}</D:response>")
+                format!("<D:response><D:href>{behind}{href}</D:href>{prop}</D:response>")
             };
             xml.push_str(&entry(&path, true));
             for dir in dav.dirs.iter().filter(|d| parent(d) == path && **d != path) {
@@ -324,4 +327,43 @@ fn a_server_that_refuses_head_is_asked_for_properties_instead() {
         .requests
         .iter()
         .any(|r| r.starts_with("PROPFIND ") && r.ends_with("/dav/m/probe")));
+}
+
+/// What one device sends through the folder `name` of the server arrives on another.
+fn a_folder_syncs(name: &str) {
+    let (url, _) = server(false);
+    let d = devices(backend(&format!("{url}{name}"), shared_password()), 2);
+    d[0].write("Bio/todo.txt", b"buy a microscope");
+    settle(&d, 2);
+    assert_eq!(
+        d[1].read("Bio/todo.txt").as_deref(),
+        Some(&b"buy a microscope"[..]),
+        "{name}"
+    );
+}
+
+#[test]
+fn a_folder_that_is_not_there_yet_is_made() {
+    a_folder_syncs("Notes/OpenNote");
+}
+
+#[test]
+fn devices_see_each_other_in_a_folder_whose_address_needs_escaping() {
+    for name in [
+        "sam%20smith",
+        "sam%40example.org/OpenNote",
+        "sam smith",
+        "Physik\u{fc}bung",
+    ] {
+        a_folder_syncs(name);
+    }
+}
+
+#[test]
+fn a_listing_of_another_folder_is_an_error_and_not_an_empty_storage() {
+    let (url, dav) = server(false);
+    let store = backend(&url, shared_password());
+    store.put("h/0f/1", b"head").expect("puts");
+    dav.lock().expect("lock").behind = Some("/internal");
+    assert!(matches!(store.list("h/"), Err(SyncError::Storage(_))));
 }
