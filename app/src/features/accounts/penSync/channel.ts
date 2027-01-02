@@ -8,7 +8,6 @@ import type { RemoteDoc } from './merge';
 export type PenService = 'google' | 'microsoft';
 
 export interface Channel {
-  service: PenService;
   /** The file's content, or null when there is none yet or it is not ours to read. */
   read(): Promise<RemoteDoc | null>;
   write(doc: RemoteDoc): Promise<void>;
@@ -45,7 +44,6 @@ function google(client: ConnectorsClient): Channel {
     return reply.data?.files?.[0]?.id ?? null;
   }
   return {
-    service: 'google',
     async read() {
       const id = await find();
       if (!id) return null;
@@ -80,19 +78,12 @@ const APPROOT = `https://graph.microsoft.com/v1.0/me/drive/special/approot:/${NA
 function microsoft(client: ConnectorsClient): Channel {
   const access = ['onedriveFiles'];
   return {
-    service: 'microsoft',
     async read() {
       const reply = await requestConnector('microsoft', access, { url: APPROOT, accept: [404] }, client);
       return reply.status === 404 ? null : parse(reply.text);
     },
     async write(doc) {
-      const answer = await client.request('microsoft', access, {
-        method: 'PUT',
-        url: APPROOT,
-        contentType: 'application/json',
-        body: JSON.stringify(doc),
-      });
-      if (answer.status < 200 || answer.status >= 300) throw new ConnectorHttpError(answer.status, answer.body);
+      await requestConnector('microsoft', access, { method: 'PUT', url: APPROOT, json: doc }, client);
     },
   };
 }

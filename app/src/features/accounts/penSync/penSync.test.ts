@@ -193,7 +193,6 @@ describe('a change of account', () => {
   function account() {
     let doc: RemoteDoc | null = null;
     const channel: Channel = {
-      service: 'google',
       read: () => Promise.resolve(structuredClone(doc)),
       write: (next) => Promise.resolve(void (doc = structuredClone(next))),
     };
