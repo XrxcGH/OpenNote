@@ -216,8 +216,14 @@ impl Core {
     }
 
     /// Writes an unlocked section back as plain files and removes its protection. Refuses, before anything closes,
-    /// while a version that sync kept needs the section's key.
-    pub fn unprotect_section(&self, notebook: &Path, section: SectionId) -> Result<(), ProtectError> {
+    /// while a version that sync kept needs the section's key. The pages' history holds text that was deleted since, so
+    /// the person chooses whether it is written back too or deleted.
+    pub fn unprotect_section(
+        &self,
+        notebook: &Path,
+        section: SectionId,
+        keep_history: bool,
+    ) -> Result<(), ProtectError> {
         let fs = self.sealed_fs()?;
         let dir = self.section_dir(notebook, section)?;
         let sealed = fs.sealed().ok_or(ProtectError::NotProtected)?;
@@ -230,7 +236,7 @@ impl Core {
         let this = all.remove(index);
         self.closed(notebook, || {
             sealed.install(this);
-            let done = sealed.unprotect(&dir);
+            let done = sealed.unprotect(&dir, keep_history);
             for other in all {
                 sealed.install(other);
             }
@@ -300,6 +306,16 @@ impl Core {
         };
         names.sort();
         Ok(names)
+    }
+
+    /// The titles of a protected section's pages that are still readable in its folder. The next unlock seals them.
+    pub fn readable_pages(&self, notebook: &Path, section: SectionId) -> Result<Vec<String>, CoreError> {
+        let dir = self.section_dir(notebook, section)?;
+        let fs = self.ctx().fs.clone();
+        Ok(match fs.sealed() {
+            Some(sealed) if sealed.protection(&dir) != Protection::None => sealed.readable_pages(&dir),
+            _ => Vec::new(),
+        })
     }
 
     /// Makes a kept version the section's own. The section locks first; its current sealed files become a kept

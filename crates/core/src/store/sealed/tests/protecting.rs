@@ -8,7 +8,7 @@ fn a_page_that_changes_while_its_section_is_protected_is_sealed_and_not_lost() {
     let (faults, dir, id) = faulty_real_section();
     let fs = sealed_on_faults(&faults);
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
-    fs.unprotect(&dir).unwrap();
+    fs.unprotect(&dir, true).unwrap();
     let page = dir.join(id.to_string()).join("page.json");
     let first = faults.get(&page).unwrap();
     let base = read_page(&first, &Limits::default()).unwrap().page.revision.id;
@@ -79,7 +79,7 @@ fn half_finished_copies_and_moves_are_sealed_with_their_section() {
 
     // Nothing is lost: each may be the only copy.
     assert_eq!(fs.read(&moving.join("page.json"), 1 << 20).unwrap(), text);
-    fs.unprotect(&dir).unwrap();
+    fs.unprotect(&dir, true).unwrap();
     assert_eq!(mem.get(&moving.join("page.json")).unwrap(), text);
     assert_eq!(mem.get(&copying.join("page.json")).unwrap(), text);
 }

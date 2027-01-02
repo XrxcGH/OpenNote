@@ -9,9 +9,10 @@
 //! is served from the manifest and the blobs, so the core reads and writes the section as if it were plain, while
 //! nothing but sealed bytes reaches the disk. Its `section.json` reads with `"unlocked": true` in the header,
 //! which lets the core edit the section while it still keeps every other rule of spec 5.7: no `page.md`, no
-//! `ink.svg`, no history, no cache entries, and nothing for the search index. Journals of its pages stay in
-//! memory, and what they still hold when the section locks stays there, sealed, until the next unlock. While a
-//! section is locked, its folder reads as it is on disk: a section with no pages, read-only.
+//! `ink.svg`, no cache entries, and nothing for the search index. Page history is kept, sealed like every other
+//! file; only the history from before protecting is dropped. Journals of its pages stay in memory, and what they
+//! still hold when the section locks stays there, sealed, until the next unlock. While a section is locked, its
+//! folder reads as it is on disk: a section with no pages, read-only.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -22,8 +23,9 @@ use zeroize::Zeroizing;
 
 use crate::error::{FsError, FsErrorKind};
 use crate::id::PageId;
+use crate::limits::Limits;
 use crate::store::fs::Fs;
-use crate::store::layout::SECTION_JSON;
+use crate::store::layout::{HISTORY_DIR, PAGE_JSON, SECTION_JSON};
 
 pub mod crypto;
 mod error;
@@ -278,6 +280,29 @@ impl SealedFs {
         }
     }
 
+    /// The titles of the pages in a protected section's folder that are still readable, such as one another device
+    /// changed before it knew about the protection. A page whose title can't be read is listed by its folder's name.
+    pub fn readable_pages(&self, dir: &Path) -> Vec<String> {
+        let mut left = Vec::new();
+        self.readable(dir, true, &mut left);
+        let folders: BTreeSet<PathBuf> = left
+            .iter()
+            .filter_map(|path| path.strip_prefix(dir).ok()?.components().next())
+            .map(|first| dir.join(first))
+            .collect();
+        folders
+            .iter()
+            .map(|folder| {
+                let bytes = self
+                    .inner
+                    .read(&folder.join(PAGE_JSON), Limits::default().page_json_bytes);
+                let title = bytes.ok().and_then(|b| take_in::parse_page(&b)).map(|page| page.title);
+                let name = || folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                title.filter(|t| !t.is_empty()).unwrap_or_else(name)
+            })
+            .collect()
+    }
+
     fn remove_tree(&self, path: &Path, is_dir: bool) {
         if !is_dir {
             // `remove_dir_all` takes files marked read-only too, and one left here would stay readable.
@@ -463,16 +488,18 @@ impl SealedFs {
         Ok(())
     }
 
-    /// Writes the unlocked section in `dir` back as plain files and forgets its key. The notebook is closed.
-    pub fn unprotect(&self, dir: &Path) -> Result<(), ProtectError> {
+    /// Writes the unlocked section in `dir` back as plain files and forgets its key. The notebook is closed. Without
+    /// `keep_history`, the pages' history is never written and goes with the sealed files.
+    pub fn unprotect(&self, dir: &Path, keep_history: bool) -> Result<(), ProtectError> {
         let open = self.find(dir).ok_or(ProtectError::Locked)?;
         self.check_no_version_needs_key(dir)?;
+        let wanted = |rel: &str| keep_history || rel.split('/').nth(1) != Some(HISTORY_DIR);
         let (dirs, files): (Vec<String>, Vec<String>) = {
             let mut st = open.state();
             open.refresh(self.inner.as_ref(), &mut st)?;
             (
-                st.manifest.dirs.iter().cloned().collect(),
-                st.manifest.files.keys().cloned().collect(),
+                st.manifest.dirs.iter().filter(|r| wanted(r)).cloned().collect(),
+                st.manifest.files.keys().filter(|r| wanted(r)).cloned().collect(),
             )
         };
         let mut made = Vec::new();

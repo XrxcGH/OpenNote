@@ -42,36 +42,36 @@ If your notes folder is in a cloud service that keeps some files online only, Op
 
 ## Check a notebook
 
-Choose Check notebook in a notebook's menu, in the command palette, or in Settings, then Storage. It looks for damaged files, missing images and recordings, links that lead to a page or file that isn't there, and pages whose `page.md` doesn't match the page. Nothing changes until you pick a repair:
+Choose Check notebook in a notebook's menu, in the command palette, or in Settings, then Storage. It looks for damaged files, missing images and recordings, links that lead to a page or file that isn't there, and pages whose `page.md` doesn't match the page. Nothing changes until you repair:
 
 - Restore from page history puts back a damaged page from the newest version in its history that reads.
 - Restore from the newest backup puts back a damaged or missing file from your newest scheduled backup.
-- Write page.md again writes the page's readable copy afresh. If someone edited it in another app, that copy is kept aside first.
+- Write page.md again writes the page's readable copy afresh. A copy that someone edited in another app is kept aside first.
 - Open the page takes you to a page with a broken link, so you can fix the link.
 
-When a page you open is damaged, it offers Put back the last saved version. It sets the damaged file aside and writes the newest version from the page history. A page written by a newer OpenNote is left unchanged and says so. If a page can't save, for example because its file is read-only, a notice on the page says why and how to fix it. Fix the cause, then choose Retry. If another app changes a page file while it is open, OpenNote offers to reload it. If you also have unsaved edits, your edits stay. The other version is kept as a conflict copy.
+A damaged page offers Put back the last saved version. It sets the damaged file aside and writes the newest version from history. A page from a newer OpenNote is left unchanged and says so. If a page can't save, for example because its file is read-only, a notice on the page says why and how to fix it. Fix the cause, then choose Retry. If another app changes a page file while it is open, OpenNote offers to reload it. If you also have unsaved edits, your edits stay. The other version is kept as a conflict copy.
 
-Before a repair writes over a damaged file, OpenNote keeps a copy of it in the page's `.damaged` folder.
+A repair first copies the damaged file to the page's `.damaged` folder.
 
-If the notes folder is gone, for example on a removed drive, a page says so. It offers to choose a folder. An image, attachment, or recording whose file is missing shows File missing and its file name.
+If the notes folder is gone, for example on a removed drive, a page says so. It offers to choose a folder. A missing image, attachment, or recording shows File missing and its name.
 
-Each repair has Undo in the same window, until you close OpenNote. If OpenNote closed unexpectedly, the next start shows a short note with a Check notebook button.
+Each repair has Undo until you close OpenNote. If OpenNote closed unexpectedly, the next start shows a short note with a Check notebook button.
 
 ## Lock an entry
 
 For lab notebooks and records, Lock entry makes a page read-only and stamps it with the date, the time from this PC's clock, and this PC's name in OpenNote. Choose Lock entry in the command palette, or on the page itself when it uses the Lab notebook layout. OpenNote asks first.
 
-A locked page shows its stamp above the page. To change it again, choose Unlock entry, and say why. The reason is kept in page history as the name of the locked version, and that version is never removed when history is thinned.
+A locked page shows its stamp above the page. To change it again, choose Unlock entry, and say why. The reason becomes the name of the locked version in page history, and that version is never removed when history is thinned.
 
-The lock only stops edits in OpenNote. It isn't tamper-proof: anyone with access to the files can change them, and the PC's clock can be wrong.
+The lock only stops edits in OpenNote. Anyone with access to the files can change them, and the PC's clock can be wrong.
 
 ## Protect a section with a password
 
 A protected section is encrypted in your notes folder. Its pages open only after you unlock it, with its password or with Windows Hello. To protect one, right-click the section and choose Protect with password. Pick a password of at least 8 characters. If you forget it, nobody can open the section, not even OpenNote.
 
-A locked section shows a closed lock and its title, but none of its pages. Choose it and select Unlock section. You can also turn on Unlock with Windows Hello for a section while it is unlocked. Pages of a protected section stay out of search, recent pages, readable copies (`page.md`), and page history. Protecting a section deletes its pages' history, named and kept versions included, and their recovery files on this PC. Other files you put in the section's folder are encrypted with it. If another program holds a file open, OpenNote says that it is still readable and tries again when you next unlock the section. Lines of protected pages don't become flashcards or Upcoming items either.
+A locked section shows a closed lock and its title, but none of its pages. Choose it and select Unlock section. You can also turn on Unlock with Windows Hello for a section while it is unlocked. Pages of a protected section stay out of search, recent pages, and readable copies (`page.md`). Their page history is kept, encrypted. Protecting a section deletes the history from before, named and kept versions included, and their recovery files on this PC. Other files you put in the section's folder are encrypted with it. If another program holds a file open, OpenNote says that it is still readable and tries again when you next unlock the section. The same goes for pages another device changed before it knew about the protection. The section names them. Lines of protected pages don't become flashcards or Upcoming items either.
 
-Trash may still hold readable copies of the pages, such as pages you deleted before, or the originals of a section you moved from another notebook. After you protect a section, OpenNote says how many items in Trash hold them and offers to delete them for good. If you keep them, they stay readable for up to 30 days.
+Trash may still hold readable copies of the pages, such as pages you deleted before, or the originals of a section you moved from another notebook. After you protect a section, OpenNote says how many there are and offers to delete them for good. Otherwise they stay readable for up to 30 days.
 
 If a page can't be saved when Windows locks or the PC sleeps, the section still locks. The next unlock brings the unsaved changes back if OpenNote stayed open in the meantime. A message names the notebook.
 
@@ -81,10 +81,10 @@ Protected sections lock again on their own:
 - After a time without use, which you set in Settings, then Storage, under Protected sections.
 - When you leave the section, unless you turn that off there.
 
-If a page of the section can't be saved, for example because the disk is full, the section stays unlocked. OpenNote tells you. This applies to Lock section, and to the lock after a time without use or when you leave the section.
+If a page can't be saved, for example because the disk is full, the section stays unlocked, and OpenNote tells you. This applies to Lock section, and to the lock after a time without use or when you leave.
 
-While a section is unlocked, OpenNote keeps its newest changes in memory and seals them when the page saves. If OpenNote or the PC crashes first, those changes are lost, and OpenNote can't warn you, so lock the section when you finish.
+While a section is unlocked, OpenNote keeps its newest changes in memory and seals them when the page saves. If OpenNote or the PC crashes first, those changes are lost without a warning, so lock the section when you finish.
 
-Pages can't move into or out of a protected section, and they skip the Trash. Deleting one deletes it for good, after a warning. Recordings aren't available in protected sections yet. Remove protection writes the pages back as plain files.
+Pages can't move into or out of a protected section, and they skip the Trash. Deleting one deletes it for good, after a warning. You can't record there yet. Remove protection writes the pages back as plain files. It asks whether to keep their history, which can hold text you deleted, as readable files or delete it.
 
-Backups made after you protect a section hold it encrypted. Backups made before still hold its pages in plain text. The drive may also keep old copies of the removed plain files for a while.
+Backups made after you protect a section hold it encrypted. Backups made before, and copies OpenNote made before upgrading a notebook, still hold its pages in plain text. The drive may also keep old copies of the removed plain files for a while.

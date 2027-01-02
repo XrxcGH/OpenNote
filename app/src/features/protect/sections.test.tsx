@@ -264,9 +264,40 @@ describe('a protected section changed on two devices', () => {
     });
     const done = unprotectSection(section);
     const dialog = await screen.findByRole('dialog', { name: 'Remove protection from “Diary”?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove protection' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep it, readable' }));
     expect(await done).toBe(false);
     expect(await notifications().findByText(/remove the version you don’t need/)).toBeTruthy();
+  });
+
+  it('asks what to do with the page history, and chooses nothing beforehand', async () => {
+    await renderApp();
+    const section = seed('unlocked');
+    const calls = shell();
+    const ask = async (button: string) => {
+      const done = unprotectSection(section);
+      const dialog = await screen.findByRole('dialog', { name: 'Remove protection from “Diary”?' });
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await userEvent.click(within(dialog).getByRole('button', { name: button }));
+      return done;
+    };
+    const sent = () => calls.filter(([name]) => name === 'protect.unprotect').map(([, args]) => args.keepHistory);
+    expect(await ask('Cancel')).toBe(false);
+    expect(sent()).toEqual([]);
+    expect(await ask('Delete the history')).toBe(true);
+    expect(await ask('Keep it, readable')).toBe(true);
+    expect(sent()).toEqual([false, true]);
+  });
+
+  it('names the pages that are not encrypted yet', async () => {
+    await renderApp();
+    const section = seed('unlocked');
+    const calls = shell((name) =>
+      name === 'protect.conflicts' ? { versions: [], readable: ['Plans', 'Ideas'] } : ok(name),
+    );
+    render(<SealedVersionsNotice section={section} />);
+    expect(await screen.findByText('Not encrypted yet: Plans, Ideas')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^Lock section/ }));
+    await expect.poll(() => calls.some(([name]) => name === 'protect.lock')).toBe(true);
   });
 
   it('shows nothing when sync kept no other version', async () => {

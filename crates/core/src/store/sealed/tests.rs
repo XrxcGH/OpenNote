@@ -254,7 +254,7 @@ fn removing_protection_writes_plain_files_back() {
     let dir = plain_section(&mem, &page);
     let fs = sealed_on(&mem);
     fs.protect(&dir, "S1", pw()).unwrap();
-    fs.unprotect(&dir).unwrap();
+    fs.unprotect(&dir, true).unwrap();
     assert_eq!(fs.protection(&dir), Protection::None);
     assert_eq!(mem.get(&dir.join(&page).join("page.json")).unwrap(), SECRET_TEXT);
     assert!(!mem.exists(&dir.join(SEALED_DIR).join(MANIFEST)));
@@ -456,10 +456,10 @@ fn removing_protection_that_fails_leaves_no_readable_file_it_wrote() {
         kind: FsErrorKind::DiskFull,
         times: Some(1),
     });
-    assert!(fs.unprotect(&dir).is_err());
+    assert!(fs.unprotect(&dir, true).is_err());
     assert!(!faults.exists(&dir.join(&page).join("page.json")));
     assert!(!faults.exists(&dir.join(&page).join("assets").join("photo.png")));
-    fs.unprotect(&dir).unwrap();
+    fs.unprotect(&dir, true).unwrap();
     assert_eq!(faults.get(&dir.join(&page).join("page.json")).unwrap(), SECRET_TEXT);
 }
 
@@ -587,8 +587,10 @@ fn a_page_another_device_added_is_sealed_and_listed_at_unlock() {
     mem.mkdir_all(&folder.join("ink"));
     let ink = folder.join("ink").join(format!("{segment}.onk"));
     mem.put(&ink, b"inky");
+    assert_eq!(fs.readable_pages(&dir), ["Added elsewhere"]);
 
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
+    assert_eq!(fs.readable_pages(&dir), Vec::<String>::new());
     assert!(!mem.exists(&folder.join("page.json")) && !mem.exists(&ink));
     assert_eq!(listed(&fs, &dir), vec![first, new]);
     assert_eq!(fs.read(&folder.join("page.json"), 1 << 20).unwrap(), page);
@@ -778,7 +780,7 @@ fn removing_protection_keeps_a_plain_page_that_could_not_be_taken_in() {
     let folder = put_plain(&mem, &dir, id, &edited);
 
     fs.unlock(&dir, "S1", Secret::Password(pw())).unwrap();
-    fs.unprotect(&dir).unwrap();
+    fs.unprotect(&dir, true).unwrap();
     assert_eq!(
         mem.get(&folder.join("page.json")).unwrap(),
         real_page(id, "First", base, &[], None)

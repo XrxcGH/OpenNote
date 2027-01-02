@@ -7,6 +7,7 @@ mod real_core;
 use std::path::Path;
 use std::sync::Arc;
 
+use opennote_core::format::gzip::gunzip;
 use opennote_core::format::CanonicalCodec;
 use opennote_core::id::{BlockId, ClientId, Id, PageId};
 use opennote_core::model::ReadOnlyReason;
@@ -14,7 +15,7 @@ use opennote_core::ops::apply::OpsApplier;
 use opennote_core::ops::resolve::{Edit, NewBlock, TxnRequest};
 use opennote_core::session::core::{Core, CoreConfig, MemoryCaps};
 use opennote_core::session::events::CoreEvent;
-use opennote_core::session::notebook::{NodePlacement, ParentRef};
+use opennote_core::session::notebook::{NodePlacement, NotebookHandle, ParentRef};
 use opennote_core::session::notes::{children_of, Protection};
 use opennote_core::store::fs::Fs;
 use opennote_core::store::layout::DataLayout;
@@ -38,6 +39,8 @@ fn pw() -> &'static str {
 
 const SECRET: &str = "Launch codes 7741";
 const LATER: &str = "Second secret 9093";
+/// Deleted from the page before and after protecting, so only its history holds it.
+const GONE: &str = "Deleted secret 5512";
 
 fn text(n: u128, markdown: &str) -> Edit {
     Edit::InsertBlock {
@@ -64,7 +67,7 @@ fn request(page: PageId, seq: u64, edits: Vec<Edit>) -> TxnRequest {
     }
 }
 
-/// Every file under `root` that holds `needle`.
+/// Every file under `root` that holds `needle`, also packed with gzip as page history is.
 fn holding(root: &Path, needle: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -74,6 +77,7 @@ fn holding(root: &Path, needle: &str) -> Vec<String> {
             if path.is_dir() {
                 stack.push(path);
             } else if let Ok(bytes) = std::fs::read(&path) {
+                let bytes = gunzip(&bytes, 1 << 24).unwrap_or(bytes);
                 if bytes.windows(needle.len()).any(|w| w == needle.as_bytes()) {
                     found.push(path.display().to_string());
                 }
@@ -143,6 +147,8 @@ fn fixture() -> Fixture {
     handle.apply(request(page, 1, vec![text(1, SECRET)])).unwrap();
     handle.save_now().unwrap();
     handle.close(&client).unwrap();
+    write_and_delete(&notebook, page, &client, 3);
+    assert!(!holding(&root, GONE).is_empty(), "the history has the deleted text");
     Fixture {
         dir,
         core,
@@ -160,6 +166,17 @@ fn inside(section: opennote_core::id::SectionId) -> NodePlacement {
     NodePlacement {
         parent: ParentRef::Section(section),
         before: None,
+    }
+}
+
+/// Leaves [`GONE`] in the page's history and not on the page.
+fn write_and_delete(notebook: &NotebookHandle, page: PageId, client: &ClientId, n: u128) {
+    let id = BlockId(Id::from_parts(1_800_000_000_000, n));
+    for (seq, edit) in [(1, text(n, GONE)), (2, Edit::DeleteBlocks { blocks: vec![id] })] {
+        let handle = notebook.open_page(page, client.clone()).unwrap();
+        handle.apply(request(page, seq, vec![edit])).unwrap();
+        handle.save_now().unwrap();
+        handle.close(client).unwrap();
     }
 }
 
@@ -181,7 +198,7 @@ fn edit_while_unlocked(f: &Fixture) {
         "the in-memory journal takes the edit: {degraded:?}"
     );
     handle.save_now().unwrap();
-    for needle in [SECRET, LATER, "Plans 3381"] {
+    for needle in [SECRET, LATER, GONE, "Plans 3381"] {
         assert_eq!(
             holding(f.dir.path(), needle),
             Vec::<String>::new(),
@@ -247,9 +264,24 @@ fn a_protected_section_keeps_no_plain_text_anywhere_and_opens_only_with_its_pass
     let second = notebook.create_page(f.section, inside(f.section)).unwrap();
     assert_eq!(notebook.delete_sealed_pages(&[second]).unwrap(), vec![second]);
     drop(notebook);
-    f.core.unprotect_section(&f.root, f.section).unwrap();
+    f.core.unprotect_section(&f.root, f.section, true).unwrap();
     assert_eq!(f.core.section_protection(&f.root, f.section).unwrap(), Protection::None);
     assert!(!holding(&f.root, SECRET).is_empty(), "plain again");
+}
+
+#[test]
+fn removing_protection_writes_the_history_back_only_when_the_person_keeps_it() {
+    for keep in [false, true] {
+        let f = fixture();
+        f.core.protect_section(&f.root, f.section, pw()).unwrap();
+        let notebook = f.core.find_open(&f.root).unwrap();
+        write_and_delete(&notebook, f.page, &f.client, 4);
+        drop(notebook);
+        assert_eq!(holding(f.dir.path(), GONE), Vec::<String>::new(), "sealed");
+        f.core.unprotect_section(&f.root, f.section, keep).unwrap();
+        assert!(!holding(&f.root, SECRET).is_empty(), "the page is plain again");
+        assert_eq!(!holding(f.dir.path(), GONE).is_empty(), keep);
+    }
 }
 
 /// The folder of the one protected section under `root`.

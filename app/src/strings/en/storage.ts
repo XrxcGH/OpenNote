@@ -198,6 +198,12 @@ export const storage = {
     twoVersionsHelp:
       // checks-disable-next-line length: one notice kept whole
       'Sync kept both versions and deleted nothing. The other one is beside this one in the section’s folder. Switch to look at it, and you can switch back. If your password isn’t accepted, try the one set on the other device.',
+    readable: 'Not encrypted yet: {pages}',
+    readableLocked:
+      'Another device changed these pages before it knew about the protection. Unlock the section to encrypt them.',
+    readableOpen:
+      // checks-disable-next-line length: one notice kept whole
+      'Another device changed these pages before it knew about the protection. Lock the section and unlock it again to encrypt them.',
     switchVersion: 'Switch to the other version',
     removeVersion: 'Remove the other version',
     removeVersionTitle: 'Remove the other version of “{title}”?',
@@ -212,8 +218,9 @@ export const storage = {
     unprotectTitle: 'Remove protection from “{title}”?',
     unprotectBody:
       // checks-disable-next-line length: one sentence kept whole, because t() reads its parameters from the literal
-      'Its pages are written to your notes folder in plain text again, and come back into search. Anyone who can open the folder can read them.',
-    unprotectAction: 'Remove protection',
+      'Its pages are written to your notes folder in plain text again, and come back into search. Anyone who can open the folder can read them. Page history also holds older text, including text you deleted. Do you want to keep the history as readable files, or delete it for good?',
+    unprotectKeep: 'Keep it, readable',
+    unprotectDelete: 'Delete the history',
     unprotectOtherVersion:
       // checks-disable-next-line length: one message kept whole, because t() reads its parameters from the literal
       'Sync kept another version of “{title}” that opens only with this section’s password. Switch to it to see what it holds, and remove the version you don’t need. Then remove protection.',

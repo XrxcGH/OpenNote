@@ -667,7 +667,7 @@ fn removal_against(change: impl Fn(&SealedFs, &std::path::Path), first: usize) -
         .unlock(&dir, &SectionId(id(1)).to_string(), passphrase())
         .expect("unlocks");
     change(&theirs, &dir);
-    fs.unprotect(&section_folder(&d[0])).expect("removes protection");
+    fs.unprotect(&section_folder(&d[0]), true).expect("removes protection");
     settle_from(&d, first);
     d
 }
@@ -713,7 +713,7 @@ fn removing_protection_while_another_device_edits_a_page_keeps_the_edit_openable
         let path = dir.join(PageId(id(1)).to_string()).join("page.json");
         assert_eq!(fs.read(&path, 1 << 20).expect("reads"), edited);
         // Removing protection again now brings every file back.
-        fs.unprotect(&dir).expect("removes protection");
+        fs.unprotect(&dir, true).expect("removes protection");
         assert_eq!(d[0].read(&format!("{}/page.json", page_dir(1))), Some(edited.clone()));
     }
 }
@@ -830,7 +830,7 @@ fn protecting_again_while_another_device_edits_keeps_each_key_with_its_version()
         let path = dir.join(PageId(id(1)).to_string()).join("page.json");
         theirs.replace_durable(&path, &edited).expect("edits");
         let own = section_folder(&d[0]);
-        fs.unprotect(&own).expect("removes protection");
+        fs.unprotect(&own, true).expect("removes protection");
         fs.protect(&own, &section, OTHER_PASS).expect("protects again");
         settle_from(&d, first);
         let won = winner(&d);
