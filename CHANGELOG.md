@@ -20,7 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- Typing that OpenNote couldn't save is no longer lost when you open another page. OpenNote keeps it, tries again every half minute, and shows it when you open the page again. If the text box changed in the meantime, what you typed goes into a text box of its own, so you have both. The message now says so, and you can copy the text from it.
 
 ## 0.1.0-beta.17 - 2027-01-01
 
@@ -48,7 +50,7 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 
 ### Known problems
 
-- **If OpenNote says that it couldn't save a text box, stay on the page.** Copy the text somewhere else first. If you open another page, what you typed there since the last save can be lost. We found this by reading the code and haven't seen it happen.
+- **If OpenNote says "That change couldn't be kept" or "that change wasn't kept", stay on the page.** Copy what you typed last somewhere else first. If you open another page, it can be lost. Go back and check what you typed last if the message appears while you change pages. We confirmed this in an automated test, not in the app itself, and plan to fix it in beta 18.
 - If an ink file is missing or damaged, a page version you restore comes back without that ink, and OpenNote doesn't say so. The page from before is still in its history.
 - Keep OpenNote open if a protected section locked before your last changes were saved, for example when the PC went to sleep. They come back when you unlock the section.
 - If you remove a section's protection while another device changes that section, it stays protected. Its readable files stay on the device where you removed the protection until you unlock the section there again.
