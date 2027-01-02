@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## Contents
 
 - [Unreleased](#unreleased)
+- [0.1.0-beta.17](#010-beta17---2027-01-01)
 - [0.1.0-beta.16](#010-beta16---2026-12-31)
 - [0.1.0-beta.15](#010-beta15---2026-12-20)
 - [0.1.0-beta.14](#010-beta14---2026-12-19)
@@ -19,11 +20,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+Nothing yet.
+
+## 0.1.0-beta.17 - 2027-01-01
+
+Beta 17 fixes most of the problems that beta 16 listed for it, in tables, sync, imports, and protected sections. Update every device you use OpenNote on.
+
+Beta 13 and beta 14 don't find this update on their own. Open Settings, then **Updates**, and set **Update channel** to **Beta** once. Then choose **Check for updates**.
+
+### Before you use it
+
+- **Keep your own copy of your notes.** This is still a beta.
+- **Check the tables you edited on a slow or busy PC.** In beta 16, your first click into a table could be lost. What you typed next then replaced the text in another cell, usually the first one.
+- **Look at your task list before you sync tasks.** If tasks are missing from it, don't sync: the first sync can remove them at Google or Microsoft too.
+- **Import a file again if something was missing from it.** Notes you already imported don't change.
+
+### Not tested
+
+- **By hand:** nobody has used most of OpenNote by hand yet, pen and touch included. Automated tests check it.
+- **Updating with real or large notebooks.** Copy your notes folder before you update.
+- **macOS:** automated tests only, and updating there isn't tested.
+- **32-bit Windows and Windows on Arm:** these files are built and checked, but no test starts them.
+- **Real accounts:** signing in to Google, Microsoft, Dropbox, or Box, and syncing with them.
+- **Speed on a laptop.** Only GitHub's computers measured it.
+
+### Known problems
+
+- **If OpenNote says that it couldn't save a text box, stay on the page.** Copy the text somewhere else first. If you open another page, what you typed there since the last save can be lost.
+- If an ink file is missing or damaged, a page version you restore comes back without that ink, and OpenNote doesn't say so. The page from before is still in its history.
+- Keep OpenNote open if a protected section locked before your last changes were saved, for example when the PC went to sleep. They come back when you unlock the section.
+- Sorting, filters, and conditional formats still read a number you typed in a column that also holds text as text. Totals, formulas, and charts count it.
+- If you close OpenNote while sync setup is stuck, the new recovery key can be lost.
+- In a narrow window, the bar for formatting cells sometimes stays hidden after you select cells. Select them again.
+- The first key you type in a very large table right after OpenNote starts, and very fast typing on a large page, can take slightly longer than one frame at 60 Hz to show.
+
 ### Changed
 
 - You can't remove a section's protection while another version that sync kept still needs its password. OpenNote asks you to switch to that version or remove it first.
 - While a filter hides rows that would change or move, OpenNote no longer merges, inserts, or deletes cells. Clear the filter first.
-
 - When you update a copy on a cloud service and someone else changed it there, OpenNote asks before it replaces their changes. Automatic updates leave such a copy alone and tell you.
 - A number you typed in a column that also holds text now counts as a number, as in Excel. A lookup for the text "5" no longer finds it.
 
