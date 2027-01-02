@@ -282,6 +282,48 @@ describe('bringing a course in', () => {
     expect(texts().filter((one) => one.startsWith('Due '))).toHaveLength(1);
   });
 
+  it('keeps two schools with the same course number apart, also after an update from an older version', async () => {
+    const { notes, pages } = storage();
+    const placement = { parentId: null, beforeId: null };
+    const notebook = await notes.create({ kind: 'notebook', placement, title: 'School' });
+    const host = createFakeAccountsHost(() => createFakeConnectors({}).client);
+    const sources: string[] = [];
+    const setUpcoming = (source: string) => {
+      sources.push(source);
+      return { added: 0, removed: 0, changed: 0 };
+    };
+    const bring = { notes, pages, host, zone: 'UTC', setUpcoming };
+    const first = { service: 'canvas' as const, school: 'https://one.example.edu', id: '11', name: 'Biology 101' };
+    const second = { ...first, school: 'https://two.example.edu', name: 'History' };
+    const work = (school: string, title: string) => [
+      {
+        service: 'canvas' as const,
+        courseId: '11',
+        id: '1',
+        title,
+        due: null,
+        text: '',
+        submitted: false,
+        url: `${school}/a/1`,
+      },
+    ];
+    const titles = async () => {
+      const sections = await notes.listChildren(notebook.id);
+      const children = await Promise.all(sections.map((section) => notes.listChildren(section.id)));
+      return sections.map((section, at) => [section.title, ...(children[at] ?? []).map((page) => page.title)]);
+    };
+    // An older version kept no school.
+    await bringCourse(bring, notebook.id, { ...first, school: undefined }, 'Canvas', work(first.school, 'Lab 3'));
+    await bringCourse(bring, notebook.id, second, 'Canvas', work(second.school, 'Essay'));
+    await bringCourse(bring, notebook.id, first, 'Canvas', work(first.school, 'Lab 3 (revised)'));
+    await bringCourse(bring, notebook.id, first, 'Canvas', work(first.school, 'Lab 4'));
+    expect(await titles()).toEqual([
+      ['Biology 101', 'Lab 4'],
+      ['History', 'Essay'],
+    ]);
+    expect(sources).toEqual(['canvas:11', 'canvas:https://two.example.edu:11', 'canvas:11', 'canvas:11']);
+  });
+
   it('keeps an answer in a block from an older version, which kept no mark of what it wrote', async () => {
     const { pages } = storage();
     const page = 'lab-3';

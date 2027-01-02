@@ -61,6 +61,7 @@ export function moodleApi({ client }: LmsDeps): LmsApi {
       );
       return (Array.isArray(list) ? list : []).map((course) => ({
         service: 'moodle' as const,
+        school: base,
         id: String(course.id),
         name: course.fullname || course.shortname || '',
       }));

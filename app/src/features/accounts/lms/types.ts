@@ -7,6 +7,8 @@ export type LmsService = 'canvas' | 'moodle' | 'classroom';
 
 export interface Course {
   service: LmsService;
+  /** The school's address. Canvas and Moodle number courses per school, so two schools can have the same number. */
+  school?: string;
   id: string;
   name: string;
 }
