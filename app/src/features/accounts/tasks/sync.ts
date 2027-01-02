@@ -110,7 +110,16 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
       state.links = state.others[list] ?? {};
       delete state.others[list];
     }
-    for (const [id, entry] of Object.entries(state.links)) if (!remote.has(entry.remote)) delete state.links[id];
+    for (const [id, entry] of Object.entries(state.links)) {
+      const theirs = withTime(remote.get(entry.remote), entry.base);
+      if (!theirs) delete state.links[id];
+      // Gone here while another account was connected, which is not a delete at this one: the task comes back.
+      else if (!here.has(id) && !local.has?.(id)) {
+        const task = pull(id, theirs, entry.base.time);
+        here.set(id, task);
+        link(id, theirs.id, task);
+      }
+    }
     state.list = list;
   }
   // The other accounts' tasks went with the list too. Their links would read as tasks deleted here on a return.
@@ -146,6 +155,7 @@ export async function syncTasks(options: SyncOptions): Promise<{ state: TasksSta
       // Deleted there. Gone here too, unless it changed here since.
       if (same(mine, base)) {
         drop.push(id);
+        here.delete(id);
         delete state.links[id];
         result.removed += 1;
       } else {

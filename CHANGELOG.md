@@ -48,7 +48,7 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 
 ### Known problems
 
-- **If OpenNote says that it couldn't save a text box, stay on the page.** Copy the text somewhere else first. If you open another page, what you typed there since the last save can be lost.
+- **If OpenNote says that it couldn't save a text box, stay on the page.** Copy the text somewhere else first. If you open another page, what you typed there since the last save can be lost. We found this by reading the code and haven't seen it happen.
 - If an ink file is missing or damaged, a page version you restore comes back without that ink, and OpenNote doesn't say so. The page from before is still in its history.
 - Keep OpenNote open if a protected section locked before your last changes were saved, for example when the PC went to sleep. They come back when you unlock the section.
 - If you remove a section's protection while another device changes that section, it stays protected. Its readable files stay on the device where you removed the protection until you unlock the section there again.
@@ -74,6 +74,8 @@ Beta 13 and beta 14 don't find this update on their own. Open Settings, then **U
 - Sharing to Slack or Teams, and handing in an assignment, send only the page you started from.
 - A course or Readwise sync keeps what you typed in the blocks it made.
 - Task sync keeps a ticked task's time, makes no duplicates after it stops halfway, and never removes tasks at the service because this device lost its list.
+- Task sync makes no duplicates when you go back to an account or a main task list you used before. A task you deleted in the meantime comes back once from there.
+- A task you delete at Google or Microsoft no longer comes back there until the next sync.
 - WebDAV accounts connect, also on a server with its own port or a local address.
 - Sync with a WebDAV server works when the address has spaces, and makes the folder if it's missing.
 - Large files have enough time to transfer on a slow connection.
